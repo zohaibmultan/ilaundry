@@ -1338,12 +1338,19 @@ router.post("/edit_removeservicelist", auth, async (req, res) => {
       `SELECT * FROM tbl_cart_servicelist WHERE ID=${req.body.service_id} `,
     );
 
-    const diff =
-      parseFloat(service[0].service_type_price) *
-      parseFloat(service[0].service_quntity);
-
     const old_order_date = await DataFind(
       `SELECT * FROM tbl_order WHERE id = '${req.body.order_id}'`,
+    );
+
+    const store_data = await DataFind(
+      `SELECT * FROM tbl_store WHERE id = '${old_order_date[0].store_id}'`,
+    );
+
+    const diff = parseFloat(
+      (
+        parseFloat(service[0].service_type_price) *
+        parseFloat(service[0].service_quntity)
+      ).toFixed(2),
     );
 
     const sub_total = (
@@ -1372,10 +1379,6 @@ router.post("/edit_removeservicelist", auth, async (req, res) => {
       (sId) => sId != req.body.service_id.toString(),
     );
     const updatedListStr = currentList.join(",");
-
-    const store_data = await DataFind(
-      `SELECT * FROM tbl_store WHERE id = '${old_order_date[0].store_id}'`,
-    );
 
     const orderupdate = await DataUpdate(
       `tbl_order`,
@@ -1448,9 +1451,12 @@ router.get("/removeservicelist/:id", auth, async (req, res) => {
       `SELECT * FROM tbl_cart_servicelist WHERE ID=${serviceid} `,
     );
 
-    const diff =
-      parseFloat(service[0].service_type_price) *
-      parseFloat(service[0].service_quntity);
+    const diff = parseFloat(
+      (
+        parseFloat(service[0].service_type_price) *
+        parseFloat(service[0].service_quntity)
+      ).toFixed(2),
+    );
 
     // const cartupdate = await DataFind(
     //   "UPDATE tbl_cart SET coupon_id='0', coupon_discount='0', service_list_id=REPLACE(service_list_id,'," +
@@ -2759,14 +2765,20 @@ router.post("/changevalue", auth, async (req, res) => {
     const finalItemValue = isReset
       ? 0
       : parseFloat(parseFloat(item_value).toFixed(2));
+    const valueExtraCharge = isReset
+      ? 0
+      : parseFloat(((finalItemValue * overridePercent) / 100).toFixed(2));
     const finalPrice = isReset
       ? origRate
-      : parseFloat(((finalItemValue * overridePercent) / 100).toFixed(2));
+      : parseFloat((origRate + valueExtraCharge).toFixed(2));
 
-    const amount_diff =
-      parseFloat(finalPrice) * parseFloat(service[0].service_quntity) -
-      parseFloat(service[0].service_type_price) *
-        parseFloat(service[0].service_quntity);
+    const amount_diff = parseFloat(
+      (
+        parseFloat(finalPrice) * parseFloat(service[0].service_quntity) -
+        parseFloat(service[0].service_type_price) *
+          parseFloat(service[0].service_quntity)
+      ).toFixed(2),
+    );
 
     const updateservice = await DataUpdate(
       `tbl_cart_servicelist`,
@@ -2875,14 +2887,20 @@ router.post("/edit_changevalue", auth, async (req, res) => {
     const finalItemValue = isReset
       ? 0
       : parseFloat(parseFloat(item_value).toFixed(2));
+    const valueExtraCharge = isReset
+      ? 0
+      : parseFloat(((finalItemValue * overridePercent) / 100).toFixed(2));
     const finalPrice = isReset
       ? origRate
-      : parseFloat(((finalItemValue * overridePercent) / 100).toFixed(2));
+      : parseFloat((origRate + valueExtraCharge).toFixed(2));
 
-    const amount_diff =
-      parseFloat(finalPrice) * parseFloat(service[0].service_quntity) -
-      parseFloat(service[0].service_type_price) *
-        parseFloat(service[0].service_quntity);
+    const amount_diff = parseFloat(
+      (
+        parseFloat(finalPrice) * parseFloat(service[0].service_quntity) -
+        parseFloat(service[0].service_type_price) *
+          parseFloat(service[0].service_quntity)
+      ).toFixed(2),
+    );
 
     const updateservice = await DataUpdate(
       `tbl_cart_servicelist`,
@@ -3173,7 +3191,7 @@ router.post("/changebrand", auth, async (req, res) => {
 
     const updateservice = await DataUpdate(
       `tbl_cart_servicelist`,
-      `service_type_price=${finalPrice}, item_value=0, original_rate=${origRate}, brand_id=${bId}, brand_label='${bLabel}', brand_category='${bCategory}', brand_upcharge_percent=${bUpcharge}, brand_price_multiplier=${bMultiplier}${extraSql}`,
+      `service_type_price=${finalPrice}, original_rate=${origRate}, brand_id=${bId}, brand_label='${bLabel}', brand_category='${bCategory}', brand_upcharge_percent=${bUpcharge}, brand_price_multiplier=${bMultiplier}${extraSql}`,
       `id=${serviceid}`,
       req.hostname,
       req.protocol,
@@ -3300,7 +3318,7 @@ router.post("/edit_changebrand", auth, async (req, res) => {
 
     const updateservice = await DataUpdate(
       `tbl_cart_servicelist`,
-      `service_type_price = ${finalPrice}, item_value = 0, original_rate = ${origRate}, brand_id = ${bId}, brand_label = '${bLabel}', brand_category = '${bCategory}', brand_upcharge_percent = ${bUpcharge}, brand_price_multiplier = ${bMultiplier}${extraSql}`,
+      `service_type_price = ${finalPrice}, original_rate = ${origRate}, brand_id = ${bId}, brand_label = '${bLabel}', brand_category = '${bCategory}', brand_upcharge_percent = ${bUpcharge}, brand_price_multiplier = ${bMultiplier}${extraSql}`,
       `id = ${serviceid}`,
       req.hostname,
       req.protocol,

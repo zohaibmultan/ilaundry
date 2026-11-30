@@ -147,13 +147,13 @@
   <div class="modal fade" id="orderEventModal" tabindex="-1" aria-labelledby="orderEventModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down">
       <div class="modal-content border-0 shadow-lg rounded-3 overflow-hidden">
-        <div class="modal-header border-bottom py-3 px-4 bg-light d-flex align-items-center justify-content-between">
+        <div class="modal-header border-bottom py-3 px-4 bg-light-subtle d-flex align-items-center justify-content-between">
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <h5 class="modal-title fw-bold text-dark mb-0 d-flex align-items-center gap-2" id="orderEventModalLabel">
               <i class="fa fa-receipt text-primary"></i>
               <span id="modal_order_code">#INV</span>
             </h5>
-            <span id="modal_order_type_badge" class="badge bg-light text-dark border">Order Type</span>
+            <span id="modal_order_type_badge" class="badge bg-light-subtle text-dark border">Order Type</span>
             <span id="modal_event_badge" class="badge bg-primary">Event</span>
             <span id="modal_zero_item_badge" class="badge bg-warning-subtle text-dark border border-warning d-none">
               0 Items (Pending Intake)
@@ -176,7 +176,7 @@
                 </div>
               </div>
               <div class="text-end">
-                <span id="modal_store_badge" class="badge bg-white text-dark border py-1 px-2 fw-semibold">Store</span>
+                <span id="modal_store_badge" class="badge bg-light-subtle text-dark border py-1 px-2 fw-semibold">Store</span>
               </div>
             </div>
             <div class="mt-2 pt-2 border-top text-muted small d-flex align-items-start gap-1">
@@ -193,7 +193,7 @@
           <div class="row g-2 mb-3">
             <!-- Route Pick-up Schedule -->
             <div class="col-12 col-md-4" id="modal_pickup_schedule_col">
-              <div class="p-2 border rounded-3 bg-white h-100">
+              <div class="p-2 border rounded-3 bg-light-subtle h-100">
                 <div class="text-muted small fw-bold"><i class="fa fa-box text-warning me-1"></i> Route Pick-up</div>
                 <div class="fw-bold text-dark mt-1" id="modal_pickup_date_val">-</div>
               </div>
@@ -201,7 +201,7 @@
 
             <!-- Factory Ready Schedule -->
             <div class="col-12 col-md-4">
-              <div class="p-2 border rounded-3 bg-white h-100">
+              <div class="p-2 border rounded-3 bg-light-subtle h-100">
                 <div class="text-muted small fw-bold"><i class="fa fa-clock text-info me-1"></i> Factory Target Ready</div>
                 <div class="fw-bold text-dark mt-1" id="modal_ready_date_val">-</div>
               </div>
@@ -209,7 +209,7 @@
 
             <!-- Route Delivery Schedule -->
             <div class="col-12 col-md-4" id="modal_delivery_schedule_col">
-              <div class="p-2 border rounded-3 bg-white h-100">
+              <div class="p-2 border rounded-3 bg-light-subtle h-100">
                 <div class="text-muted small fw-bold"><i class="fa fa-truck text-primary me-1"></i> Route Delivery</div>
                 <div class="fw-bold text-dark mt-1" id="modal_delivery_date_val">-</div>
               </div>
@@ -217,7 +217,7 @@
           </div>
 
           <!-- Financial Summary & Fast Action Buttons -->
-          <div class="row g-2 align-items-center mb-3 p-3 bg-light rounded-3 border">
+          <div class="row g-2 mx-0 align-items-center mb-3 p-3 bg-light-subtle rounded-3 border">
             <div class="col-12 col-sm-6 col-md-3">
               <small class="text-muted d-block"><%= language.Gross_Total || 'Total Gross' %></small>
               <span class="fw-bold fs-6 text-dark" id="modal_gross_val">$0.00</span>
@@ -243,7 +243,7 @@
           </div>
 
           <!-- Interactive Status Toggle Controls (Core Feature) -->
-          <div class="border rounded-3 p-3 bg-white shadow-sm">
+          <div class="border rounded-3 p-3 bg-light-subtle shadow-sm">
             <h6 class="fw-bold text-dark mb-3 d-flex align-items-center">
               <i class="fa fa-toggle-on text-primary me-2"></i> Real-Time Dispatch Status
             </h6>
@@ -291,7 +291,7 @@
 
         </div>
 
-        <div class="modal-footer border-top py-2 px-4 bg-light">
+        <div class="modal-footer border-top py-2 px-4 bg-light-subtle">
           <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
         </div>
       </div>

@@ -1164,11 +1164,15 @@
                          <small class="text-muted">Default: $${defPrice}</small>
                        </div>
                      </label>
-                     <div class="d-flex align-items-center gap-1 ms-2 flex-shrink-0">
-                       <input type="number" class="form-control form-control-sm pos-table-input pos-modal-addon-price no-spin-arrows"
-                              name="addon_price_${value.id}" id="pos_addon_price_${value.id}"
-                              data-addon-id="${value.id}" data-default-price="${defPrice}"
-                              value="${defPrice}" min="0" step="0.25" title="Addon Amount">
+                     <div class="d-flex align-items-center ms-2 flex-shrink-0">
+                       <div class="pos-stepper pos-stepper-addon">
+                         <button type="button" class="pos-stepper-btn pos-stepper-btn-minus" tabindex="-1" aria-label="Decrease addon amount"></button>
+                         <input type="number" class="pos-stepper-input pos-modal-addon-price"
+                                name="addon_price_${value.id}" id="pos_addon_price_${value.id}"
+                                data-addon-id="${value.id}" data-default-price="${defPrice}"
+                                value="${defPrice}" min="0" step="0.25" title="Unit Addon Amount">
+                         <button type="button" class="pos-stepper-btn pos-stepper-btn-plus" tabindex="-1" aria-label="Increase addon amount"></button>
+                       </div>
                      </div>
                    </div>
                  </div>
@@ -1638,6 +1642,18 @@
          addonsBtnInner +
          '</button>';
 
+      var rowRateNum = Number(value.service_type_price) || 0;
+      var rowQtyNum = Number(value.service_quntity) || 0;
+      var rowValNum = Math.max(0, parseFloat(value.item_value) || 0);
+      var rowUnitAddons = parsedRowAddons.reduce(function (sum, a) { return sum + Math.max(0, Number(a.price) || 0); }, 0);
+      var rowAddonTotal = parsedRowAddons.length > 0
+         ? Number((rowUnitAddons * rowQtyNum).toFixed(2))
+         : Math.max(0, Number(value.addon_price) || 0);
+      var rowLineTotal = Number(((rowRateNum * rowQtyNum) + rowAddonTotal).toFixed(2));
+      var rowTotalTooltip = 'Rate: ' + currSym + rowRateNum.toFixed(2) + ' × ' + rowQtyNum +
+         (rowAddonTotal > 0 ? (' + Addons: ' + currSym + rowAddonTotal.toFixed(2)) : '') +
+         (rowValNum > 0 ? (' (Declared Value: ' + currSym + rowValNum.toFixed(2) + ')') : '');
+
       return '<tr>' +
          '<td>' +
          '<div class="pos-cart-service-info">' +
@@ -1676,6 +1692,9 @@
          '<input type="number" class="pos-stepper-input pos-table-input-qty" id="' + qtyId + '" value="' + value.service_quntity + '" min="1" step="1" data-id="' + value.id + '"' + orderAttr + '>' +
          '<button type="button" class="pos-stepper-btn pos-stepper-btn-plus" tabindex="-1"></button>' +
          '</div>' +
+         '</td>' +
+         '<td class="text-end pe-2">' +
+         '<span class="pos-cart-item-total fw-bold text-nowrap" data-id="' + value.id + '" title="' + rowTotalTooltip.replace(/"/g, '&quot;') + '">' + currSym + rowLineTotal.toFixed(2) + '</span>' +
          '</td>' +
          '<td class="text-center">' +
          '<a class="pos-btn-del" id="' + delId + '" data-id="' + value.id + '"' + orderAttr + ' title="Delete">' +
@@ -3566,6 +3585,44 @@
             }
          }
       });
+   });
+
+   // Live preview of cart row Total while typing Value, Rate, or Qty
+   $(document).on("input", '#POS_service_added_list input[name="item_value"], #POS_service_added_list input[name="service_type_price"], #POS_service_added_list .pos-table-input-qty', function () {
+      var $row = $(this).closest("tr");
+      var $totalEl = $row.find(".pos-cart-item-total");
+      if (!$totalEl.length) return;
+
+      var currSym = $('input[name="sym"]').val() || '$';
+      var isValueInput = $(this).attr("name") === "item_value";
+      var rawVal = Math.max(0, parseFloat($row.find('input[name="item_value"]').val()) || 0);
+      var $rateInput = $row.find('input[name="service_type_price"]');
+      var rate = parseFloat($rateInput.val()) || 0;
+      if (isValueInput) {
+         var origR = parseFloat($(this).attr('data-original-rate'));
+         var baseRate = !isNaN(origR) ? origR : rate;
+         var pctRaw = parseFloat($('#pos_override_rate_percent').val());
+         var pct = !isNaN(pctRaw) ? pctRaw : 10;
+         rate = rawVal > 0
+            ? Number((baseRate + (rawVal * pct) / 100).toFixed(2))
+            : baseRate;
+         $rateInput.val(rate.toFixed(2));
+      }
+      var qty = Math.max(0, parseFloat($row.find(".pos-table-input-qty").val()) || 0);
+      var unitAddonSum = 0;
+      try {
+         var rawAddons = $row.find(".pos-item-addons-btn").attr("data-addons");
+         if (rawAddons) {
+            var parsed = JSON.parse(rawAddons);
+            if (Array.isArray(parsed)) {
+               parsed.forEach(function (a) {
+                  unitAddonSum += Math.max(0, Number(a && a.price) || 0);
+               });
+            }
+         }
+      } catch (_) {}
+      var lineTotal = Number(((rate * qty) + (unitAddonSum * qty)).toFixed(2));
+      $totalEl.text(currSym + lineTotal.toFixed(2));
    });
 
    $(document).on("change", "#POSservice_item_value", function () {

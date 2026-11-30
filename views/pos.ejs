@@ -168,17 +168,188 @@
   <!--********** Content body start **********-->
   <div class="content-body pos-content-body">
     <div class="container-fluid min-vh-100">
+      <%
+        let userDisplayName = accessdata?.topbardata?.name || 'Administrator';
+        let userRoleName = accessdata?.roll?.roll || '';
+        let defaultAvatar = accessdata?.logas === 'custmor' ? '/images/profile-default.png' : '/images/default.png';
+        let userAvatarImg = (accessdata?.topbardata?.img && accessdata.topbardata.img.trim() !== '' && accessdata.topbardata.img !== 'default.png')
+            ? ('/uploads/' + accessdata.topbardata.img)
+            : defaultAvatar;
 
-      <!-- Mobile / Tablet Segmented View Switcher (<992px) -->
-      <div class="pos-responsive-segmented-bar d-lg-none">
-        <button type="button" class="pos-segmented-btn active" id="posBtnShowCatalog" onclick="switchPosMobileTab('catalog')">
+        if (accessdata?.logas === 'custmor') {
+            userRoleName = userRoleName || 'Customer';
+        } else if (accessdata?.topbardata?.is_staff != 0) {
+            userRoleName = userRoleName || 'Staff';
+        } else if (accessdata?.isstore === true || accessdata?.logas === 'store') {
+            userRoleName = userRoleName || 'Store Manager';
+        } else {
+            userRoleName = userRoleName || 'Master Admin';
+        }
+
+        let activeStoreHeaderName = (typeof assignedStoreName !== 'undefined' && assignedStoreName) ? assignedStoreName : '';
+        if (!activeStoreHeaderName && typeof storeList !== 'undefined' && Array.isArray(storeList) && cart && cart.store_id) {
+            const matchedStore = storeList.find(s => String(s.id) === String(cart.store_id));
+            if (matchedStore && matchedStore.name) activeStoreHeaderName = matchedStore.name;
+        }
+        const initialCartItemCount = (typeof cartservice !== 'undefined' && Array.isArray(cartservice)) ? cartservice.length : 0;
+        const notifCount = (accessdata?.notification_data && Array.isArray(accessdata.notification_data)) ? accessdata.notification_data.length : 0;
+      %>
+
+      <!-- Mobile / Tablet Sticky Top Header (< 1200px) -->
+      <header class="pos-mobile-header d-xl-none" id="posMobileHeader">
+        <div class="d-flex align-items-center gap-2 min-w-0">
+          <a href="/index" class="btn btn-sm pos-mobile-icon-btn text-decoration-none flex-shrink-0" id="pos_mobile_dashboard_link" title="<%= (typeof language !== 'undefined' && language.Dashboard) ? language.Dashboard : 'Back to Dashboard' %>" aria-label="Back to Dashboard">
+            <i class="fas fa-arrow-left"></i>
+          </a>
+          <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold px-2.5 py-1 pos-mobile-brand-badge flex-shrink-0">
+            <i class="fa fa-bolt me-1"></i><%= isPos2Mode ? 'Web POS' : 'POS' %>
+          </span>
+          <% if (activeStoreHeaderName) { %>
+          <span class="pos-mobile-store-label text-truncate fw-semibold" id="posMobileHeaderStoreName"><%= activeStoreHeaderName %></span>
+          <% } else { %>
+          <span class="pos-mobile-store-label text-truncate fw-semibold d-none" id="posMobileHeaderStoreName"></span>
+          <% } %>
+        </div>
+        <button type="button" class="btn btn-sm pos-mobile-icon-btn position-relative flex-shrink-0" id="posMobileMenuToggleBtn" data-bs-toggle="offcanvas" data-bs-target="#posMobileMenuDrawer" aria-controls="posMobileMenuDrawer" title="Menu" aria-label="Open POS Menu">
+          <i class="fas fa-bars"></i>
+          <% if (notifCount > 0) { %>
+          <span class="header-badge-dot"></span>
+          <% } %>
+        </button>
+      </header>
+
+      <!-- Mobile / Tablet Slide-out Header Actions Drawer (< 1200px) -->
+      <div class="offcanvas offcanvas-end pos-mobile-drawer d-xl-none" tabindex="-1" id="posMobileMenuDrawer" aria-labelledby="posMobileMenuDrawerLabel">
+        <div class="offcanvas-header border-bottom py-2.5 px-3">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <img class="rounded-circle flex-shrink-0" style="width: 36px; height: 36px; object-fit: cover; border: 2px solid rgba(0, 129, 238, 0.35);" src="<%= userAvatarImg %>" onerror="this.onerror=null;this.src='<%= defaultAvatar %>';" alt="avatar">
+            <div class="min-w-0">
+              <h6 class="offcanvas-title mb-0 fw-bold text-truncate" id="posMobileMenuDrawerLabel"><%= userDisplayName %></h6>
+              <small class="text-muted d-block lh-1 mt-0.5"><%= userRoleName %></small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body p-3 d-flex flex-column gap-3">
+          <% if (typeof showStoreSelect !== 'undefined' && showStoreSelect) { %>
+          <div class="pos-mobile-drawer-section">
+            <label class="pos-field-label mb-1" for="pos_mobile_store_select">
+              <i class="fas fa-store me-1 text-primary"></i><%= language.Select_Store || 'Active Store' %>
+            </label>
+            <select class="form-select form-select-sm fw-semibold" id="pos_mobile_store_select">
+              <option value="0" <%= (!cart.store_id || cart.store_id == 0) ? 'selected' : '' %> disabled><%= language.Select_Store || 'Select Store' %></option>
+              <% storeList.forEach(function(x) { %>
+              <option value="<%= x.id %>" <%= (cart.store_id == x.id) ? 'selected' : '' %>><%= x.name %></option>
+              <% }) %>
+            </select>
+          </div>
+          <% } else { %>
+          <div class="pos-mobile-drawer-card p-2.5 rounded-3 border d-flex align-items-center gap-2">
+            <i class="fas fa-store text-primary"></i>
+            <div class="min-w-0">
+              <div class="text-muted" style="font-size: 10px; text-transform: uppercase; font-weight: 700;">Store</div>
+              <div class="fw-bold text-truncate" style="font-size: 13px;"><%= assignedStoreName || 'Main Store' %></div>
+            </div>
+          </div>
+          <% } %>
+
+          <!-- Printer Live Status Card -->
+          <div class="pos-mobile-drawer-card p-2.5 rounded-3 border">
+            <div class="d-flex align-items-center justify-content-between mb-1.5">
+              <span class="fw-bold d-flex align-items-center gap-1.5" style="font-size: 12.5px;">
+                <span class="pos-printer-dot dot-checking" id="posMobilePrinterDot"></span>
+                <span>Printing Service</span>
+              </span>
+              <span class="badge bg-secondary-subtle text-secondary" id="posMobilePrinterBadge">Checking</span>
+            </div>
+            <div class="text-muted mb-2" style="font-size: 11.5px;">
+              <div class="d-flex justify-content-between gap-2">
+                <span>Printer:</span>
+                <span class="fw-semibold text-truncate"><%= accessdata?.masterstore?.invoice_printer_name || 'System Default' %></span>
+              </div>
+              <div class="d-flex justify-content-between gap-2 mt-0.5">
+                <span>Mode:</span>
+                <span class="fw-semibold" id="posMobilePrinterMode">Auto-detecting...</span>
+              </div>
+            </div>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-primary btn-xs flex-grow-1" onclick="pingPosPrintingServer(true)">
+                <i class="fas fa-sync-alt me-1"></i>Check Connection
+              </button>
+              <% if (login === 'master') { %>
+              <a href="/tool/setting" class="btn btn-outline-secondary btn-xs" title="Hardware Settings">
+                <i class="fas fa-cog"></i>
+              </a>
+              <% } %>
+            </div>
+          </div>
+
+          <!-- Quick Controls List -->
+          <div class="d-flex flex-column gap-2">
+            <button type="button" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100" id="pos_mobile_fullscreen_toggle">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fas fa-expand text-primary" id="pos_mobile_fullscreen_icon"></i>
+                <span id="pos_mobile_fullscreen_label">Enter Full Screen</span>
+              </span>
+              <i class="fas fa-chevron-right opacity-50 fs-11"></i>
+            </button>
+
+            <button type="button" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100" id="pos_mobile_theme_toggle" onclick="window.toggleAppTheme(event)">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fas fa-adjust text-info"></i>
+                <span>Toggle Light / Dark Theme</span>
+              </span>
+              <i class="fas fa-chevron-right opacity-50 fs-11"></i>
+            </button>
+
+            <% if (Boolean(accessdata?.logas === 'master' || (accessdata?.roll?.orders && accessdata.roll.orders.includes('read')))) { %>
+            <a href="/admin/notification" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100 text-decoration-none">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fas fa-bell text-warning"></i>
+                <span><%= language.Notifications || 'Notifications' %></span>
+              </span>
+              <span class="badge bg-primary-subtle text-primary rounded-pill"><%= notifCount %></span>
+            </a>
+            <% } %>
+
+            <a href="/profile" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100 text-decoration-none">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fas fa-user-circle text-primary"></i>
+                <span><%= language.Profile || 'My Profile' %></span>
+              </span>
+              <i class="fas fa-chevron-right opacity-50 fs-11"></i>
+            </a>
+
+            <% if (login === 'master') { %>
+            <a href="/tool/master_setting" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100 text-decoration-none">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fas fa-sliders-h text-info"></i>
+                <span><%= language.Master_Settings || 'Master Settings' %></span>
+              </span>
+              <i class="fas fa-chevron-right opacity-50 fs-11"></i>
+            </a>
+            <% } %>
+          </div>
+
+          <div class="mt-auto pt-2 border-top">
+            <button type="button" class="btn btn-outline-danger w-100 fw-semibold d-flex align-items-center justify-content-center gap-2" data-bs-dismiss="offcanvas" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal">
+              <i class="fa fa-sign-out-alt"></i>
+              <span><%= language.Logout || 'Logout' %></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile / Tablet 2-Tab Bar (< 1200px): 1. Order Cart (Default), 2. Services -->
+      <div class="pos-responsive-segmented-bar d-xl-none" id="posMobileTabBar">
+        <button type="button" class="pos-segmented-btn active" id="posBtnShowCart" onclick="switchPosMobileTab('cart')">
+          <i class="fas fa-shopping-cart"></i>
+          <span><%= language.Order_Cart || 'Order Cart' %></span>
+          <span class="badge bg-primary text-white ms-1 rounded-pill" id="posMobileCartBadge"><%= initialCartItemCount %></span>
+        </button>
+        <button type="button" class="pos-segmented-btn" id="posBtnShowCatalog" onclick="switchPosMobileTab('catalog')">
           <i class="fas fa-tshirt"></i>
           <span><%= language.Services || 'Services' %></span>
-        </button>
-        <button type="button" class="pos-segmented-btn" id="posBtnShowCart" onclick="switchPosMobileTab('cart')">
-          <i class="fas fa-shopping-cart"></i>
-          <span><%= language.Order_Cart || 'Cart & Checkout' %></span>
-          <span class="badge bg-primary text-white ms-1 rounded-pill" id="posMobileCartBadge"><%= cart.order_item ? cart.order_item.length : 0 %></span>
         </button>
       </div>
 
@@ -201,20 +372,20 @@
           <% } %>
         </div>
 
-        <!-- Left Column: Service Catalog & POS Top Nav -->
-        <div class="col-lg-6 pos-tab-panel-catalog" id="posCatalogColumn">
-          <!-- POS Top Compact Menu Bar -->
-          <div class="card pos-menu-bar border-0 shadow-sm rounded-3 mb-2">
+        <!-- Left Column: Service Catalog & POS Top Nav (Services Tab on < 1200px) -->
+        <div class="col-xl-6 pos-tab-panel-catalog pos-panel-hidden" id="posCatalogColumn">
+          <!-- POS Top Compact Menu Bar (Desktop >= 1200px Only) -->
+          <div class="card pos-menu-bar border-0 shadow-sm rounded-3 mb-2 d-none d-xl-block">
             <div class="card-body p-1.5 px-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
               <!-- Left Section: Navigation & Store Identity -->
               <div class="d-flex align-items-center gap-2 flex-wrap">
                 <a href="/index" class="btn btn-sm pos-menu-btn d-inline-flex align-items-center justify-content-center gap-1 text-decoration-none" id="pos_dashboard_link" title="<%= (typeof language !== 'undefined' && language.Dashboard) ? language.Dashboard : 'Back to Dashboard' %>">
                   <i class="fas fa-arrow-left fs-12"></i>
-                  <span class="d-none d-sm-inline fw-semibold fs-12"><%= (typeof language !== 'undefined' && language.Back) ? language.Back : 'Back' %></span>
+                  <span class="d-none d-sm-inline fw-semibold fs-12"> Dashboard</span>
                 </a>
                 <% if (isPos2Mode) { %>
                 <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold px-2 py-1 fs-12">
-                  <i class="fa fa-bolt me-1"></i>POS
+                  <i class="fa fa-bolt me-1"></i>Web POS
                 </span>
                 <% } %>
 
@@ -358,24 +529,6 @@
                 <% } %>
 
                 <!-- User Profile Dropdown -->
-                <%
-                  let userDisplayName = accessdata?.topbardata?.name || 'Administrator';
-                  let userRoleName = accessdata?.roll?.roll || '';
-                  let defaultAvatar = accessdata?.logas === 'custmor' ? '/images/profile-default.png' : '/images/default.png';
-                  let userAvatarImg = (accessdata?.topbardata?.img && accessdata.topbardata.img.trim() !== '' && accessdata.topbardata.img !== 'default.png')
-                      ? ('/uploads/' + accessdata.topbardata.img)
-                      : defaultAvatar;
-
-                  if (accessdata?.logas === 'custmor') {
-                      userRoleName = userRoleName || 'Customer';
-                  } else if (accessdata?.topbardata?.is_staff != 0) {
-                      userRoleName = userRoleName || 'Staff';
-                  } else if (accessdata?.isstore === true || accessdata?.logas === 'store') {
-                      userRoleName = userRoleName || 'Store Manager';
-                  } else {
-                      userRoleName = userRoleName || 'Master Admin';
-                  }
-                %>
                 <div class="dropdown header-profile pos-profile-dropdown">
                   <a class="nav-link p-0 d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="<%= userDisplayName %>">
                     <img class="img-fluid rounded-circle" style="width: 32px; height: 32px; object-fit: cover; border: 2px solid rgba(0, 129, 238, 0.35);" src="<%= userAvatarImg %>" onerror="this.onerror=null;this.src='<%= defaultAvatar %>';" alt="avatar">
@@ -593,40 +746,59 @@
           </div>
         </div>
 
-        <!-- Right Column: Cart, Scheduling, Intelligence, Totals -->
-        <div class="col-lg-6 pos-tab-panel-cart pos-panel-hidden" id="posCartColumn">
+        <!-- Right Column: Cart, Scheduling, Intelligence, Totals (Default Order Cart Tab on < 1200px) -->
+        <div class="col-xl-6 pos-tab-panel-cart" id="posCartColumn">
           <div class="pos-card pos-cart-card">
             <div class="pos-card-body">
+              <div class="pos-cart-scroll-region">
               <div class="row g-2 g-md-3">
-                <!-- Order Number -->
-                <div class="col-6 col-sm-4 col-xl-3">
-                  <label class="pos-field-label mb-0">
-                    <%= language.Order_No || 'Order #' %> <span class="text-danger">*</span>
-                  </label>
-                  <input type="text" id="pos_order_id" class="form-control pos-input-sm w-100 fw-bold text-dark" value="<%= cart.order_id %>" readonly title="Order ID">
+                <!-- Mobile / Tablet Collapsible Trigger for Order #, Order Date, Ready Schedule -->
+                <div class="col-12 d-xl-none">
+                  <button type="button" class="pos-mobile-meta-toggle w-100 d-flex align-items-center justify-content-between gap-2" id="posMobileOrderMetaToggle" data-bs-toggle="collapse" data-bs-target="#posMobileOrderMetaCollapse" aria-expanded="false" aria-controls="posMobileOrderMetaCollapse">
+                    <span class="d-flex align-items-center gap-2 min-w-0">
+                      <i class="fas fa-calendar-check text-primary flex-shrink-0"></i>
+                      <span class="text-truncate fw-semibold" id="posMobileOrderMetaSummary">#<%= cart.order_id %> • Ready: <%= ready_fullDate %> <%= ready_time %></span>
+                    </span>
+                    <i class="fas fa-chevron-down pos-mobile-meta-chevron flex-shrink-0"></i>
+                  </button>
                 </div>
 
-                <!-- Order Date -->
-                <div class="col-6 col-sm-4 col-xl-3">
-                  <label class="pos-field-label mb-0">
-                    <%= language.Order_Date || 'Order Date' %> <span class="text-danger">*</span>
-                  </label>
-                  <input type="date" class="form-control pos-input-sm w-100 fw-bold text-dark" id="<%= isEditMode ? 'edit_POS_order_date' : 'POS_order_date' %>" value="<%= fullDate %>" title="<%= language.Order_Date || 'Order Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
-                </div>
+                <!-- Order #, Order Date & Ready Schedule (Collapsible on < 1200px, always open on Desktop >= 1200px) -->
+                <div class="col-12">
+                  <div class="collapse d-xl-block" id="posMobileOrderMetaCollapse">
+                    <div class="row g-2 g-md-3">
+                      <!-- Order Number -->
+                      <div class="col-6 col-sm-4 col-xl-3">
+                        <label class="pos-field-label mb-0">
+                          <%= language.Order_No || 'Order #' %> <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" id="pos_order_id" class="form-control pos-input-sm w-100 fw-bold text-dark" value="<%= cart.order_id %>" readonly title="Order ID">
+                      </div>
 
-                <!-- Ready Date Time -->
-                <div class="col-12 col-sm-12 col-xl-6" id="<%= isEditMode ? 'edit_pos_ready_date_group' : 'pos_ready_date_group' %>">
-                  <div class="d-flex align-items-center justify-content-between" style="margin-bottom: 5px">
-                    <label class="pos-field-label">
-                      <%= language.Ready_Schedule || 'Ready Schedule' %>
-                    </label>
-                    <button type="button" class="btn btn-outline-primary py-0 px-2 border-0 btn-auto-ready-sched fs-11 fw-bold" id="<%= isEditMode ? 'btn_auto_edit_ready_schedule' : 'btn_auto_ready_schedule' %>" title="Reset to automated ready schedule">
-                      <i class="fas fa-magic me-1"></i>Auto
-                    </button>
-                  </div>
-                  <div class="input-group input-group-sm">
-                    <input type="date" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_date' : 'POS_ready_date' %>" name="<%= isEditMode ? 'edit_pos_ready_date' : 'pos_ready_date' %>" value="<%= ready_fullDate %>" min="<%= fullDate %>" title="<%= language.Ready_Schedule || 'Ready Schedule Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
-                    <input type="time" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_time' : 'POS_ready_time' %>" name="<%= isEditMode ? 'edit_pos_ready_time' : 'pos_ready_time' %>" value="<%= ready_time %>" title="Ready Time" <%= login === 'customer' ? 'readonly' : '' %>>
+                      <!-- Order Date -->
+                      <div class="col-6 col-sm-4 col-xl-3">
+                        <label class="pos-field-label mb-0">
+                          <%= language.Order_Date || 'Order Date' %> <span class="text-danger">*</span>
+                        </label>
+                        <input type="date" class="form-control pos-input-sm w-100 fw-bold text-dark" id="<%= isEditMode ? 'edit_POS_order_date' : 'POS_order_date' %>" value="<%= fullDate %>" title="<%= language.Order_Date || 'Order Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
+                      </div>
+
+                      <!-- Ready Date Time -->
+                      <div class="col-12 col-sm-12 col-xl-6" id="<%= isEditMode ? 'edit_pos_ready_date_group' : 'pos_ready_date_group' %>">
+                        <div class="d-flex align-items-center justify-content-between" style="margin-bottom: 5px">
+                          <label class="pos-field-label">
+                            <%= language.Ready_Schedule || 'Ready Schedule' %>
+                          </label>
+                          <button type="button" class="btn btn-outline-primary py-0 px-2 border-0 btn-auto-ready-sched fs-11 fw-bold" id="<%= isEditMode ? 'btn_auto_edit_ready_schedule' : 'btn_auto_ready_schedule' %>" title="Reset to automated ready schedule">
+                            <i class="fas fa-magic me-1"></i>Auto
+                          </button>
+                        </div>
+                        <div class="input-group input-group-sm">
+                          <input type="date" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_date' : 'POS_ready_date' %>" name="<%= isEditMode ? 'edit_pos_ready_date' : 'pos_ready_date' %>" value="<%= ready_fullDate %>" min="<%= fullDate %>" title="<%= language.Ready_Schedule || 'Ready Schedule Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
+                          <input type="time" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_time' : 'POS_ready_time' %>" name="<%= isEditMode ? 'edit_pos_ready_time' : 'pos_ready_time' %>" value="<%= ready_time %>" title="Ready Time" <%= login === 'customer' ? 'readonly' : '' %>>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -899,6 +1071,18 @@
                 </div>
               </div>
 
+              <!-- Mobile / Tablet Quick Item Search Bar with Live Dropdown (< 1200px) -->
+              <div class="pos-mobile-cart-search-wrap d-xl-none position-relative mt-2 mb-2" id="posMobileCartSearchWrap">
+                <div class="pos-search-box w-100 mb-0">
+                  <i class="fa fa-search pos-search-icon"></i>
+                  <input type="text" class="form-control pos-search-input" id="pos_mobile_cart_item_search" placeholder="Search & add items to cart..." autocomplete="off">
+                  <span class="pos-search-clear" id="pos_mobile_cart_search_clear" style="display:none;" title="Clear search">
+                    <i class="fa fa-times"></i>
+                  </span>
+                </div>
+                <div class="pos-mobile-search-dropdown shadow-lg border rounded-3 d-none" id="pos_mobile_cart_search_dropdown" role="listbox" aria-label="Matching service items"></div>
+              </div>
+
               <!-- Cart Line Items Table -->
               <div class="pos-table-scroll">
                 <table class="pos-cart-table table-bordered verticle-middle text-center mb-0 <%= (cartservice && cartservice.length > 0) ? '' : 'd-none' %>" id="pos_cart_main_table">
@@ -921,6 +1105,9 @@
                       </th>
                       <th class="text-center" style="width: 78px;">
                         <%= language.Qty %>
+                      </th>
+                      <th class="text-end pe-2" style="width: 76px;">
+                        <%= (typeof language !== 'undefined' && language.Total) ? language.Total : 'Total' %>
                       </th>
                       <th class="text-center" style="width: 32px;"></th>
                     </tr>
@@ -1036,6 +1223,22 @@
                           <button type="button" class="pos-stepper-btn pos-stepper-btn-plus" tabindex="-1"></button>
                         </div>
                       </td>
+                      <%
+                        const rowRateNum = Number(x.service_type_price) || 0;
+                        const rowQtyNum = Number(x.service_quntity) || 0;
+                        const rowValNum = Math.max(0, parseFloat(x.item_value) || 0);
+                        const rowUnitAddons = parsedRowAddons.reduce((sum, a) => sum + Math.max(0, Number(a.price) || 0), 0);
+                        const rowAddonTotal = parsedRowAddons.length > 0
+                          ? Number((rowUnitAddons * rowQtyNum).toFixed(2))
+                          : Math.max(0, Number(x.addon_price) || 0);
+                        const rowLineTotal = Number(((rowRateNum * rowQtyNum) + rowAddonTotal).toFixed(2));
+                        const rowTotalTooltip = `Rate: ${posCurrSym}${rowRateNum.toFixed(2)} × ${rowQtyNum}` +
+                          (rowAddonTotal > 0 ? ` + Addons: ${posCurrSym}${rowAddonTotal.toFixed(2)}` : '') +
+                          (rowValNum > 0 ? ` (Declared Value: ${posCurrSym}${rowValNum.toFixed(2)})` : '');
+                      %>
+                      <td class="text-end pe-2">
+                        <span class="pos-cart-item-total fw-bold text-nowrap" data-id="<%= x.id %>" title="<%= rowTotalTooltip %>"><%= posCurrSym %><%= rowLineTotal.toFixed(2) %></span>
+                      </td>
                       <td class="text-center">
                         <a class="pos-btn-del btn btn-outline-danger" id="<%= isEditMode ? 'edit_remove_service_list' : 'remove_service_list' %>" data-id="<%= x.id %>" <%= isEditMode ? ('data-order_id="' + cart.id + '"') : '' %> title="Delete">
                           <i class="fa fa-trash"></i>
@@ -1055,10 +1258,17 @@
                   <p class="text-muted fs-11 mb-0" style="max-width: 220px;">Select laundry services from the catalog to build this order</p>
                 </div>
               </div>
+              </div><!-- /.pos-cart-scroll-region -->
 
-              <!-- Bottom Actions & Financial Summary Area -->
-              <div class="pos-bottom-section">
-                <div class="<%= ((accessdata.logas == 'custmor' && accessdata.roll?.pos?.includes('write')) || (accessdata.roll?.pos && accessdata.roll.pos.includes('write'))) ? 'd-block' : 'd-none' %>">
+              <!-- Mobile / Tablet Backdrop when Bottom Bar is Expanded (< 1200px) -->
+              <div class="pos-mobile-bottom-backdrop d-xl-none" id="posMobileBottomBackdrop" onclick="togglePosMobileBottomBar(false)"></div>
+
+              <!-- Bottom Actions & Financial Summary Area (Fixed Expandable Bar on < 1200px across BOTH tabs) -->
+              <div class="pos-bottom-section" id="posBottomSection">
+                <div class="pos-mobile-bottom-handle d-xl-none" onclick="togglePosMobileBottomBar()" role="button" aria-label="Toggle Order Details & Actions">
+                  <span></span>
+                </div>
+                <div class="pos-bottom-actions-wrap <%= ((accessdata.logas == 'custmor' && accessdata.roll?.pos?.includes('write')) || (accessdata.roll?.pos && accessdata.roll.pos.includes('write'))) ? 'd-block' : 'd-none' %>">
                   <div class="row row-cols-3 row-cols-md-5 g-1">
                     <% if (isEditMode) { %>
                       <div class="col">
@@ -1115,8 +1325,8 @@
                     <% } %>
                   </div>
                 </div>
-                <div class="row g-2 mt-2 align-items-center">
-                  <div class="col-12 col-sm-6 col-md-3 border-right pos-summary-col">
+                <div class="row g-2 mt-2 align-items-center pos-bottom-summary-row">
+                  <div class="col-12 col-sm-6 col-xl-3 border-right pos-summary-col pos-bottom-breakdown-col">
                     <div class="pos-total-row">
                       <span class="pos-total-label"><%= language.Sub_Total %>:</span>
                       <span class="pos-total-value symbol possymbol" id="POS_sub_total"><%= (Number(cart.sub_total) || 0).toFixed(2) %></span>
@@ -1130,7 +1340,7 @@
                       <span class="pos-total-value text-success symbol possymbol" id="POS_coupon_total"><%= (Number(cart.coupon_discount) || 0).toFixed(2) %></span>
                     </div>
                   </div>
-                  <div class="col-12 col-sm-6 col-md-3 border-right pos-summary-col">
+                  <div class="col-12 col-sm-6 col-xl-3 border-right pos-summary-col pos-bottom-breakdown-col">
                     <div class="pos-total-row">
                       <span class="pos-total-label" id="POS_tax_percent"><%= language.TAX %> (<%= cart.tax %> %):</span>
                       <span class="pos-total-value symbol possymbol" id="POS_tax_total"><%= (Number(cart.tax_amount) || 0).toFixed(2) %></span>
@@ -1142,14 +1352,19 @@
                       </div>
                     <% } %>
                   </div>
-                  <div class="col-6 col-md-3 border-right pos-summary-col">
-                    <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-                      <div><%= language.Gross_Total %></div>
-                      <div class="text-dark" style="font-size: 20px; font-weight: bold;" id="POS_gross_total"><%= (Number(cart.gross_total) || 0).toFixed(2) %></div>
+                  <div class="col-6 col-xl-3 border-right pos-summary-col pos-bottom-gross-col">
+                    <div class="pos-bottom-gross-trigger" id="posMobileBottomGrossTrigger" onclick="if (window.innerWidth < 1200) togglePosMobileBottomBar();" role="button" aria-expanded="false">
+                      <div class="pos-bottom-gross-label-row">
+                        <span class="pos-bottom-gross-lbl"><%= language.Gross_Total %></span>
+                        <span class="pos-mobile-expand-pill d-xl-none" id="posMobileBottomExpandPill">
+                          <i class="fas fa-chevron-up" id="posMobileBottomChevron"></i>
+                        </span>
+                      </div>
+                      <div class="text-dark pos-bottom-gross-val" id="POS_gross_total"><%= (Number(cart.gross_total) || 0).toFixed(2) %></div>
                     </div>
                   </div>
-                  <div class="col-6 col-md-3">
-                    <button type="button" class="btn btn-success pos-btn-pay-primary w-100 shadow-sm fw-bold d-flex align-items-center justify-content-center" id="POS_payment_model_show" style="height: 40px;">
+                  <div class="col-6 col-xl-3 pos-bottom-pay-col">
+                    <button type="button" class="btn btn-success pos-btn-pay-primary w-100 shadow-sm fw-bold d-flex align-items-center justify-content-center" id="POS_payment_model_show">
                       <span><%= language.Payment || 'Payment' %></span> <i class="fas fa-arrow-right ms-2"></i>
                     </button>
                   </div>
@@ -1921,14 +2136,18 @@
             <div class="col-md-6">
               <div class="card h-100 border p-2 mb-0 d-flex flex-row align-items-center justify-content-between rounded-3 addon-clickable pos-addon-modal-card" data-id="<%= data.id %>">
                 <label class="d-flex align-items-center gap-2 mb-0 flex-grow-1 cursor-pointer" for="update_customer_read_<%= data.id %>" role="button">
-                  <input class="form-check-input m-0 pos-addon-checkbox" type="checkbox" id="update_customer_read_<%= data.id %>" name="addon" value="<%= data.id %>" data-addon-name="<%= data.addon %>" data-default-price="<%= (Number(data.price) || 0).toFixed(2) %>">
+                  <input class="form-check-input mb-1 pos-addon-checkbox" type="checkbox" id="update_customer_read_<%= data.id %>" name="addon" value="<%= data.id %>" data-addon-name="<%= data.addon %>" data-default-price="<%= (Number(data.price) || 0).toFixed(2) %>">
                   <div>
                     <h6 class="mb-0 fw-semibold text-dark"><%= data.addon %></h6>
                     <small class="text-muted">Default: <%= posCurrSym %><%= (Number(data.price) || 0).toFixed(2) %> / pc</small>
                   </div>
                 </label>
-                <div class="d-flex align-items-center gap-1 ms-2 flex-shrink-0">
-                  <input type="number" class="form-control form-control-sm pos-table-input pos-modal-addon-price no-spin-arrows" name="addon_price_<%= data.id %>" id="pos_addon_price_<%= data.id %>" data-addon-id="<%= data.id %>" data-default-price="<%= (Number(data.price) || 0).toFixed(2) %>" value="<%= (Number(data.price) || 0).toFixed(2) %>" min="0" step="0.25" title="Unit Addon Amount">
+                <div class="d-flex align-items-center ms-2 flex-shrink-0">
+                  <div class="pos-stepper pos-stepper-addon">
+                    <button type="button" class="pos-stepper-btn pos-stepper-btn-minus" tabindex="-1" aria-label="Decrease addon amount"></button>
+                    <input type="number" class="pos-stepper-input pos-modal-addon-price" name="addon_price_<%= data.id %>" id="pos_addon_price_<%= data.id %>" data-addon-id="<%= data.id %>" data-default-price="<%= (Number(data.price) || 0).toFixed(2) %>" value="<%= (Number(data.price) || 0).toFixed(2) %>" min="0" step="0.25" title="Unit Addon Amount">
+                    <button type="button" class="pos-stepper-btn pos-stepper-btn-plus" tabindex="-1" aria-label="Increase addon amount"></button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2619,6 +2838,9 @@
         const text = document.getElementById('posPrinterStatusText');
         const popBadge = document.getElementById('posPopoverStatusBadge');
         const popMode = document.getElementById('posPopoverModeText');
+        const mobDot = document.getElementById('posMobilePrinterDot');
+        const mobBadge = document.getElementById('posMobilePrinterBadge');
+        const mobMode = document.getElementById('posMobilePrinterMode');
 
         if (isManual && typeof toastr !== 'undefined') {
           toastr.info('Checking printing server at ' + serverUrl + '...', 'Connecting');
@@ -2628,6 +2850,7 @@
           const health = await posClient.request('/health');
           if (health && health.status === 'running') {
             if (dot) dot.className = 'pos-printer-dot dot-online';
+            if (mobDot) mobDot.className = 'pos-printer-dot dot-online';
             if (text) {
               const shortName = targetPrinter ? (targetPrinter.length > 15 ? targetPrinter.substring(0, 15) + '...' : targetPrinter) : 'Ready';
               text.textContent = 'Silent Print: Online (' + shortName + ')';
@@ -2640,9 +2863,18 @@
               popBadge.className = 'badge bg-success text-white';
               popBadge.textContent = 'Online';
             }
+            if (mobBadge) {
+              mobBadge.className = 'badge bg-success text-white';
+              mobBadge.textContent = 'Online';
+            }
+            const onlineModeText = silentEnabled ? 'Silent Zero-Click Spooler' : 'Silent Disabled (Native Print)';
             if (popMode) {
               popMode.className = 'fw-semibold text-success';
-              popMode.textContent = silentEnabled ? 'Silent Zero-Click Spooler' : 'Silent Disabled (Native Print)';
+              popMode.textContent = onlineModeText;
+            }
+            if (mobMode) {
+              mobMode.className = 'fw-semibold text-success';
+              mobMode.textContent = onlineModeText;
             }
             if (isManual && typeof toastr !== 'undefined') {
               toastr.success('Printing Server is online! Ready for silent receipts.', 'Hardware Connected');
@@ -2652,6 +2884,7 @@
           }
         } catch (e) {
           if (dot) dot.className = 'pos-printer-dot dot-offline';
+          if (mobDot) mobDot.className = 'pos-printer-dot dot-offline';
           if (text) text.textContent = 'Silent Print: Offline';
           if (btn) {
             btn.classList.remove('btn-outline-success', 'btn-outline-secondary');
@@ -2661,9 +2894,17 @@
             popBadge.className = 'badge bg-danger text-white';
             popBadge.textContent = 'Offline';
           }
+          if (mobBadge) {
+            mobBadge.className = 'badge bg-danger text-white';
+            mobBadge.textContent = 'Offline';
+          }
           if (popMode) {
             popMode.className = 'fw-semibold text-danger';
             popMode.textContent = 'Native Browser Dialog (Ctrl+P)';
+          }
+          if (mobMode) {
+            mobMode.className = 'fw-semibold text-danger';
+            mobMode.textContent = 'Native Print Fallback';
           }
           if (isManual && typeof toastr !== 'undefined') {
             toastr.warning('Printing server is offline. Standard browser print dialog will be used.', 'Native Fallback Active');
@@ -2672,12 +2913,29 @@
       }
       window.pingPosPrintingServer = pingPosPrintingServer;
 
+      // Mobile / Tablet Expandable Bottom Bar Controller (< 1200px)
+      function togglePosMobileBottomBar(forceState) {
+        const bar = document.getElementById('posBottomSection');
+        const backdrop = document.getElementById('posMobileBottomBackdrop');
+        const trigger = document.getElementById('posMobileBottomGrossTrigger');
+        if (!bar) return;
+        const nextState = typeof forceState === 'boolean'
+          ? forceState
+          : !bar.classList.contains('is-expanded');
+        bar.classList.toggle('is-expanded', nextState);
+        if (backdrop) backdrop.classList.toggle('show', nextState);
+        if (trigger) trigger.setAttribute('aria-expanded', nextState ? 'true' : 'false');
+      }
+      window.togglePosMobileBottomBar = togglePosMobileBottomBar;
+
       // Mobile / Tablet Segmented View Switcher
       function switchPosMobileTab(tab) {
         const catalogCol = document.getElementById('posCatalogColumn');
         const cartCol = document.getElementById('posCartColumn');
         const btnCatalog = document.getElementById('posBtnShowCatalog');
         const btnCart = document.getElementById('posBtnShowCart');
+
+        togglePosMobileBottomBar(false);
 
         if (tab === 'catalog') {
           catalogCol?.classList.remove('pos-panel-hidden');
@@ -2690,6 +2948,7 @@
           btnCart?.classList.add('active');
           btnCatalog?.classList.remove('active');
         }
+        window.scrollTo({ top: 0, behavior: 'instant' });
       }
       window.switchPosMobileTab = switchPosMobileTab;
 
@@ -2830,6 +3089,9 @@
         // Full Screen View Toggle Controller (Cross-Browser Fullscreen API)
         const posFullscreenBtn = document.getElementById('pos_fullscreen_toggle');
         const posFullscreenIcon = document.getElementById('pos_fullscreen_icon');
+        const posMobileFullscreenBtn = document.getElementById('pos_mobile_fullscreen_toggle');
+        const posMobileFullscreenIcon = document.getElementById('pos_mobile_fullscreen_icon');
+        const posMobileFullscreenLabel = document.getElementById('pos_mobile_fullscreen_label');
 
         const getFullscreenElement = function() {
           return document.fullscreenElement
@@ -2856,10 +3118,10 @@
         const syncPosFullscreenState = function() {
           const active = Boolean(getFullscreenElement());
           document.body.classList.toggle('pos-is-fullscreen', active);
+          const label = active ? 'Exit Full Screen' : 'Enter Full Screen';
           if (posFullscreenBtn) {
             posFullscreenBtn.classList.toggle('is-fullscreen', active);
             posFullscreenBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            const label = active ? 'Exit Full Screen' : 'Enter Full Screen';
             posFullscreenBtn.setAttribute('title', label);
             posFullscreenBtn.setAttribute('aria-label', label);
           }
@@ -2867,7 +3129,25 @@
             posFullscreenIcon.classList.toggle('fa-expand', !active);
             posFullscreenIcon.classList.toggle('fa-compress', active);
           }
+          if (posMobileFullscreenIcon) {
+            posMobileFullscreenIcon.classList.toggle('fa-expand', !active);
+            posMobileFullscreenIcon.classList.toggle('fa-compress', active);
+          }
+          if (posMobileFullscreenLabel) {
+            posMobileFullscreenLabel.textContent = label;
+          }
         };
+
+        if (posMobileFullscreenBtn) {
+          if (!isFullscreenSupported()) {
+            posMobileFullscreenBtn.classList.add('d-none');
+          } else {
+            posMobileFullscreenBtn.addEventListener('click', function(e) {
+              e.preventDefault();
+              if (posFullscreenBtn) posFullscreenBtn.click();
+            });
+          }
+        }
 
         if (posFullscreenBtn) {
           if (!isFullscreenSupported()) {
@@ -3014,6 +3294,270 @@
           observer.observe(cartList, { childList: true });
         }
         updatePosMobileCartBadge();
+
+        // =====================================================================
+        // Mobile / Tablet Order Meta Summary Sync (< 1200px)
+        // =====================================================================
+        function formatMobileTime12h(hhmm) {
+          if (!hhmm || !String(hhmm).includes(':')) return hhmm || '';
+          const parts = String(hhmm).split(':');
+          let h = parseInt(parts[0], 10);
+          const m = parts[1] || '00';
+          if (isNaN(h)) return hhmm;
+          const ampm = h >= 12 ? 'PM' : 'AM';
+          h = h % 12;
+          if (h === 0) h = 12;
+          return h + ':' + m + ' ' + ampm;
+        }
+
+        function formatMobileShortDate(iso) {
+          if (!iso) return '';
+          const p = String(iso).split('-');
+          if (p.length !== 3) return iso;
+          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const mIdx = parseInt(p[1], 10) - 1;
+          return p[2] + '-' + (months[mIdx] || p[1]);
+        }
+
+        function updatePosMobileOrderMetaSummary() {
+          const summaryEl = document.getElementById('posMobileOrderMetaSummary');
+          if (!summaryEl) return;
+          const orderNo = (document.getElementById('pos_order_id')?.value || '').trim();
+          const readyDateEl = document.getElementById('POS_ready_date') || document.getElementById('edit_POS_ready_date');
+          const readyTimeEl = document.getElementById('POS_ready_time') || document.getElementById('edit_POS_ready_time');
+          const rDate = readyDateEl ? formatMobileShortDate(readyDateEl.value) : '';
+          const rTime = readyTimeEl ? formatMobileTime12h(readyTimeEl.value) : '';
+          const parts = [];
+          if (orderNo) parts.push('#' + orderNo);
+          if (rDate || rTime) parts.push('Ready: ' + [rDate, rTime].filter(Boolean).join(' '));
+          summaryEl.textContent = parts.join(' • ') || 'Order & Schedule Details';
+        }
+        window.updatePosMobileOrderMetaSummary = updatePosMobileOrderMetaSummary;
+        updatePosMobileOrderMetaSummary();
+
+        ['POS_order_date', 'edit_POS_order_date', 'POS_ready_date', 'edit_POS_ready_date', 'POS_ready_time', 'edit_POS_ready_time'].forEach(function(fieldId) {
+          const el = document.getElementById(fieldId);
+          if (el) el.addEventListener('change', updatePosMobileOrderMetaSummary);
+        });
+        ['btn_auto_ready_schedule', 'btn_auto_edit_ready_schedule'].forEach(function(btnId) {
+          const el = document.getElementById(btnId);
+          if (el) el.addEventListener('click', function() { setTimeout(updatePosMobileOrderMetaSummary, 120); });
+        });
+
+        // =====================================================================
+        // Mobile Drawer Store Selector <-> Desktop #pos_store_id Sync
+        // =====================================================================
+        const mobStoreSel = document.getElementById('pos_mobile_store_select');
+        const mobHeaderStoreLbl = document.getElementById('posMobileHeaderStoreName');
+        const syncMobileHeaderStoreLabel = function(storeEl) {
+          if (!mobHeaderStoreLbl || !storeEl || storeEl.tagName !== 'SELECT') return;
+          const opt = storeEl.options[storeEl.selectedIndex];
+          if (opt && opt.value && opt.value !== '0') {
+            mobHeaderStoreLbl.textContent = opt.text.trim();
+            mobHeaderStoreLbl.classList.remove('d-none');
+          }
+        };
+
+        if (mobStoreSel) {
+          mobStoreSel.addEventListener('change', function() {
+            const val = mobStoreSel.value;
+            const deskStore = document.getElementById('pos_store_id');
+            if (deskStore && String(deskStore.value) !== String(val)) {
+              deskStore.value = val;
+              if (window.jQuery) {
+                const $desk = window.jQuery(deskStore);
+                if ($desk.hasClass('default-select') && typeof $desk.selectpicker === 'function') {
+                  $desk.selectpicker('refresh');
+                }
+                $desk.trigger('change');
+              } else {
+                deskStore.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+            }
+            syncMobileHeaderStoreLabel(mobStoreSel);
+            const drawerEl = document.getElementById('posMobileMenuDrawer');
+            if (drawerEl && window.bootstrap && bootstrap.Offcanvas) {
+              const inst = bootstrap.Offcanvas.getInstance(drawerEl);
+              if (inst) inst.hide();
+            }
+          });
+        }
+
+        const desktopStoreEl = document.getElementById('pos_store_id');
+        if (desktopStoreEl && desktopStoreEl.tagName === 'SELECT') {
+          syncMobileHeaderStoreLabel(desktopStoreEl);
+          desktopStoreEl.addEventListener('change', function() {
+            if (mobStoreSel && String(mobStoreSel.value) !== String(desktopStoreEl.value)) {
+              mobStoreSel.value = desktopStoreEl.value;
+            }
+            syncMobileHeaderStoreLabel(desktopStoreEl);
+          });
+        }
+
+        // Collapse expanded mobile bottom bar after tapping any action or Payment button
+        const bottomBarEl = document.getElementById('posBottomSection');
+        if (bottomBarEl) {
+          bottomBarEl.addEventListener('click', function(e) {
+            if (window.innerWidth >= 1200) return;
+            const actionBtn = e.target.closest('.pos-btn-mini, #POS_payment_model_show');
+            if (actionBtn && bottomBarEl.classList.contains('is-expanded')) {
+              togglePosMobileBottomBar(false);
+            }
+          });
+        }
+        window.addEventListener('resize', function() {
+          if (window.innerWidth >= 1200) togglePosMobileBottomBar(false);
+        });
+
+        // =====================================================================
+        // Mobile / Tablet Order Cart Quick Item Search Dropdown (< 1200px)
+        // =====================================================================
+        const mobSearchInput = document.getElementById('pos_mobile_cart_item_search');
+        const mobSearchClear = document.getElementById('pos_mobile_cart_search_clear');
+        const mobSearchDropdown = document.getElementById('pos_mobile_cart_search_dropdown');
+        const mobSearchWrap = document.getElementById('posMobileCartSearchWrap');
+
+        const escapeMobileHtml = function(str) {
+          return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        };
+
+        const hideMobileCartSearchDropdown = function() {
+          if (mobSearchDropdown) mobSearchDropdown.classList.add('d-none');
+        };
+
+        const renderMobileCartSearchDropdown = function(query) {
+          if (!mobSearchDropdown) return;
+          const q = String(query || '').trim().toLowerCase();
+          const serviceGrid = document.getElementById('pos_service');
+          const nodes = serviceGrid ? Array.from(serviceGrid.querySelectorAll('.pos-service-item')) : [];
+          const isPos2 = document.getElementById('is_pos2')?.value === '1';
+
+          if (nodes.length === 0) {
+            mobSearchDropdown.innerHTML =
+              '<div class="p-3 text-center text-muted pos-mobile-search-empty">' +
+                '<div class="mb-2">' + (isPos2 ? 'Select an active service to search items' : 'No services available for this store') + '</div>' +
+                (isPos2 ? '<button type="button" class="btn btn-xs btn-primary rounded-pill px-3" id="posMobileSearchPickServiceBtn"><i class="fa fa-sitemap me-1"></i>Select Service</button>' : '') +
+              '</div>';
+            mobSearchDropdown.classList.remove('d-none');
+            return;
+          }
+
+          const matches = [];
+          for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            const id = el.getAttribute('data-id') || '';
+            const titleEl = el.querySelector('.pos-service-name');
+            const name = titleEl ? titleEl.textContent.trim() : (el.getAttribute('data-name') || '');
+            const lowerName = (el.getAttribute('data-name') || name).toLowerCase();
+            if (q && !lowerName.includes(q)) continue;
+            const imgEl = el.querySelector('img.pos-service-img');
+            const imgSrc = (imgEl && imgEl.style.display !== 'none') ? imgEl.getAttribute('src') : '';
+            const priceEl = el.querySelector('.pos2-card-price-badge');
+            const priceText = priceEl ? priceEl.textContent.trim() : '';
+            const pcsEl = el.querySelector('.badge');
+            const pcsText = (pcsEl && pcsEl.textContent.includes('Pcs')) ? pcsEl.textContent.trim() : '';
+            matches.push({ id, name, imgSrc, priceText, pcsText });
+            if (matches.length >= 40) break;
+          }
+
+          if (matches.length === 0) {
+            mobSearchDropdown.innerHTML =
+              '<div class="p-3 text-center text-muted pos-mobile-search-empty">' +
+                '<i class="fa fa-search me-1 opacity-50"></i>No items matching "' + escapeMobileHtml(query) + '"' +
+              '</div>';
+            mobSearchDropdown.classList.remove('d-none');
+            return;
+          }
+
+          const htmlParts = matches.map(function(item) {
+            const thumbHtml = item.imgSrc
+              ? '<img src="' + escapeMobileHtml(item.imgSrc) + '" class="pos-mobile-search-thumb" onerror="this.style.display=\'none\'; this.nextElementSibling.classList.remove(\'d-none\'); this.nextElementSibling.classList.add(\'d-flex\');" alt="' + escapeMobileHtml(item.name) + '">' +
+                '<span class="pos-mobile-search-thumb-fallback d-none align-items-center justify-content-center"><i class="fa fa-tshirt"></i></span>'
+              : '<span class="pos-mobile-search-thumb-fallback d-flex align-items-center justify-content-center"><i class="fa fa-tshirt"></i></span>';
+            const pcsHtml = item.pcsText
+              ? '<span class="badge bg-primary-subtle text-primary ms-1 pos-mobile-search-pcs">' + escapeMobileHtml(item.pcsText) + '</span>'
+              : '';
+            const priceHtml = item.priceText
+              ? '<span class="pos-mobile-search-price">' + escapeMobileHtml(item.priceText) + '</span>'
+              : '';
+            return '<button type="button" class="pos-mobile-search-item" data-service-id="' + escapeMobileHtml(item.id) + '" role="option">' +
+              '<span class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">' +
+                thumbHtml +
+                '<span class="pos-mobile-search-name text-truncate">' + escapeMobileHtml(item.name) + pcsHtml + '</span>' +
+              '</span>' +
+              '<span class="d-flex align-items-center gap-2 flex-shrink-0">' +
+                priceHtml +
+                '<span class="pos-mobile-search-add-ico"><i class="fa fa-plus"></i></span>' +
+              '</span>' +
+            '</button>';
+          });
+          mobSearchDropdown.innerHTML = htmlParts.join('');
+          mobSearchDropdown.classList.remove('d-none');
+        };
+
+        window.refreshPosMobileCartSearchDropdown = function() {
+          if (mobSearchInput) mobSearchInput.value = '';
+          if (mobSearchClear) mobSearchClear.style.display = 'none';
+          hideMobileCartSearchDropdown();
+        };
+
+        if (mobSearchInput && mobSearchDropdown) {
+          mobSearchInput.addEventListener('focus', function() {
+            renderMobileCartSearchDropdown(mobSearchInput.value);
+          });
+          mobSearchInput.addEventListener('input', function() {
+            if (mobSearchClear) mobSearchClear.style.display = mobSearchInput.value.length > 0 ? 'flex' : 'none';
+            renderMobileCartSearchDropdown(mobSearchInput.value);
+          });
+          mobSearchInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+              hideMobileCartSearchDropdown();
+              mobSearchInput.blur();
+            }
+          });
+          if (mobSearchClear) {
+            mobSearchClear.addEventListener('click', function() {
+              mobSearchInput.value = '';
+              mobSearchClear.style.display = 'none';
+              renderMobileCartSearchDropdown('');
+              mobSearchInput.focus();
+            });
+          }
+          mobSearchDropdown.addEventListener('click', function(e) {
+            const pickBtn = e.target.closest('#posMobileSearchPickServiceBtn');
+            if (pickBtn) {
+              hideMobileCartSearchDropdown();
+              document.getElementById('btn_pos2_change_job_type')?.click();
+              return;
+            }
+            const rowBtn = e.target.closest('.pos-mobile-search-item');
+            if (!rowBtn) return;
+            const targetId = rowBtn.getAttribute('data-service-id');
+            if (!targetId) return;
+            const serviceGrid = document.getElementById('pos_service');
+            const cardEl = serviceGrid ? serviceGrid.querySelector('.pos-service-item[data-id="' + CSS.escape(targetId) + '"]') : null;
+            mobSearchInput.value = '';
+            if (mobSearchClear) mobSearchClear.style.display = 'none';
+            hideMobileCartSearchDropdown();
+            if (cardEl) {
+              if (window.jQuery) {
+                window.jQuery(cardEl).trigger('click');
+              } else {
+                cardEl.click();
+              }
+            }
+          });
+          document.addEventListener('click', function(e) {
+            if (mobSearchWrap && !mobSearchWrap.contains(e.target)) {
+              hideMobileCartSearchDropdown();
+            }
+          });
+        }
       });
 
       // jQuery Modal Initializations

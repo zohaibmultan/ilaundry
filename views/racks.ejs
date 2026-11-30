@@ -11,7 +11,7 @@
   <!--********** Content body start **********-->
 
   <div class="content-body">
-    <div class="container-fluid" style="min-height: 100vh;">
+    <div class="container-fluid pb-4">
       <%
         const isMaster = (accessdata?.logas === 'master' || (accessdata?.roll && accessdata.roll.rollType === 'master'));
         const canWriteRack = accessdata?.logas !== 'custmor' && (
@@ -40,7 +40,7 @@
 
             <div class="card-body p-4">
               <!-- Invoice Search Bar (Two-Way Search: Find Rack Location by Invoice #) -->
-              <div class="card border border-primary border-opacity-25 bg-light-subtle rounded-3 mb-4 p-3 shadow-none">
+              <div class="card h-auto border border-primary border-opacity-25 bg-light-subtle rounded-3 mb-4 p-3 shadow-none">
                 <div class="row align-items-center g-2">
                   <div class="col-12 col-md-4">
                     <div class="d-flex align-items-center gap-2">

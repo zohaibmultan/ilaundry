@@ -388,6 +388,9 @@
     $grid.html(fragment.join(""));
     $("#service_pos_search").val("");
     $("#pos_search_clear").hide();
+    if (typeof window.refreshPosMobileCartSearchDropdown === "function") {
+      window.refreshPosMobileCartSearchDropdown();
+    }
   }
 
   function syncCartDisplay(cart, cartservice, loginas) {
@@ -593,18 +596,24 @@
                 res.addon_list.forEach(function (ad) {
                   const p = (Number(ad.price) || 0).toFixed(2);
                   addonHtml +=
-                    '<div class="col-12 col-sm-6">' +
-                    '<div class="border rounded-3 p-2.5 d-flex align-items-center justify-content-between gap-2 pos-addon-modal-card">' +
-                    '<div class="form-check d-flex align-items-center gap-2 mb-0 flex-grow-1">' +
-                    `<input class="form-check-input pos-addon-checkbox" type="checkbox" name="addon" id="update_customer_read_${ad.id}" value="${ad.id}" data-addon-name="${escapeHtml(ad.addon)}" data-default-price="${p}">` +
-                    `<label class="form-check-label fw-semibold mb-0" for="update_customer_read_${ad.id}">${escapeHtml(ad.addon)}</label>` +
-                    "</div>" +
-                    '<div class="input-group input-group-sm" style="width: 115px;">' +
-                    `<span class="input-group-text">${escapeHtml(sym)}</span>` +
-                    `<input type="number" class="form-control pos-modal-addon-price text-end" name="addon_price_${ad.id}" id="pos_addon_price_${ad.id}" data-addon-id="${ad.id}" data-default-price="${p}" value="${p}" min="0" step="0.25">` +
-                    "</div>" +
-                    "</div>" +
-                    "</div>";
+                    '<div class="col-md-6">' +
+                    `<div class="card h-100 border p-2 mb-0 d-flex flex-row align-items-center justify-content-between rounded-3 addon-clickable pos-addon-modal-card" data-id="${ad.id}">` +
+                    `<label class="d-flex align-items-center gap-2 mb-0 flex-grow-1 cursor-pointer" for="update_customer_read_${ad.id}" role="button">` +
+                    `<input class="form-check-input m-0 pos-addon-checkbox" type="checkbox" name="addon" id="update_customer_read_${ad.id}" value="${ad.id}" data-addon-name="${escapeHtml(ad.addon)}" data-default-price="${p}">` +
+                    '<div>' +
+                    `<h6 class="mb-0 fw-semibold text-dark">${escapeHtml(ad.addon)}</h6>` +
+                    `<small class="text-muted">Default: ${escapeHtml(sym)}${p} / pc</small>` +
+                    '</div>' +
+                    '</label>' +
+                    '<div class="d-flex align-items-center ms-2 flex-shrink-0">' +
+                    '<div class="pos-stepper pos-stepper-addon">' +
+                    '<button type="button" class="pos-stepper-btn pos-stepper-btn-minus" tabindex="-1" aria-label="Decrease addon amount"></button>' +
+                    `<input type="number" class="pos-stepper-input pos-modal-addon-price" name="addon_price_${ad.id}" id="pos_addon_price_${ad.id}" data-addon-id="${ad.id}" data-default-price="${p}" value="${p}" min="0" step="0.25" title="Unit Addon Amount">` +
+                    '<button type="button" class="pos-stepper-btn pos-stepper-btn-plus" tabindex="-1" aria-label="Increase addon amount"></button>' +
+                    '</div>' +
+                    '</div>' +
+                    '</div>' +
+                    '</div>';
                 });
                 $addonsBox.html(addonHtml);
               }
@@ -696,6 +705,14 @@
         $topSelect.selectpicker("refresh");
       }
     }
+    const $mobStore = $("#pos_mobile_store_select");
+    if ($mobStore.length && String($mobStore.val()) !== String(val)) {
+      $mobStore.val(val);
+    }
+    const selOptText = $(this).find("option:selected").text().trim();
+    if (selOptText) {
+      $("#posMobileHeaderStoreName").text(selOptText).removeClass("d-none");
+    }
     loadStoreContextForPos2(val);
   });
 
@@ -705,6 +722,14 @@
     const $modalSelect = $("#pos2ModalStoreSelect");
     if ($modalSelect.length && String($modalSelect.val()) !== String(val)) {
       $modalSelect.val(val);
+    }
+    const $mobStore = $("#pos_mobile_store_select");
+    if ($mobStore.length && String($mobStore.val()) !== String(val)) {
+      $mobStore.val(val);
+    }
+    const selOptText = $(this).find("option:selected").text().trim();
+    if (selOptText) {
+      $("#posMobileHeaderStoreName").text(selOptText).removeClass("d-none");
     }
     loadStoreContextForPos2(val);
   });

@@ -481,6 +481,17 @@ select.pos-input-sm {
   font-size: 12.5px;
 }
 
+.pos-cart-item-total {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-theme-version="dark"] .pos-cart-item-total {
+  color: #f8fafc;
+}
+
 /* Service Title & Badge */
 .pos-cart-service-info {
   display: flex;
@@ -1767,57 +1778,61 @@ select.pos-input-sm {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
 }
 
-@media (max-width: 991.98px) {
+@media (max-width: 1199.98px) {
   .pos-responsive-segmented-bar {
     display: flex;
   }
 
-  /* When on mobile/tablet, control visibility of catalog vs cart based on active tab */
-  .pos-tab-panel-catalog.pos-panel-hidden,
-  .pos-tab-panel-cart.pos-panel-hidden {
+  /* Catalog panel hidden when Order Cart tab is active */
+  .pos-tab-panel-catalog.pos-panel-hidden {
     display: none !important;
   }
 
   .pos-tab-panel-catalog:not(.pos-panel-hidden),
-  .pos-tab-panel-cart:not(.pos-panel-hidden) {
+  .pos-tab-panel-cart {
     display: block !important;
     width: 100% !important;
   }
 
-  .pos-services-grid {
-    max-height: calc(100vh - 220px) !important;
+  /* When Services tab is active, keep #posCartColumn mounted solely for the fixed bottom bar */
+  .pos-tab-panel-cart.pos-panel-hidden {
+    padding: 0 !important;
+    margin: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .pos-tab-panel-cart.pos-panel-hidden .pos-cart-scroll-region {
+    display: none !important;
+  }
+
+  .pos-tab-panel-cart.pos-panel-hidden > .pos-card {
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: 0 !important;
+  }
+
+  .pos-tab-panel-cart.pos-panel-hidden > .pos-card > .pos-card-body {
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: 0 !important;
   }
 
   .pos-cart-card,
   .col-xl-5 > .pos-card {
     height: auto !important;
-    min-height: calc(100vh - 120px) !important;
+    min-height: 0 !important;
   }
 
   .pos-cart-card > .pos-card-body,
   .col-xl-5 > .pos-card > .pos-card-body {
     height: auto !important;
     overflow: visible !important;
-  }
-
-  .pos-table-scroll {
-    min-height: 70px !important;
-    max-height: 280px !important;
-  }
-
-  .pos-bottom-section {
-    position: sticky !important;
-    bottom: 0 !important;
-    background: #ffffff !important;
-    z-index: 30 !important;
-    padding: 8px 10px 10px !important;
-    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.1) !important;
-    border-radius: 0 0 10px 10px;
-  }
-
-  [data-theme-version="dark"] .pos-bottom-section {
-    background: #1e293b !important;
-    box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.4) !important;
   }
 }
 
@@ -1974,9 +1989,9 @@ select.pos-input-sm {
   }
 
   .pos-services-grid {
-    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)) !important;
-    gap: 6px !important;
-    max-height: calc(100vh - 200px) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    max-height: none !important;
   }
 
   .pos-service-tile {
@@ -2692,11 +2707,23 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   text-align: right !important;
 }
 
-.pos-modal-addon-price {
-  width: 86px !important;
-  height: 32px !important;
+.pos-stepper-addon {
+  width: 114px !important;
+  max-width: 114px !important;
+  height: 34px !important;
+}
+
+.pos-stepper-addon .pos-stepper-btn {
+  width: 26px !important;
+  min-width: 26px !important;
+  max-width: 26px !important;
+}
+
+.pos-stepper-addon .pos-stepper-input.pos-modal-addon-price {
   font-size: 13px !important;
   font-weight: 700 !important;
+  line-height: 31px !important;
+  padding: 0 2px !important;
 }
 
 [data-theme-version="dark"] .pos-active-addons-bar {
@@ -2714,8 +2741,7 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   filter: invert(1) grayscale(100%) brightness(200%);
 }
 
-[data-theme-version="dark"] .pos-addon-total-input,
-[data-theme-version="dark"] .pos-modal-addon-price {
+[data-theme-version="dark"] .pos-addon-total-input {
   background-color: #0f172a !important;
   border-color: #334155 !important;
   color: #f8fafc !important;
@@ -3331,45 +3357,7 @@ body.pos-screen-layout .pos-content-body .container-fluid {
 /* ==========================================================================
    POS & POS-2 Tablet / Mobile Responsive Enhancements
    ========================================================================== */
-@media (max-width: 1199.98px) {
-  .pos-cart-table {
-    min-width: 620px;
-  }
-}
-
-@media (max-width: 991.98px) {
-  .pos-cart-card,
-  .col-xl-5 > .pos-card {
-    height: auto !important;
-    min-height: calc(100vh - 120px) !important;
-  }
-
-  /* Ensure at least 5-8 cart items are clearly visible on phones & portrait tablets */
-  .pos-table-scroll {
-    flex: 0 0 auto !important;
-    min-height: 310px !important;
-    max-height: 440px !important;
-  }
-
-  .pos-cart-table thead th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-  }
-
-  /* Keep bottom actions & totals in normal flow so they never obscure cart rows */
-  .pos-bottom-section,
-  [data-theme-version="dark"] .pos-bottom-section {
-    position: static !important;
-    bottom: auto !important;
-    z-index: auto !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-    padding: 10px 0 4px !important;
-    border-top: 1px solid rgba(148, 163, 184, 0.25);
-  }
-}
+/* Cart table & bottom bar responsive layout is handled in the unified < 1200px block below */
 
 @media (max-width: 767.98px) {
   .pos2-jt-parent-grid {
@@ -3436,5 +3424,901 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   .pos2-job-type-bar #btn_pos2_change_job_type {
     width: 100%;
     justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   Desktop Defaults for Bottom Gross Total & Payment Button (>= 1200px)
+   ========================================================================== */
+.pos-bottom-gross-trigger {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.pos-bottom-gross-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pos-bottom-gross-val {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+#POS_payment_model_show.pos-btn-pay-primary {
+  height: 40px;
+}
+
+/* ==========================================================================
+   Mobile & Tablet Dedicated POS UI (< 1200px) — Desktop (>= 1200px) Untouched
+   ========================================================================== */
+@media (max-width: 1199.98px) {
+  /* Viewport Clearance for Sticky Header + Fixed Expandable Bottom Bar */
+  body.pos-screen-layout .content-body.pos-content-body,
+  body.pos-screen-layout #main-wrapper .content-body.pos-content-body {
+    padding-top: 6px !important;
+    padding-bottom: 92px !important;
+  }
+
+  body.pos-screen-layout .pos-content-body .container-fluid {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    padding-bottom: 16px !important;
+  }
+
+  /* 1. Sticky Compact Mobile/Tablet Header */
+  .pos-mobile-header {
+    position: sticky;
+    top: 0;
+    z-index: 1035;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    margin: 0 0 8px 0;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  }
+
+  [data-theme-version="dark"] .pos-mobile-header {
+    background: rgba(15, 23, 42, 0.94);
+    border-color: #334155;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+
+  .pos-mobile-icon-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px !important;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    font-size: 15px;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .pos-mobile-icon-btn:hover,
+  .pos-mobile-icon-btn:active {
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-icon-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-icon-btn:hover,
+  [data-theme-version="dark"] .pos-mobile-icon-btn:active {
+    background: #334155;
+    color: #ffffff;
+  }
+
+  .pos-mobile-brand-badge {
+    font-size: 12.5px !important;
+    letter-spacing: 0.2px;
+  }
+
+  .pos-mobile-store-label {
+    font-size: 12.5px;
+    color: #475569;
+    max-width: 170px;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-store-label {
+    color: #cbd5e1;
+  }
+
+  /* 2. Slide-out Offcanvas Menu Drawer */
+  .pos-mobile-drawer {
+    max-width: 315px !important;
+    width: 86vw !important;
+    background: #ffffff;
+    color: #0f172a;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-drawer {
+    background: #0f172a;
+    color: #f8fafc;
+    border-left: 1px solid #334155;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-drawer .offcanvas-header {
+    border-color: #334155 !important;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-drawer .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+  }
+
+  .pos-mobile-drawer-card {
+    background: #f8fafc;
+    border-color: #e2e8f0 !important;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-drawer-card {
+    background: #1e293b;
+    border-color: #334155 !important;
+    color: #f8fafc;
+  }
+
+  .pos-mobile-drawer-btn {
+    padding: 10px 12px !important;
+    border-radius: 10px !important;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #1e293b;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .pos-mobile-drawer-btn:hover,
+  .pos-mobile-drawer-btn:active {
+    background: #eef2ff;
+    border-color: #93c5fd;
+    color: #0f172a;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-drawer-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-drawer-btn:hover,
+  [data-theme-version="dark"] .pos-mobile-drawer-btn:active {
+    background: #334155;
+    border-color: #475569;
+    color: #ffffff;
+  }
+
+  /* 3. Sticky 2-Tab Bar (Order Cart | Services) */
+  .pos-responsive-segmented-bar {
+    position: sticky;
+    top: 56px;
+    z-index: 1025;
+    margin-bottom: 10px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  .pos-segmented-btn {
+    padding: 9px 10px !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    border-radius: 9px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  /* 4. Mobile & Tablet Typography Scale (Labels & Inputs — Desktop Untouched) */
+  .pos-field-label {
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.4px !important;
+    margin-bottom: 4px !important;
+  }
+
+  .pos-input-sm,
+  select.pos-input-sm {
+    height: 36px !important;
+    font-size: 14px !important;
+    padding: 4px 10px !important;
+    border-radius: 8px !important;
+  }
+
+  select.pos-input-sm {
+    padding-right: 26px !important;
+  }
+
+  .pos-search-input,
+  #pos_mobile_cart_item_search,
+  #service_pos_search {
+    height: 40px !important;
+    font-size: 16px !important; /* Prevents iOS Safari auto-zoom on focus */
+    border-radius: 10px !important;
+  }
+
+  .pos-cust-stat-tile {
+    padding: 8px 8px !important;
+    min-height: 46px !important;
+  }
+
+  .pos-cust-stat-tile .stat-num {
+    font-size: 15px !important;
+    line-height: 1.15 !important;
+  }
+
+  .pos-cust-stat-tile .stat-lbl {
+    font-size: 10px !important;
+  }
+
+  .pos-cust-memo-card {
+    padding: 6px 10px !important;
+  }
+
+  .pos-cust-memo-card .memo-text {
+    font-size: 12.5px !important;
+    line-height: 1.35 !important;
+  }
+
+  /* 5. Collapsible Order #, Order Date, Ready Schedule Bar */
+  .pos-mobile-meta-toggle {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    font-size: 12.5px;
+    line-height: 1.2;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .pos-mobile-meta-toggle:hover,
+  .pos-mobile-meta-toggle[aria-expanded="true"] {
+    background: #eff6ff;
+    border-color: #93c5fd;
+  }
+
+  .pos-mobile-meta-chevron {
+    font-size: 11px;
+    color: #64748b;
+    transition: transform 0.2s ease;
+  }
+
+  .pos-mobile-meta-toggle[aria-expanded="true"] .pos-mobile-meta-chevron {
+    transform: rotate(180deg);
+    color: #0081ee;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-meta-toggle {
+    background: #0f172a;
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-meta-toggle[aria-expanded="true"] {
+    background: #1e293b;
+    border-color: #38bdf8;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-meta-chevron {
+    color: #94a3b8;
+  }
+
+  /* 6. Order Cart Quick Item Search Dropdown */
+  .pos-mobile-search-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 265px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    background: #ffffff;
+    border-color: #cbd5e1 !important;
+    z-index: 1045;
+    padding: 4px;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-search-dropdown {
+    background: #0f172a;
+    border-color: #334155 !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  .pos-mobile-search-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 8px 10px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    color: #0f172a;
+    transition: background 0.12s ease;
+  }
+
+  .pos-mobile-search-item + .pos-mobile-search-item {
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+  }
+
+  .pos-mobile-search-item:hover,
+  .pos-mobile-search-item:active {
+    background: #eff6ff;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-search-item {
+    color: #f8fafc;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-search-item:hover,
+  [data-theme-version="dark"] .pos-mobile-search-item:active {
+    background: #1e293b;
+  }
+
+  .pos-mobile-search-thumb,
+  .pos-mobile-search-thumb-fallback {
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    flex-shrink: 0;
+    object-fit: cover;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #0081ee;
+    font-size: 14px;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-search-thumb,
+  [data-theme-version="dark"] .pos-mobile-search-thumb-fallback {
+    background: #1e293b;
+    border-color: #334155;
+    color: #38bdf8;
+  }
+
+  .pos-mobile-search-name {
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+
+  .pos-mobile-search-pcs {
+    font-size: 10px;
+  }
+
+  .pos-mobile-search-price {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0284c7;
+    font-variant-numeric: tabular-nums;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-search-price {
+    color: #38bdf8;
+  }
+
+  .pos-mobile-search-add-ico {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(0, 129, 238, 0.12);
+    color: #0081ee;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-search-add-ico {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+  }
+
+  .pos-mobile-search-empty {
+    font-size: 13px;
+  }
+
+  /* 7. Stacked Compact Mobile Cart Item Cards (Zero Horizontal Scroll) */
+  .pos-table-scroll {
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    background: transparent !important;
+    margin-top: 6px !important;
+    margin-bottom: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #pos_cart_main_table,
+  .pos-cart-table {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    border: none !important;
+    box-sizing: border-box !important;
+  }
+
+  #pos_cart_main_table thead {
+    display: none !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list tr {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.85fr) !important;
+    gap: 8px 6px !important;
+    align-items: center !important;
+    padding: 10px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+  }
+
+  [data-theme-version="dark"] #pos_cart_main_table tbody#POS_service_added_list tr {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td {
+    display: block !important;
+    border: none !important;
+    padding: 0 !important;
+    text-align: left !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Card Row 1: Service Title + Gender + Addons (Left) | Total + Delete (Right) */
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(1) {
+    grid-column: 1 / 4 !important;
+    grid-row: 1 !important;
+    min-width: 0 !important;
+    padding-right: 112px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(1) .pos-cart-service-info {
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(1) .pos-cart-item-title {
+    max-width: none !important;
+    white-space: normal !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(1) .pos-gender-btn,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(1) .pos-item-addons-btn {
+    font-size: 12px !important;
+    min-height: 28px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(7) {
+    grid-column: 1 / 4 !important;
+    grid-row: 1 !important;
+    justify-self: end !important;
+    align-self: start !important;
+    padding-right: 36px !important;
+    text-align: right !important;
+    pointer-events: none;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(7) .pos-cart-item-total {
+    font-size: 15px !important;
+    font-weight: 800 !important;
+    line-height: 28px !important;
+    pointer-events: auto;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(8) {
+    grid-column: 1 / 4 !important;
+    grid-row: 1 !important;
+    justify-self: end !important;
+    align-self: start !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(8) .pos-btn-del {
+    width: 28px !important;
+    height: 28px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    border-radius: 7px !important;
+  }
+
+  /* Card Row 2: Brand & Color Chips Side-by-Side */
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(2) {
+    grid-column: 1 / 2 !important;
+    grid-row: 2 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(2) .pos-btn-brand {
+    width: 100% !important;
+    max-width: none !important;
+    height: 30px !important;
+    font-size: 12px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(3) {
+    grid-column: 2 / 4 !important;
+    grid-row: 2 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(3) .pos-btn-color {
+    width: 100% !important;
+    max-width: none !important;
+    height: 30px !important;
+    font-size: 12px !important;
+    justify-content: flex-start !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(3) .pos-color-label {
+    max-width: none !important;
+  }
+
+  /* Card Row 3: Value | Rate | Qty with Crisp Mini Labels */
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4),
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5),
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) {
+    grid-row: 3 !important;
+    padding-top: 6px !important;
+    border-top: 1px dashed rgba(148, 163, 184, 0.3) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 3px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4) {
+    grid-column: 1 / 2 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5) {
+    grid-column: 2 / 3 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) {
+    grid-column: 3 / 4 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4)::before,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5)::before,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6)::before {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+    line-height: 1;
+  }
+
+  [data-theme-version="dark"] #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4)::before,
+  [data-theme-version="dark"] #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5)::before,
+  [data-theme-version="dark"] #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6)::before {
+    color: #94a3b8;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4)::before {
+    content: "Value";
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5)::before {
+    content: "Rate";
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6)::before {
+    content: "Qty";
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4) > div {
+    width: 100% !important;
+    display: flex !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4) input[name="item_value"] {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 34px !important;
+    font-size: 13.5px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4) .reset_service_rate,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4) .edit_reset_service_rate {
+    width: 28px !important;
+    height: 34px !important;
+    flex-shrink: 0 !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5) .pos-stepper,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) .pos-stepper {
+    width: 100% !important;
+    max-width: none !important;
+    height: 34px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5) .pos-stepper-btn,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) .pos-stepper-btn {
+    width: 24px !important;
+    min-width: 24px !important;
+    max-width: 24px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5) .pos-stepper-input,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) .pos-stepper-input {
+    font-size: 13.5px !important;
+    line-height: 31px !important;
+  }
+
+  /* 8. Services Tab: Strict 3-Column Service Grid */
+  #posCatalogColumn .pos-services-grid,
+  #pos_service.pos-services-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding-bottom: 12px !important;
+  }
+
+  #pos_service .pos-service-card .card-body {
+    padding: 6px 4px !important;
+    min-height: 38px !important;
+  }
+
+  #pos_service .pos-service-name {
+    font-size: 12px !important;
+    line-height: 1.2 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    white-space: normal !important;
+  }
+
+  #pos_service .pos2-card-price-badge {
+    font-size: 11px !important;
+    padding: 2px 6px !important;
+  }
+
+  /* 9. Fixed Expandable Bottom Bar (Visible Across BOTH Tabs) */
+  .pos-mobile-bottom-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    z-index: 1028;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  .pos-mobile-bottom-backdrop.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .pos-bottom-section {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    z-index: 1030 !important;
+    background: #ffffff !important;
+    border-top: 1px solid #cbd5e1 !important;
+    border-radius: 16px 16px 0 0 !important;
+    padding: 6px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.14) !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  [data-theme-version="dark"] .pos-bottom-section {
+    background: #0f172a !important;
+    border-top-color: #334155 !important;
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  .pos-mobile-bottom-handle {
+    display: flex;
+    justify-content: center;
+    padding: 2px 0 6px;
+    cursor: pointer;
+  }
+
+  .pos-mobile-bottom-handle span {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #cbd5e1;
+    display: block;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-bottom-handle span {
+    background: #475569;
+  }
+
+  /* Collapsed by default: hide action buttons & financial breakdown */
+  .pos-bottom-section:not(.is-expanded) .pos-bottom-actions-wrap,
+  .pos-bottom-section:not(.is-expanded) .pos-bottom-breakdown-col {
+    display: none !important;
+  }
+
+  .pos-bottom-section .pos-bottom-summary-row {
+    margin-top: 0 !important;
+  }
+
+  /* Expanded state: show breakdown & actions cleanly above Gross Total + Payment */
+  .pos-bottom-section.is-expanded {
+    max-height: 82vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pos-bottom-section.is-expanded .pos-bottom-actions-wrap {
+    order: 2;
+    margin-top: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  }
+
+  .pos-bottom-section.is-expanded .pos-bottom-summary-row {
+    order: 3;
+  }
+
+  .pos-bottom-section.is-expanded .pos-bottom-breakdown-col {
+    display: block !important;
+    border-right: none !important;
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px dashed rgba(148, 163, 184, 0.25);
+  }
+
+  .pos-bottom-section .pos-total-row .pos-total-label,
+  .pos-bottom-section .pos-total-row .pos-total-value {
+    font-size: 12.5px !important;
+  }
+
+  .pos-bottom-section .pos-btn-mini {
+    min-height: 36px !important;
+    font-size: 12px !important;
+    padding: 6px 6px !important;
+    border-radius: 8px !important;
+  }
+
+  .pos-bottom-section .pos-bottom-gross-col {
+    border-right: none !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+    border-bottom: none !important;
+  }
+
+  .pos-bottom-section .pos-bottom-gross-trigger {
+    align-items: flex-start !important;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 8px;
+  }
+
+  .pos-bottom-section .pos-bottom-gross-lbl {
+    font-size: 11px !important;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+  }
+
+  [data-theme-version="dark"] .pos-bottom-section .pos-bottom-gross-lbl {
+    color: #94a3b8;
+  }
+
+  .pos-bottom-section .pos-bottom-gross-val {
+    font-size: 18px !important;
+    font-weight: 800 !important;
+    color: #0f172a !important;
+  }
+
+  [data-theme-version="dark"] .pos-bottom-section .pos-bottom-gross-val {
+    color: #f8fafc !important;
+  }
+
+  .pos-mobile-expand-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: rgba(0, 129, 238, 0.12);
+    color: #0081ee;
+    font-size: 10px;
+    margin-left: 4px;
+    transition: transform 0.2s ease;
+  }
+
+  [data-theme-version="dark"] .pos-mobile-expand-pill {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+  }
+
+  .pos-bottom-section.is-expanded .pos-mobile-expand-pill i {
+    transform: rotate(180deg);
+  }
+
+  .pos-bottom-section #POS_payment_model_show.pos-btn-pay-primary {
+    height: 44px !important;
+    font-size: 14px !important;
+    border-radius: 10px !important;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .pos-mobile-store-label {
+    max-width: 115px;
+    font-size: 12px;
+  }
+
+  .pos-input-sm,
+  select.pos-input-sm {
+    font-size: 13.5px !important;
+    padding: 4px 8px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(4) input[name="item_value"],
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5) .pos-stepper-input,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) .pos-stepper-input {
+    font-size: 13px !important;
+  }
+
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(5) .pos-stepper-btn,
+  #pos_cart_main_table tbody#POS_service_added_list td:nth-child(6) .pos-stepper-btn {
+    width: 20px !important;
+    min-width: 20px !important;
+    max-width: 20px !important;
   }
 }

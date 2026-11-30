@@ -340,6 +340,24 @@ body[data-theme-version="light"] {
   box-shadow: 0 2px 8px rgba(0, 129, 238, 0.1) !important;
 }
 
+/* Remove legacy template white/solid left-edge bar on active sidebar items */
+#main-wrapper .deznav .metismenu > li > a::before,
+#main-wrapper .deznav .metismenu > li.mm-active > a::before,
+.deznav .metismenu > li > a::before,
+.deznav .metismenu > li.mm-active > a::before,
+[data-sidebar-style="overlay"][data-layout="vertical"] .deznav .metismenu > li > a::before,
+[data-sidebar-style="overlay"][data-layout="vertical"] .deznav .metismenu > li.mm-active > a::before,
+[data-sidebar-style="full"][data-layout="vertical"] .deznav .metismenu > li > a::before,
+[data-sidebar-style="full"][data-layout="vertical"] .deznav .metismenu > li.mm-active > a::before,
+[direction="rtl"][data-sidebar-style="overlay"][data-layout="vertical"] .deznav .metismenu > li > a::before,
+[direction="rtl"][data-sidebar-style="full"][data-layout="vertical"] .deznav .metismenu > li > a::before {
+  display: none !important;
+  content: none !important;
+  width: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
 .deznav .metismenu>li>a i {
   font-size: 1.15rem !important;
   width: 24px !important;
@@ -393,6 +411,11 @@ body[data-theme-version="light"] {
   border: 1px solid rgba(56, 189, 248, 0.3) !important;
   color: #38bdf8 !important;
   box-shadow: 0 4px 14px rgba(56, 189, 248, 0.15) !important;
+}
+
+[data-theme-version="dark"] #main-wrapper .deznav .metismenu > li.mm-active > a i,
+[data-theme-version="dark"] #main-wrapper .deznav .metismenu > li:hover > a i {
+  color: #38bdf8 !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -1312,6 +1335,39 @@ table .form-check.form-switch,
   -webkit-backdrop-filter: blur(20px) saturate(var(--lg-glass-saturate)) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.7) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] .modal-header,
+[data-theme-version="dark"] .modal-header.bg-light,
+[data-theme-version="dark"] .modal-header.bg-light-subtle {
+  background: rgba(15, 23, 42, 0.92) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] .modal-footer,
+[data-theme-version="dark"] .modal-footer.bg-light,
+[data-theme-version="dark"] .modal-footer.bg-light-subtle {
+  background: rgba(15, 23, 42, 0.92) !important;
+  border-top-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme-version="dark"] .modal-content .bg-light,
+[data-theme-version="dark"] .modal-content .bg-light-subtle {
+  background-color: rgba(30, 41, 59, 0.75) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] .modal-content .modal-title,
+[data-theme-version="dark"] .modal-content .text-dark {
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] .modal-content .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%) !important;
+  opacity: 0.85;
 }
 
 [data-theme-version="dark"] .dropdown-menu:not(.inner) {
@@ -4966,17 +5022,40 @@ body,
 
   /* Compact topbar spacing so icons never overflow horizontally */
   .header .header-content {
-    padding-left: 0.75rem !important;
-    padding-right: 0.75rem !important;
+    padding-left: 4px !important;
+    padding-right: 8px !important;
+  }
+
+  .header-right {
+    gap: 4px !important;
   }
 
   .header-icon-btn {
-    width: 34px !important;
-    height: 34px !important;
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 8px !important;
+  }
+
+  .header-icon-btn i,
+  .header-icon-btn .fs-5 {
+    font-size: 13.5px !important;
   }
 
   .header-pos-btn {
-    padding: 6px 10px !important;
+    width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    font-size: 13px !important;
+  }
+
+  .header-right .header-profile img {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  .header-left .dashboard_bar {
+    font-size: 0.9rem !important;
   }
 
   /* Comfortable breathing room on mobile cards & containers */
@@ -5017,6 +5096,158 @@ body,
 
   .jt-price-input {
     min-width: 72px;
+  }
+}
+
+/* ==========================================================================
+   Mobile & Tablet Global Topbar (< 992px): Hide Logo, Keep Buttons In-Bounds
+   ========================================================================== */
+@media (max-width: 991.98px) {
+  #main-wrapper .nav-header,
+  [data-sidebar-style="overlay"] #main-wrapper .nav-header,
+  [data-sidebar-style="overlay"] .nav-header,
+  [data-sidebar-style="overlay"] .menu-toggle .nav-header {
+    width: 48px !important;
+    min-width: 48px !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-right: none !important;
+    border-bottom: none !important;
+    box-shadow: none !important;
+  }
+
+  #main-wrapper .nav-header .brand-logo,
+  [data-sidebar-style="overlay"] .nav-header .brand-logo {
+    display: none !important;
+  }
+
+  #main-wrapper .nav-header .nav-control,
+  [data-sidebar-style="overlay"] .nav-header .nav-control {
+    left: 50% !important;
+    right: auto !important;
+    top: 50% !important;
+    transform: translate(-50%, -50%) !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #main-wrapper .header,
+  [data-sidebar-style="overlay"] #main-wrapper .header,
+  [data-sidebar-style="overlay"] .header {
+    padding-left: 48px !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+  }
+
+  #main-wrapper .header .header-content,
+  [data-sidebar-style="overlay"] .header .header-content {
+    padding-left: 6px !important;
+    padding-right: 10px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .header .navbar,
+  .header .navbar .navbar-collapse {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+  }
+
+  .header .header-left {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+  }
+
+  .header .header-left .dashboard_bar {
+    max-width: 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    font-size: 1rem !important;
+  }
+
+  .header .header-right {
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .header .header-right > li.nav-item,
+  .header .header-right > li:not(:first-child) {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    flex-shrink: 0 !important;
+  }
+
+  .header-icon-btn {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 10px !important;
+  }
+
+  .header-right .header-profile img {
+    width: 34px !important;
+    height: 34px !important;
+  }
+}
+
+@media (max-width: 575.98px) {
+  /* Prevent legacy style.css .card { height: calc(100% - 0.938rem); } from stretching nested/stacked cards and clipping page content */
+  .card:not(.h-100),
+  .card-body .card {
+    height: auto !important;
+  }
+
+  #main-wrapper .header .header-content,
+  [data-sidebar-style="overlay"] .header .header-content {
+    padding-left: 4px !important;
+    padding-right: 8px !important;
+  }
+
+  .header .header-left .dashboard_bar {
+    font-size: 0.9rem !important;
+  }
+
+  .header .header-right {
+    gap: 4px !important;
+  }
+
+  .header-icon-btn {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 8px !important;
+  }
+
+  .header-icon-btn i,
+  .header-icon-btn .fs-5 {
+    font-size: 13.5px !important;
+  }
+
+  .header-pos-btn {
+    width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    font-size: 13px !important;
+  }
+
+  .header-right .header-profile img {
+    width: 30px !important;
+    height: 30px !important;
   }
 }
 
