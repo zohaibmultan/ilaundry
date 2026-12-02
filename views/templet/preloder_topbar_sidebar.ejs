@@ -454,7 +454,7 @@
             <%#= language.Sub_Categories || 'Sub Categories' %>
             <%# </a></li> %>
 
-            <%#if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
+            <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
             <li>
               <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false">
                 <%= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
