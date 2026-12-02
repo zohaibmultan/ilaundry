@@ -418,16 +418,16 @@
         </li>
         <% } %>
 
-        <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
-        <li>
-          <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false">
-            <i class="fa fa-sitemap"></i>
-            <span class="nav-text">
-              <%= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
-            </span>
-          </a>
-        </li>
-        <% } %>
+        <%#if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
+        <%# <li> %>
+          <%# <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false"> %>
+            <%# <i class="fa fa-sitemap"></i> %>
+            <%# <span class="nav-text"> %>
+              <%#= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
+            <%# </span> %>
+          <%# </a> %>
+        <%# </li> %>
+        <%#} %>
 
         <% if((accessdata?.logas=='custmor' && accessdata?.roll?.customers?.includes('read')) ||  accessdata?.roll?.customers?.includes('read')){ %>
         <li><a href="/coustomer/list" class="has-arrow ai-icon" aria-expanded="false">
@@ -453,14 +453,14 @@
             <%# <li><a href="/services/subcategory"> %>
             <%#= language.Sub_Categories || 'Sub Categories' %>
             <%# </a></li> %>
+
+            <%#if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
             <li>
               <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false">
-                <i class="fa fa-sitemap"></i>
-                <span class="nav-text">
-                  <%= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
-                </span>
+                <%= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
               </a>
             </li>
+            <%}%>
 
             <li><a href="/services/type">
                 <%= language.Services_Types %>
