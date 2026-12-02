@@ -359,12 +359,12 @@
 
         <% if (accessdata?.logas !== 'custmor' && accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
         <%# <li> %>
-          <%# <a href="/admin/pos" class="has-arrow ai-icon" aria-expanded="false"> %>
-            <%# <i class="fa fa-cash-register"></i> %>
-            <%# <span class="nav-text"> %>
-              <%#= language.POS %>
-            <%# </span> %>
-          <%# </a> %>
+        <%# <a href="/admin/pos" class="has-arrow ai-icon" aria-expanded="false"> %>
+        <%# <i class="fa fa-cash-register"></i> %>
+        <%# <span class="nav-text"> %>
+        <%#= language.POS %>
+        <%# </span> %>
+        <%# </a> %>
         <%# </li> %>
         <li>
           <a href="/pos-2" class="has-arrow ai-icon" aria-expanded="false">
@@ -419,7 +419,8 @@
         <% } %>
 
         <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
-        <li><a href="/job-types" class="has-arrow ai-icon" aria-expanded="false">
+        <li>
+          <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-sitemap"></i>
             <span class="nav-text">
               <%= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
@@ -446,12 +447,21 @@
             </span>
           </a>
           <ul aria-expanded="false">
-            <li><a href="/services/category">
-                <%= language.Categories || 'Categories' %>
-              </a></li>
-            <li><a href="/services/subcategory">
-                <%= language.Sub_Categories || 'Sub Categories' %>
-              </a></li>
+            <%# <li><a href="/services/category"> %>
+            <%#= language.Categories || 'Categories' %>
+            <%# </a></li> %>
+            <%# <li><a href="/services/subcategory"> %>
+            <%#= language.Sub_Categories || 'Sub Categories' %>
+            <%# </a></li> %>
+            <li>
+              <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false">
+                <i class="fa fa-sitemap"></i>
+                <span class="nav-text">
+                  <%= (typeof language !== 'undefined' && language.Job_Types) ? language.Job_Types : 'Job Types' %>
+                </span>
+              </a>
+            </li>
+
             <li><a href="/services/type">
                 <%= language.Services_Types %>
               </a></li>
@@ -706,7 +716,7 @@
   %>
   <% if (isAdminNotifRecipient) { %>
   <script>
-    (function () {
+    (function() {
       if (window.__ADMIN_ROUTE_NOTIF_ACTIVE) return;
       window.__ADMIN_ROUTE_NOTIF_ACTIVE = true;
 
@@ -721,12 +731,19 @@
           var now = ctx.currentTime;
 
           // Crisp two-tone notification chime (A5 -> D6)
-          var notes = [
-            { freq: 880, start: 0, duration: 0.14 },
-            { freq: 1174.66, start: 0.15, duration: 0.24 }
+          var notes = [{
+              freq: 880,
+              start: 0,
+              duration: 0.14
+            },
+            {
+              freq: 1174.66,
+              start: 0.15,
+              duration: 0.24
+            }
           ];
 
-          notes.forEach(function (n) {
+          notes.forEach(function(n) {
             var osc = ctx.createOscillator();
             var gain = ctx.createGain();
             osc.type = 'sine';
@@ -757,7 +774,7 @@
         if (!window.EventSource) return;
         var sse = new EventSource('/order/calendar/stream');
 
-        sse.onmessage = function (e) {
+        sse.onmessage = function(e) {
           try {
             var data = JSON.parse(e.data);
             if (!data) return;
@@ -774,10 +791,14 @@
                 if (nextVal <= 0) prBadge.classList.add('d-none');
               }
               if (window.jQuery && jQuery.fn.DataTable && jQuery('#pickupRequestsTable').length) {
-                try { jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false); } catch (dtErr) {}
+                try {
+                  jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
               }
               if (window.jQuery && jQuery.fn.DataTable && jQuery('#server_order_table').length) {
-                try { jQuery('#server_order_table').DataTable().ajax.reload(null, false); } catch (dtErr) {}
+                try {
+                  jQuery('#server_order_table').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
               }
               return;
             }
@@ -794,7 +815,9 @@
                 subBadge.classList.remove('d-none');
               }
               if (window.jQuery && jQuery.fn.DataTable && jQuery('#pickupRequestsTable').length) {
-                try { jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false); } catch (dtErr) {}
+                try {
+                  jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
               }
             }
 
@@ -821,16 +844,16 @@
             if (listEl) {
               var itemHtml =
                 '<a href="' + escapeHtmlStr(targetUrl) + '" class="notif-item">' +
-                  '<div class="bg-primary-subtle text-primary rounded-circle notif-item-icon">' +
-                    '<i class="fa fa-bell fs-12"></i>' +
-                  '</div>' +
-                  '<div class="notif-item-body">' +
-                    '<div class="notif-item-text">' + escapeHtmlStr(notifText) + '</div>' +
-                    '<div class="notif-item-time">' +
-                      '<i class="fa fa-clock fs-10"></i>' +
-                      '<span>' + escapeHtmlStr(dateText) + '</span>' +
-                    '</div>' +
-                  '</div>' +
+                '<div class="bg-primary-subtle text-primary rounded-circle notif-item-icon">' +
+                '<i class="fa fa-bell fs-12"></i>' +
+                '</div>' +
+                '<div class="notif-item-body">' +
+                '<div class="notif-item-text">' + escapeHtmlStr(notifText) + '</div>' +
+                '<div class="notif-item-time">' +
+                '<i class="fa fa-clock fs-10"></i>' +
+                '<span>' + escapeHtmlStr(dateText) + '</span>' +
+                '</div>' +
+                '</div>' +
                 '</a>';
               listEl.insertAdjacentHTML('afterbegin', itemHtml);
             }
@@ -857,7 +880,7 @@
                 extendedTimeOut: 4000,
                 closeButton: true,
                 progressBar: true,
-                onclick: function () {
+                onclick: function() {
                   window.location.href = targetUrl;
                 }
               });
