@@ -1144,6 +1144,9 @@
             if (res.override_rate_percent !== undefined && res.override_rate_percent !== null) {
                $('#pos_override_rate_percent').val(res.override_rate_percent);
             }
+            if (res.show_pos_addon_total !== undefined && typeof window.applyPosAddonTotalVisibility === 'function') {
+               window.applyPosAddonTotalVisibility(res.show_pos_addon_total);
+            }
 
             if (res.addon_list.length < 1) {
                $('#POS_addons').html('<div class="p-3 text-center w-100"><h5 class="text-danger">No addon List Found</h5></div>')
@@ -4507,8 +4510,10 @@
                $('#payment_grosstotal').html(cartGross.toFixed(2))
                $('#POS_gross_order').val(cartGross.toFixed(2))
                $('#POS_subtotal_order').val(cartSub.toFixed(2))
-               $('#payment_subtotal').html(cartSub.toFixed(2))
+               var showAddonOnPosCreate = $('#pos_show_addon_total').val() === '1';
+               $('#payment_subtotal').html((showAddonOnPosCreate ? cartSub : (cartSub + cartAddon)).toFixed(2))
                $('#payment_addons').html(cartAddon.toFixed(2))
+               $('.pos-payment-addon-row').toggleClass('d-none', !showAddonOnPosCreate);
                $('#payment_coupondiscount').html(cartCoupon.toFixed(2))
                $('#payment_text_amount').html(cartTax.toFixed(2))
                $('#payment_extradiscount').html(initDisc.toFixed(2))
@@ -4592,8 +4597,12 @@
                $('#payment_grosstotal').html(res.order_date.gross_total.toFixed(2))
                $('#POS_gross_order').val(res.order_date.gross_total.toFixed(2))
                $('#POS_subtotal_order').val(res.order_date.sub_total.toFixed(2))
-               $('#payment_subtotal').html(res.order_date.sub_total.toFixed(2))
-               $('#payment_addons').html(res.order_date.addon_price.toFixed(2))
+               var showAddonOnPosEdit = $('#pos_show_addon_total').val() === '1';
+               var editSubNum = Number(res.order_date.sub_total) || 0;
+               var editAddonNum = Number(res.order_date.addon_price) || 0;
+               $('#payment_subtotal').html((showAddonOnPosEdit ? editSubNum : (editSubNum + editAddonNum)).toFixed(2))
+               $('#payment_addons').html(editAddonNum.toFixed(2))
+               $('.pos-payment-addon-row').toggleClass('d-none', !showAddonOnPosEdit);
                $('#payment_coupondiscount').html(res.order_date.coupon_discount.toFixed(2))
                $('#payment_text_amount').html(res.order_date.tax_amount.toFixed(2))
                $('#payment_extradiscount').html(res.order_date.extra_discount.toFixed(2))
@@ -6041,8 +6050,49 @@
 
    }
 
+   window.applyPosAddonTotalVisibility = function (showFlag) {
+      var show = (showFlag === true || showFlag === 1 || showFlag === '1' || showFlag === 'true');
+      $('#pos_show_addon_total').val(show ? '1' : '0');
+      $('#pos_addon_total_row').toggleClass('d-none', !show);
+      $('.pos-payment-addon-row').toggleClass('d-none', !show);
+
+      var $subEl = $('#POS_sub_total');
+      var $addonEl = $('#POS_addon_total');
+      if ($subEl.length) {
+         var rawSub = parseFloat($subEl.attr('data-raw-sub'));
+         var rawAddon = parseFloat($addonEl.attr('data-raw-addon'));
+         if (!isNaN(rawSub)) {
+            if (isNaN(rawAddon)) rawAddon = 0;
+            var targetSub = show ? rawSub : (rawSub + rawAddon);
+            var sym = $('input[name=sym]').val() || '$';
+            var pls = $('input[name=pls]').val();
+            var thousands_replace = $('input[name=thousands_separator]').val();
+            var sep = thousands_replace == '1' ? ',' : (thousands_replace == '2' ? '.' : (thousands_replace == '3' ? '`' : (thousands_replace == '4' ? '' : ' ')));
+            var parts = targetSub.toFixed(2).split('.');
+            parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+            var formatted = parts.join('.');
+            $subEl.html(pls == 1 ? (formatted + ' ' + sym) : (sym + ' ' + formatted));
+         }
+      }
+   };
+
    window.poscurrency = poscurrency;
    function poscurrency() {
+      var $subEl = $('#POS_sub_total');
+      var $addonEl = $('#POS_addon_total');
+      if ($subEl.length && $addonEl.length) {
+         var subRawTxt = String($subEl.text() || '').trim();
+         var addonRawTxt = String($addonEl.text() || '').trim();
+         if (/^-?\d+(\.\d+)?$/.test(subRawTxt) && /^-?\d+(\.\d+)?$/.test(addonRawTxt)) {
+            var rawSubNum = parseFloat(subRawTxt) || 0;
+            var rawAddonNum = parseFloat(addonRawTxt) || 0;
+            $subEl.attr('data-raw-sub', rawSubNum.toFixed(2));
+            $addonEl.attr('data-raw-addon', rawAddonNum.toFixed(2));
+            if ($('#pos_show_addon_total').val() !== '1') {
+               $subEl.html((rawSubNum + rawAddonNum).toFixed(2));
+            }
+         }
+      }
       if ($('#POS_addon_total').length && $('#POS_addon_total_input').length) {
          var rawAddonTxt = String($('#POS_addon_total').text() || '').replace(/[^0-9.-]/g, '');
          var parsedAddon = parseFloat(rawAddonTxt);

@@ -360,6 +360,7 @@
           <input type="hidden" name="pls" value="<%= accessdata?.plac || '1' %>">
           <input type="hidden" name="thousands_separator" value="<%= accessdata?.thousands_separator || ',' %>">
           <input type="hidden" id="pos_override_rate_percent" value="<%= (typeof overrideRatePercent !== 'undefined' && overrideRatePercent !== null) ? overrideRatePercent : 10 %>">
+          <input type="hidden" id="pos_show_addon_total" value="<%= (typeof showPosAddonTotal !== 'undefined' && showPosAddonTotal) ? '1' : '0' %>">
           <input type="hidden" id="can_override_pos_price_discount" value="<%= canOverridePrice ? '1' : '0' %>">
           <input type="hidden" id="is_pos2" value="<%= isPos2Mode ? '1' : '0' %>">
           <input type="hidden" id="pos_base_url" value="<%= safePosBaseUrl %>">
@@ -591,42 +592,45 @@
           </div>
 
           <!-- Catalog Card: Search, Categories, Service Grid -->
-          <div class="pos-card">
+          <div class="pos-card pos-catalog-card">
             <div class="pos-card-body">
-              <div class="pos-search-box w-100 mb-2">
-                <i class="fa fa-search pos-search-icon"></i>
-                <input type="text" class="form-control pos-search-input" id="service_pos_search" placeholder="Search services..." autocomplete="off">
-                <span class="pos-search-clear" id="pos_search_clear" style="display:none;" title="Clear search">
-                  <i class="fa fa-times"></i>
-                </span>
-              </div>
-
-              <% if (isPos2Mode) { %>
-              <!-- POS-2 Active Job Type Banner -->
-              <div class="pos2-job-type-bar d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap" id="pos2_active_job_type_bar">
-                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
-                  <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 28px; height: 28px;">
-                    <i class="fa fa-sitemap fs-12"></i>
+              <div class="pos-mobile-card pos-mobile-card-catalog-top">
+                <div class="pos-search-box pos-prominent-search-box w-100 mb-2">
+                  <span class="pos-search-icon-pill"><i class="fa fa-search"></i></span>
+                  <input type="text" class="form-control pos-search-input" id="service_pos_search" placeholder="Search services..." autocomplete="off">
+                  <span class="pos-search-clear" id="pos_search_clear" style="display:none;" title="Clear search">
+                    <i class="fa fa-times"></i>
                   </span>
-                  <div class="min-w-0">
-                    <div class="text-muted lh-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px;">Active Service</div>
-                    <div class="d-flex align-items-center flex-wrap gap-2 mt-0.5">
-                      <strong class="fs-13 text-truncate" id="pos2_active_job_type_breadcrumb"><%= safeActiveJtLabel || 'No Service Selected' %></strong>
-                      <span class="badge bg-success-subtle text-success rounded-pill fs-11 <%= safeActiveJobType ? '' : 'd-none' %>" id="pos2_active_job_type_count">
-                        <%= safeActiveJobType ? (safeActiveJobType.pricedCount + (safeActiveJobType.pricedCount === 1 ? ' item' : ' items')) : '' %>
-                      </span>
+                </div>
+
+                <% if (isPos2Mode) { %>
+                <!-- POS-2 Active Job Type Banner -->
+                <div class="pos2-job-type-bar d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap" id="pos2_active_job_type_bar">
+                  <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 28px; height: 28px;">
+                      <i class="fa fa-sitemap fs-12"></i>
+                    </span>
+                    <div class="min-w-0">
+                      <div class="text-muted lh-1" style="font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px;">Active Service</div>
+                      <div class="d-flex align-items-center flex-wrap gap-2 mt-0.5">
+                        <strong class="fs-13 text-truncate" id="pos2_active_job_type_breadcrumb"><%= safeActiveJtLabel || 'No Service Selected' %></strong>
+                        <span class="badge bg-success-subtle text-success rounded-pill fs-11 <%= safeActiveJobType ? '' : 'd-none' %>" id="pos2_active_job_type_count">
+                          <%= safeActiveJobType ? (safeActiveJobType.pricedCount + (safeActiveJobType.pricedCount === 1 ? ' item' : ' items')) : '' %>
+                        </span>
+                      </div>
                     </div>
                   </div>
+                  <button type="button" class="btn btn-xs btn-primary rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1 flex-shrink-0" id="btn_pos2_change_job_type">
+                    <i class="fa fa-exchange-alt fs-11"></i>
+                    <span id="pos2_change_job_type_label"><%= safeActiveJobType ? 'Change Service' : 'Select Service' %></span>
+                  </button>
                 </div>
-                <button type="button" class="btn btn-xs btn-primary rounded-pill px-3 py-1 fw-semibold d-inline-flex align-items-center gap-1 flex-shrink-0" id="btn_pos2_change_job_type">
-                  <i class="fa fa-exchange-alt fs-11"></i>
-                  <span id="pos2_change_job_type_label"><%= safeActiveJobType ? 'Change Service' : 'Select Service' %></span>
-                </button>
-              </div>
+              </div><!-- /.pos-mobile-card-catalog-top -->
 
               <!-- POS-2 Priced Services Catalog Grid -->
-              <input type="hidden" id="pos_image_size" value="<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %>">
-              <div class="pos-services-grid pos-img-size-<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %> mt-2" id="pos_service">
+              <div class="pos-mobile-card pos-mobile-card-catalog-grid">
+                <input type="hidden" id="pos_image_size" value="<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %>">
+                <div class="pos-services-grid pos-img-size-<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %> mt-2" id="pos_service">
                 <% if (service_list.length < 1 && login === 'master' && (!cart.store_id || cart.store_id == 0)) { %>
                 <div class="p-4 text-center w-100 text-muted">
                   <i class="fa fa-store fa-2x opacity-50 mb-2 d-block"></i>
@@ -673,41 +677,44 @@
                 <% }) %>
                 <% } %>
               </div>
+              </div><!-- /.pos-mobile-card-catalog-grid -->
               <% } else { %>
-              <!-- Category & Subcategory Filter Tabs -->
-              <div class="pos-category-filter-container mb-2">
-                <!-- Primary Category Pills -->
-                <div class="d-flex align-items-center gap-1 overflow-auto pb-1" id="pos_category_pills" style="scrollbar-width: thin; -webkit-overflow-scrolling: touch;">
-                  <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 pos-cat-pill active text-nowrap fw-semibold" data-cat-id="all">
-                    <i class="fas fa-layer-group me-1"></i> All
-                  </button>
-                  <% if (typeof categoryList !== 'undefined' && categoryList && categoryList.length > 0) { %>
-                  <% categoryList.forEach(function(cat) { %>
-                  <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 pos-cat-pill text-nowrap" data-cat-id="<%= cat.id %>">
-                    <%= cat.name %>
-                  </button>
-                  <% }) %>
-                  <% } %>
-                </div>
+                <!-- Category & Subcategory Filter Tabs -->
+                <div class="pos-category-filter-container mb-2">
+                  <!-- Primary Category Pills -->
+                  <div class="d-flex align-items-center gap-1 overflow-auto pb-1" id="pos_category_pills" style="scrollbar-width: thin; -webkit-overflow-scrolling: touch;">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 pos-cat-pill active text-nowrap fw-semibold" data-cat-id="all">
+                      <i class="fas fa-layer-group me-1"></i> All
+                    </button>
+                    <% if (typeof categoryList !== 'undefined' && categoryList && categoryList.length > 0) { %>
+                    <% categoryList.forEach(function(cat) { %>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 pos-cat-pill text-nowrap" data-cat-id="<%= cat.id %>">
+                      <%= cat.name %>
+                    </button>
+                    <% }) %>
+                    <% } %>
+                  </div>
 
-                <!-- Secondary Subcategory Pills -->
-                <div class="d-flex align-items-center gap-1 overflow-auto pt-1 pb-1 d-none" id="pos_subcategory_pills" style="scrollbar-width: thin; -webkit-overflow-scrolling: touch;">
-                  <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0 pos-subcat-pill active text-nowrap" data-subcat-id="all">
-                    All Subcategories
-                  </button>
-                  <% if (typeof subcategoryList !== 'undefined' && subcategoryList && subcategoryList.length > 0) { %>
-                  <% subcategoryList.forEach(function(sub) { %>
-                  <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0 pos-subcat-pill text-nowrap" data-subcat-id="<%= sub.id %>" data-parent-cat-id="<%= sub.category_id %>" style="display: none;">
-                    <%= sub.name %>
-                  </button>
-                  <% }) %>
-                  <% } %>
+                  <!-- Secondary Subcategory Pills -->
+                  <div class="d-flex align-items-center gap-1 overflow-auto pt-1 pb-1 d-none" id="pos_subcategory_pills" style="scrollbar-width: thin; -webkit-overflow-scrolling: touch;">
+                    <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0 pos-subcat-pill active text-nowrap" data-subcat-id="all">
+                      All Subcategories
+                    </button>
+                    <% if (typeof subcategoryList !== 'undefined' && subcategoryList && subcategoryList.length > 0) { %>
+                    <% subcategoryList.forEach(function(sub) { %>
+                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0 pos-subcat-pill text-nowrap" data-subcat-id="<%= sub.id %>" data-parent-cat-id="<%= sub.category_id %>" style="display: none;">
+                      <%= sub.name %>
+                    </button>
+                    <% }) %>
+                    <% } %>
+                  </div>
                 </div>
-              </div>
+              </div><!-- /.pos-mobile-card-catalog-top -->
 
               <!-- Services Catalog Grid -->
-              <input type="hidden" id="pos_image_size" value="<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %>">
-              <div class="pos-services-grid pos-img-size-<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %> mt-2" id="pos_service">
+              <div class="pos-mobile-card pos-mobile-card-catalog-grid">
+                <input type="hidden" id="pos_image_size" value="<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %>">
+                <div class="pos-services-grid pos-img-size-<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %> mt-2" id="pos_service">
                 <% if (service_list.length < 1 && login === 'master' && (!cart.store_id || cart.store_id == 0)) { %>
                 <div class="p-3 text-center w-100">
                   <h5 class="text-muted"><%= language.Please_Select_Store || 'Please Select Store' %></h5>
@@ -741,6 +748,7 @@
                 <% }) %>
                 <% } %>
               </div>
+              </div><!-- /.pos-mobile-card-catalog-grid -->
               <% } %>
             </div>
           </div>
@@ -751,58 +759,65 @@
           <div class="pos-card pos-cart-card">
             <div class="pos-card-body">
               <div class="pos-cart-scroll-region">
-              <div class="row g-2 g-md-3">
-                <!-- Mobile / Tablet Collapsible Trigger for Order #, Order Date, Ready Schedule -->
-                <div class="col-12 d-xl-none">
-                  <button type="button" class="pos-mobile-meta-toggle w-100 d-flex align-items-center justify-content-between gap-2" id="posMobileOrderMetaToggle" data-bs-toggle="collapse" data-bs-target="#posMobileOrderMetaCollapse" aria-expanded="false" aria-controls="posMobileOrderMetaCollapse">
-                    <span class="d-flex align-items-center gap-2 min-w-0">
-                      <i class="fas fa-calendar-check text-primary flex-shrink-0"></i>
-                      <span class="text-truncate fw-semibold" id="posMobileOrderMetaSummary">#<%= cart.order_id %> • Ready: <%= ready_fullDate %> <%= ready_time %></span>
-                    </span>
-                    <i class="fas fa-chevron-down pos-mobile-meta-chevron flex-shrink-0"></i>
-                  </button>
-                </div>
+              <!-- Card 3 (Mobile/Tablet): Collapsible Order #, Order Date & Ready Schedule -->
+              <div class="pos-mobile-card pos-mobile-card-meta">
+                <div class="row g-2 g-md-3">
+                  <!-- Mobile / Tablet Collapsible Trigger for Order #, Order Date, Ready Schedule -->
+                  <div class="col-12 d-xl-none">
+                    <button type="button" class="pos-mobile-meta-toggle w-100 d-flex align-items-center justify-content-between gap-2" id="posMobileOrderMetaToggle" data-bs-toggle="collapse" data-bs-target="#posMobileOrderMetaCollapse" aria-expanded="false" aria-controls="posMobileOrderMetaCollapse">
+                      <span class="d-flex align-items-center gap-2 min-w-0">
+                        <i class="fas fa-calendar-check text-primary flex-shrink-0"></i>
+                        <span class="text-truncate fw-semibold" id="posMobileOrderMetaSummary">#<%= cart.order_id %> • Ready: <%= ready_fullDate %> <%= ready_time %></span>
+                      </span>
+                      <i class="fas fa-chevron-down pos-mobile-meta-chevron flex-shrink-0"></i>
+                    </button>
+                  </div>
 
-                <!-- Order #, Order Date & Ready Schedule (Collapsible on < 1200px, always open on Desktop >= 1200px) -->
-                <div class="col-12">
-                  <div class="collapse d-xl-block" id="posMobileOrderMetaCollapse">
-                    <div class="row g-2 g-md-3">
-                      <!-- Order Number -->
-                      <div class="col-6 col-sm-4 col-xl-3">
-                        <label class="pos-field-label mb-0">
-                          <%= language.Order_No || 'Order #' %> <span class="text-danger">*</span>
-                        </label>
-                        <input type="text" id="pos_order_id" class="form-control pos-input-sm w-100 fw-bold text-dark" value="<%= cart.order_id %>" readonly title="Order ID">
-                      </div>
-
-                      <!-- Order Date -->
-                      <div class="col-6 col-sm-4 col-xl-3">
-                        <label class="pos-field-label mb-0">
-                          <%= language.Order_Date || 'Order Date' %> <span class="text-danger">*</span>
-                        </label>
-                        <input type="date" class="form-control pos-input-sm w-100 fw-bold text-dark" id="<%= isEditMode ? 'edit_POS_order_date' : 'POS_order_date' %>" value="<%= fullDate %>" title="<%= language.Order_Date || 'Order Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
-                      </div>
-
-                      <!-- Ready Date Time -->
-                      <div class="col-12 col-sm-12 col-xl-6" id="<%= isEditMode ? 'edit_pos_ready_date_group' : 'pos_ready_date_group' %>">
-                        <div class="d-flex align-items-center justify-content-between" style="margin-bottom: 5px">
-                          <label class="pos-field-label">
-                            <%= language.Ready_Schedule || 'Ready Schedule' %>
+                  <!-- Order #, Order Date & Ready Schedule (Collapsible on < 1200px, always open on Desktop >= 1200px) -->
+                  <div class="col-12">
+                    <div class="collapse d-xl-block" id="posMobileOrderMetaCollapse">
+                      <div class="row g-2 g-md-3 pos-mobile-meta-collapse-body">
+                        <!-- Order Number -->
+                        <div class="col-6 col-sm-4 col-xl-3">
+                          <label class="pos-field-label mb-0">
+                            <%= language.Order_No || 'Order #' %> <span class="text-danger">*</span>
                           </label>
-                          <button type="button" class="btn btn-outline-primary py-0 px-2 border-0 btn-auto-ready-sched fs-11 fw-bold" id="<%= isEditMode ? 'btn_auto_edit_ready_schedule' : 'btn_auto_ready_schedule' %>" title="Reset to automated ready schedule">
-                            <i class="fas fa-magic me-1"></i>Auto
-                          </button>
+                          <input type="text" id="pos_order_id" class="form-control pos-input-sm w-100 fw-bold text-dark" value="<%= cart.order_id %>" readonly title="Order ID">
                         </div>
-                        <div class="input-group input-group-sm">
-                          <input type="date" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_date' : 'POS_ready_date' %>" name="<%= isEditMode ? 'edit_pos_ready_date' : 'pos_ready_date' %>" value="<%= ready_fullDate %>" min="<%= fullDate %>" title="<%= language.Ready_Schedule || 'Ready Schedule Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
-                          <input type="time" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_time' : 'POS_ready_time' %>" name="<%= isEditMode ? 'edit_pos_ready_time' : 'pos_ready_time' %>" value="<%= ready_time %>" title="Ready Time" <%= login === 'customer' ? 'readonly' : '' %>>
+
+                        <!-- Order Date -->
+                        <div class="col-6 col-sm-4 col-xl-3">
+                          <label class="pos-field-label mb-0">
+                            <%= language.Order_Date || 'Order Date' %> <span class="text-danger">*</span>
+                          </label>
+                          <input type="date" class="form-control pos-input-sm w-100 fw-bold text-dark" id="<%= isEditMode ? 'edit_POS_order_date' : 'POS_order_date' %>" value="<%= fullDate %>" title="<%= language.Order_Date || 'Order Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
+                        </div>
+
+                        <!-- Ready Date Time -->
+                        <div class="col-12 col-sm-12 col-xl-6" id="<%= isEditMode ? 'edit_pos_ready_date_group' : 'pos_ready_date_group' %>">
+                          <div class="d-flex align-items-center justify-content-between" style="margin-bottom: 5px">
+                            <label class="pos-field-label">
+                              <%= language.Ready_Schedule || 'Ready Schedule' %>
+                            </label>
+                            <button type="button" class="btn btn-outline-primary py-0 px-2 border-0 btn-auto-ready-sched fs-11 fw-bold" id="<%= isEditMode ? 'btn_auto_edit_ready_schedule' : 'btn_auto_ready_schedule' %>" title="Reset to automated ready schedule">
+                              <i class="fas fa-magic me-1"></i>Auto
+                            </button>
+                          </div>
+                          <div class="input-group input-group-sm">
+                            <input type="date" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_date' : 'POS_ready_date' %>" name="<%= isEditMode ? 'edit_pos_ready_date' : 'pos_ready_date' %>" value="<%= ready_fullDate %>" min="<%= fullDate %>" title="<%= language.Ready_Schedule || 'Ready Schedule Date' %>" <%= login === 'customer' ? 'readonly' : '' %>>
+                            <input type="time" class="form-control pos-input-sm fw-bold" id="<%= isEditMode ? 'edit_POS_ready_time' : 'POS_ready_time' %>" name="<%= isEditMode ? 'edit_pos_ready_time' : 'pos_ready_time' %>" value="<%= ready_time %>" title="Ready Time" <%= login === 'customer' ? 'readonly' : '' %>>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
+              </div><!-- /.pos-mobile-card-meta -->
 
-                <!-- Customer -->
+              <!-- Card 4 (Mobile/Tablet): Customer, Selected Service, Stats, Memo & Route Dates -->
+              <div class="pos-mobile-card pos-mobile-card-details">
+                <div class="row g-2 g-md-3">
+                  <!-- Customer -->
                 <div class="col-12 col-md-6">
                   <% if (isEditMode) { %>
                     <label class="pos-field-label mb-0"><%= language.Customer || 'Customer' %></label>
@@ -1070,12 +1085,22 @@
                   </div>
                 </div>
               </div>
+              </div><!-- /.pos-mobile-card-details -->
 
-              <!-- Mobile / Tablet Quick Item Search Bar with Live Dropdown (< 1200px) -->
-              <div class="pos-mobile-cart-search-wrap d-xl-none position-relative mt-2 mb-2" id="posMobileCartSearchWrap">
-                <div class="pos-search-box w-100 mb-0">
-                  <i class="fa fa-search pos-search-icon"></i>
-                  <input type="text" class="form-control pos-search-input" id="pos_mobile_cart_item_search" placeholder="Search & add items to cart..." autocomplete="off">
+              <!-- Card 5 (Mobile/Tablet): Prominent Sticky Quick-Add Search Bar & Cart Items -->
+              <div class="pos-mobile-card pos-mobile-card-items">
+              <!-- Mobile / Tablet Prominent Sticky Item Search Bar with Live Dropdown (< 1200px) -->
+              <div class="pos-mobile-cart-search-wrap d-xl-none" id="posMobileCartSearchWrap">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-1.5">
+                  <label for="pos_mobile_cart_item_search" class="pos-mobile-search-heading mb-0 d-inline-flex align-items-center gap-1.5">
+                    <i class="fas fa-plus-circle text-primary"></i>
+                    <span>Add Items</span>
+                  </label>
+                  <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold pos-mobile-card-count-badge" id="posMobileCardCartCountBadge"><%= initialCartItemCount %> <%= initialCartItemCount === 1 ? 'item' : 'items' %></span>
+                </div>
+                <div class="pos-search-box pos-prominent-search-box w-100 mb-0">
+                  <span class="pos-search-icon-pill"><i class="fa fa-search"></i></span>
+                  <input type="text" class="form-control pos-search-input" id="pos_mobile_cart_item_search" placeholder="Type to Search & Enter Item" autocomplete="off">
                   <span class="pos-search-clear" id="pos_mobile_cart_search_clear" style="display:none;" title="Clear search">
                     <i class="fa fa-times"></i>
                   </span>
@@ -1258,6 +1283,7 @@
                   <p class="text-muted fs-11 mb-0" style="max-width: 220px;">Select laundry services from the catalog to build this order</p>
                 </div>
               </div>
+              </div><!-- /.pos-mobile-card-items -->
               </div><!-- /.pos-cart-scroll-region -->
 
               <!-- Mobile / Tablet Backdrop when Bottom Bar is Expanded (< 1200px) -->
@@ -1326,14 +1352,20 @@
                   </div>
                 </div>
                 <div class="row g-2 mt-2 align-items-center pos-bottom-summary-row">
+                  <%
+                    const showAddonTotalLine = (typeof showPosAddonTotal !== 'undefined' && showPosAddonTotal);
+                    const rawCartSubTotal = Number(cart.sub_total) || 0;
+                    const rawCartAddonTotal = Number(cart.addon_price) || 0;
+                    const initialDisplaySubTotal = showAddonTotalLine ? rawCartSubTotal : (rawCartSubTotal + rawCartAddonTotal);
+                  %>
                   <div class="col-12 col-sm-6 col-xl-3 border-right pos-summary-col pos-bottom-breakdown-col">
                     <div class="pos-total-row">
                       <span class="pos-total-label"><%= language.Sub_Total %>:</span>
-                      <span class="pos-total-value symbol possymbol" id="POS_sub_total"><%= (Number(cart.sub_total) || 0).toFixed(2) %></span>
+                      <span class="pos-total-value symbol possymbol" id="POS_sub_total" data-raw-sub="<%= rawCartSubTotal.toFixed(2) %>"><%= initialDisplaySubTotal.toFixed(2) %></span>
                     </div>
-                    <div class="pos-total-row align-items-center">
+                    <div class="pos-total-row align-items-center <%= showAddonTotalLine ? '' : 'd-none' %>" id="pos_addon_total_row">
                       <span class="pos-total-label"><%= language.Addon_Total %>:</span>
-                      <span class="pos-total-value symbol possymbol" id="POS_addon_total"><%= (Number(cart.addon_price) || 0).toFixed(2) %></span>
+                      <span class="pos-total-value symbol possymbol" id="POS_addon_total" data-raw-addon="<%= rawCartAddonTotal.toFixed(2) %>"><%= rawCartAddonTotal.toFixed(2) %></span>
                     </div>
                     <div class="pos-total-row text-success">
                       <span class="pos-total-label text-success"><%= language.Coupon_Discount %>:</span>
@@ -1517,7 +1549,7 @@
                     <span class="text-sm text-muted"><%= language.Sub_Total %>:</span>
                     <span class="text-sm fw-semibold payment_val paysymbol" id="payment_subtotal">$ 0.00</span>
                   </div>
-                  <div class="d-flex justify-content-between py-1">
+                  <div class="d-flex justify-content-between py-1 pos-payment-addon-row <%= showAddonTotalLine ? '' : 'd-none' %>">
                     <span class="text-sm text-muted"><%= language.Addon %>:</span>
                     <span class="text-sm fw-semibold payment_val paysymbol" id="payment_addons">$ 0.00</span>
                   </div>
@@ -1704,7 +1736,7 @@
                     <span class="text-sm text-muted"><%= language.Sub_Total %>:</span>
                     <span class="text-sm fw-semibold payment_val paysymbol" id="payment_subtotal">$ 0.00</span>
                   </div>
-                  <div class="d-flex justify-content-between py-1">
+                  <div class="d-flex justify-content-between py-1 pos-payment-addon-row <%= showAddonTotalLine ? '' : 'd-none' %>">
                     <span class="text-sm text-muted"><%= language.Addon %>:</span>
                     <span class="text-sm fw-semibold payment_val paysymbol" id="payment_addons">$ 0.00</span>
                   </div>
@@ -2322,7 +2354,7 @@
 
   <!-- Modal Invoice Preview -->
   <div class="modal fade bd-example-modal-sm" id="invoice">
-    <div class="modal-dialog modal-dialog-scrollable modal-sm" role="document">
+    <div class="modal-dialog modal-dialog-scrollable" role="document">
       <div class="modal-content">
         <div class="modal-body">
           <div class="invoice_page" id="invoice_page">
@@ -2961,6 +2993,8 @@
         const count = cartList ? cartList.querySelectorAll('tr').length : 0;
 
         if (badge) badge.textContent = count;
+        const cardCountBadge = document.getElementById('posMobileCardCartCountBadge');
+        if (cardCountBadge) cardCountBadge.textContent = count + (count === 1 ? ' item' : ' items');
 
         if (emptyIndicator) {
           if (count === 0) {

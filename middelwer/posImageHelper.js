@@ -53,6 +53,45 @@ async function getEffectivePosImageSize(storeId) {
 }
 
 /**
+ * Resolves effective Show Addon Total setting on POS for a given store.
+ * Two-tier: tbl_store override (1 = Show, 0 = Hide, NULL = Inherit) -> tbl_master_shop default (0 = Hide).
+ */
+async function getEffectiveShowPosAddonTotal(storeId) {
+  try {
+    if (storeId && storeId !== "0" && storeId !== 0) {
+      const storeRows = await DataFind(
+        `SELECT show_pos_addon_total FROM tbl_store WHERE id = '${storeId}' LIMIT 1`
+      );
+      if (
+        storeRows &&
+        storeRows.length > 0 &&
+        storeRows[0].show_pos_addon_total !== null &&
+        storeRows[0].show_pos_addon_total !== undefined &&
+        storeRows[0].show_pos_addon_total !== ""
+      ) {
+        return Number(storeRows[0].show_pos_addon_total) === 1;
+      }
+    }
+
+    const masterRows = await DataFind(
+      "SELECT show_pos_addon_total FROM tbl_master_shop LIMIT 1"
+    );
+    if (
+      masterRows &&
+      masterRows.length > 0 &&
+      masterRows[0].show_pos_addon_total !== null &&
+      masterRows[0].show_pos_addon_total !== undefined
+    ) {
+      return Number(masterRows[0].show_pos_addon_total) === 1;
+    }
+  } catch (error) {
+    console.error("Error resolving getEffectiveShowPosAddonTotal:", error);
+  }
+
+  return false;
+}
+
+/**
  * Resolves the public URL for a service image according to the configured size.
  * Checks for size-specific folder first, then falls back to root uploads.
  */
@@ -114,6 +153,7 @@ module.exports = {
   DEFAULT_SIZE,
   normalizePosImageSize,
   getEffectivePosImageSize,
+  getEffectiveShowPosAddonTotal,
   resolvePosServiceImageUrl,
   attachPosImageMeta,
 };

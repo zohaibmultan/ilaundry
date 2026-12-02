@@ -17,6 +17,7 @@ const {
 const {
   attachPosImageMeta,
   getEffectivePosImageSize,
+  getEffectiveShowPosAddonTotal,
 } = require("../middelwer/posImageHelper");
 const { getActiveGenders } = require("../middelwer/genderHelper");
 const {
@@ -623,6 +624,7 @@ router.get("/", auth, async (req, res) => {
 
     // POS-2 Specific: Load Job Types Tree & Priced Services for Active Job Type
     const posImageSize = await getEffectivePosImageSize(targetStoreId);
+    const showPosAddonTotal = await getEffectiveShowPosAddonTotal(targetStoreId);
     let jobTypeRows = [];
     let jobTypeTree = [];
     let activeJobType = null;
@@ -668,6 +670,7 @@ router.get("/", auth, async (req, res) => {
       shouldOpenJobTypeModal,
       posImageSize,
       storePrinterConfig,
+      showPosAddonTotal,
       overrideRatePercent,
       canOverridePriceDiscount: canOverridePosPriceDiscount(accessdata),
       login,

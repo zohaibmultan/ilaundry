@@ -589,6 +589,28 @@
                                         Configure the image resolution fetched and the grid card dimensions in the POS terminal for this branch. Select "Inherit Global Default" to follow the master system setting.
                                     </small>
                                 </div>
+
+                                <div class="mt-3 pt-3 border-top">
+                                    <label class="form-label fw-semibold" for="store_show_pos_addon_total">Show "Addon Total" Line on POS</label>
+                                    <%
+                                      const storeAddonTotalRaw = (typeof data.show_pos_addon_total !== 'undefined' && data.show_pos_addon_total !== null && data.show_pos_addon_total !== '') ? String(data.show_pos_addon_total) : '';
+                                      const masterAddonTotalLbl = (typeof masterShowPosAddonTotal !== 'undefined' && Number(masterShowPosAddonTotal) === 1) ? 'SHOWN' : 'HIDDEN';
+                                    %>
+                                    <select class="form-select" id="store_show_pos_addon_total" name="show_pos_addon_total" <%= update ? '' : 'disabled' %>>
+                                        <option value="" <%= (storeAddonTotalRaw === '') ? 'selected' : '' %>>
+                                            Inherit Global Default (<%= masterAddonTotalLbl %>)
+                                        </option>
+                                        <option value="1" <%= (storeAddonTotalRaw === '1') ? 'selected' : '' %>>
+                                            Always Show Addon Total
+                                        </option>
+                                        <option value="0" <%= (storeAddonTotalRaw === '0') ? 'selected' : '' %>>
+                                            Always Hide Addon Total (Roll into Sub Total)
+                                        </option>
+                                    </select>
+                                    <small class="text-muted d-block mt-2 fs-12">
+                                        Controls whether the separate "Addon Total" line is displayed on the POS bottom summary and Payment modal for this store. When hidden, addons are rolled into the displayed Sub Total.
+                                    </small>
+                                </div>
                             </div>
                         </div>
 

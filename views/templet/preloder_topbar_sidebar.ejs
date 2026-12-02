@@ -358,17 +358,19 @@
         <% } %>
 
         <% if (accessdata?.logas !== 'custmor' && accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
-        <li><a href="/admin/pos" class="has-arrow ai-icon" aria-expanded="false">
-            <i class="fa fa-cash-register"></i>
-            <span class="nav-text">
-              <%= language.POS %>
-            </span>
-          </a>
-        </li>
-        <li><a href="/pos-2" class="has-arrow ai-icon" aria-expanded="false">
+        <%# <li> %>
+          <%# <a href="/admin/pos" class="has-arrow ai-icon" aria-expanded="false"> %>
+            <%# <i class="fa fa-cash-register"></i> %>
+            <%# <span class="nav-text"> %>
+              <%#= language.POS %>
+            <%# </span> %>
+          <%# </a> %>
+        <%# </li> %>
+        <li>
+          <a href="/pos-2" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-bolt"></i>
             <span class="nav-text">
-              <%= (typeof language !== 'undefined' && language.POS_2) ? language.POS_2 : 'POS-2' %>
+              <%= language.POS %>
             </span>
           </a>
         </li>

@@ -584,6 +584,9 @@
             if (res && res.override_rate_percent !== undefined) {
               $("#pos_override_rate_percent").val(res.override_rate_percent);
             }
+            if (res && res.show_pos_addon_total !== undefined && typeof window.applyPosAddonTotalVisibility === "function") {
+              window.applyPosAddonTotalVisibility(res.show_pos_addon_total);
+            }
             if (Array.isArray(res && res.addon_list)) {
               const $addonsBox = $("#POS_addons");
               if (res.addon_list.length < 1) {

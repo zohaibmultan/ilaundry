@@ -21,6 +21,7 @@ const {
 const {
   attachPosImageMeta,
   getEffectivePosImageSize,
+  getEffectiveShowPosAddonTotal,
 } = require("../middelwer/posImageHelper");
 const {
   getActiveGenders,
@@ -676,11 +677,13 @@ router.get("/pos", auth, async (req, res) => {
     ).catch(() => []);
 
     const posImageSize = await getEffectivePosImageSize(targetStoreId);
+    const showPosAddonTotal = await getEffectiveShowPosAddonTotal(targetStoreId);
     await attachPosImageMeta(service_list, targetStoreId, posImageSize);
     const genderList = await getActiveGenders();
 
     res.render("pos", {
       posImageSize,
+      showPosAddonTotal,
       genderList,
       storePrinterConfig,
       overrideRatePercent,
@@ -857,11 +860,13 @@ router.get("/edit/:id", auth, async (req, res) => {
     };
 
     const posImageSize = await getEffectivePosImageSize(targetStoreId);
+    const showPosAddonTotal = await getEffectiveShowPosAddonTotal(targetStoreId);
     await attachPosImageMeta(service_list, targetStoreId, posImageSize);
     const genderList = await getActiveGenders();
 
     res.render("pos", {
       posImageSize,
+      showPosAddonTotal,
       genderList,
       storePrinterConfig,
       overrideRatePercent,
@@ -1032,7 +1037,8 @@ router.get("/addonlist/:id", auth, async (req, res) => {
       " SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
     );
 
-    res.status(200).json({ addon_list, cart: cart[0], override_rate_percent: overrideRatePercent });
+    const showPosAddonTotal = await getEffectiveShowPosAddonTotal(safeStoreId);
+    res.status(200).json({ addon_list, cart: cart[0], override_rate_percent: overrideRatePercent, show_pos_addon_total: showPosAddonTotal });
   } catch (error) {
     console.log(error);
     res.status(500).json({ error: "Internal Server Error" });
