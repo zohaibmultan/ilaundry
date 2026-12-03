@@ -1540,7 +1540,7 @@ router.get("/getservicetype/:id", auth, async (req, res) => {
       return res.status(200).json({ data: [], serviceid: "", accessdata });
     }
     const ServiceType = await DataFind(
-      "SELECT id, services_type_id, services_type_price, services_type_sequence, services_type_items, services_type_ready_time, name, image, no_of_items FROM tbl_services WHERE id = " +
+      "SELECT id, store_ID, services_type_id, services_type_price, services_type_sequence, services_type_items, services_type_ready_time, name, image, no_of_items FROM tbl_services WHERE id = " +
         serviceId,
     );
     if (!ServiceType || ServiceType.length === 0) {
@@ -1582,13 +1582,25 @@ router.get("/getservicetype/:id", auth, async (req, res) => {
     for (let i = 0; i < types.length; i++) {
       const typeId = types[i];
       if (!typeId) continue;
-      const stResult = await DataFind(
-        "SELECT services_type FROM tbl_services_type WHERE id = " + typeId,
+      let typeName = "";
+      const jtResult = await DataFind(
+        "SELECT name FROM tbl_job_types WHERE id = ? AND store_id = ? AND (parent_id IS NULL OR parent_id = 0) LIMIT 1",
+        [parseInt(typeId, 10) || 0, parseInt(s.store_ID, 10) || 0],
       );
-      if (stResult && stResult.length > 0) {
+      if (jtResult && jtResult.length > 0) {
+        typeName = jtResult[0].name;
+      } else {
+        const stResult = await DataFind(
+          "SELECT services_type FROM tbl_services_type WHERE id = " + typeId,
+        );
+        if (stResult && stResult.length > 0) {
+          typeName = stResult[0].services_type;
+        }
+      }
+      if (typeName) {
         typlist.push({
           id: typeId,
-          servicetype: stResult[0].services_type,
+          servicetype: typeName,
           price:
             prices[i] !== undefined && prices[i] !== "" ? prices[i] : "0.00",
           sequence: parseInt(sequences[i]) || i + 1,

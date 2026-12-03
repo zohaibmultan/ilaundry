@@ -33,7 +33,7 @@
                                 <h3 class="card-title mb-1 fw-bold d-flex align-items-center flex-wrap gap-2">
                                     <span>
                                         <i class="fa <%= isEditMode ? 'fa-pen-to-square' : 'fa-plus-circle' %> text-primary me-2"></i>
-                                        <span><%= isEditMode ? 'Edit Job Type' : 'Add Job Type' %></span>
+                                        <span><%= isEditMode ? 'Edit Job Map' : 'Add Job Map' %></span>
                                     </span>
                                     <% if (safeJt.store_name && (isEditMode || !safeIsMulty)) { %>
                                     <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
@@ -43,8 +43,8 @@
                                 </h3>
                                 <small class="text-muted">
                                     <%= isEditMode
-                                        ? 'Update job type details, parent placement, status, or image'
-                                        : 'Create a top-level job type or attach it under an existing parent job type' %>
+                                        ? 'Update job map details, parent placement, status, or image'
+                                        : 'Create a top-level job map or attach it under an existing parent job map' %>
                                 </small>
                             </div>
                             <a href="/job-types" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center">
@@ -86,12 +86,12 @@
                                             <div class="col-12">
                                                 <label class="form-label fw-bold" for="jtParentId">
                                                     <i class="fa fa-sitemap text-primary me-1"></i>
-                                                    Parent Job Type
+                                                    Job Map
                                                     <span class="text-muted fw-normal small">(Optional)</span>
                                                 </label>
                                                 <select class="form-select" name="parent_id" id="jtParentId">
                                                     <option value="" <%= (!safeJt.parent_id) ? 'selected' : '' %>>
-                                                        — None (Top-Level Job Type) —
+                                                        ---
                                                     </option>
                                                     <% safeParentOptions.forEach(function(opt) { %>
                                                     <option value="<%= opt.id %>" <%= (safeJt.parent_id && Number(safeJt.parent_id) === Number(opt.id)) ? 'selected' : '' %>>
@@ -107,7 +107,7 @@
                                             <!-- Job Type Name -->
                                             <div class="col-12">
                                                 <label class="form-label fw-bold" for="jtName">
-                                                    Job Type Name <span class="text-danger">*</span>
+                                                    Sub Job Map <span class="text-danger">*</span>
                                                 </label>
                                                 <input type="text"
                                                        class="form-control"

@@ -677,11 +677,17 @@
 
       if (!isValid) return;
 
-      service_type_id++;
-      service_price_id++;
-
       var baseUrl = window.location.origin;
       var id = $('#add_servie_storelist').val();
+      if (!id) {
+         if (typeof toastr !== 'undefined') {
+            toastr.warning('Please select a store first');
+         }
+         return;
+      }
+
+      service_type_id++;
+      service_price_id++;
 
       $('#servalid').get(0).value++;
 
@@ -690,6 +696,13 @@
          url: baseUrl + "/services/typelist/" + id,
          dataType: 'json',
          success: function (res) {
+            if (!res || !Array.isArray(res.data) || res.data.length === 0) {
+               $('#servalid').get(0).value = Math.max(0, Number($('#servalid').get(0).value) - 1);
+               if (typeof toastr !== 'undefined') {
+                  toastr.warning('No active parent job types found for this store');
+               }
+               return;
+            }
             var nextSeq = $('#tblPage tr').length + 1;
             $("#tblPage").append('<tr>' +
                '<td><input type="number" name="service_type_seq" class="form-control text-center" value="' + nextSeq + '" min="1" required></td>' +
@@ -716,6 +729,7 @@
             $select.select2({
                placeholder: 'Select Service Type',
                width: '100%',
+               dropdownParent: $('body'),
             });
 
 

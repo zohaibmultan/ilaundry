@@ -41,16 +41,84 @@ function normalizeParallelTiers(seqs, types, prices, items, readyTimes) {
     });
   }
 
+  // Deduplicate by type (keep latest row if user added the same type twice)
+  const dedupMap = new Map();
+  tiers.forEach((t) => dedupMap.set(t.type, t));
+  const uniqueTiers = Array.from(dedupMap.values());
+
   // Sort tiers by sequence number ASC
-  tiers.sort((a, b) => a.seq - b.seq);
+  uniqueTiers.sort((a, b) => a.seq - b.seq);
 
   return {
-    services_type_sequence: tiers.map((t) => t.seq).join(","),
-    services_type_id: tiers.map((t) => t.type).join(","),
-    services_type_price: tiers.map((t) => t.price).join(","),
-    services_type_items: tiers.map((t) => t.items).join(","),
-    services_type_ready_time: tiers.map((t) => t.ready_time).join(","),
+    tiers: uniqueTiers,
+    services_type_sequence: uniqueTiers.map((t) => t.seq).join(","),
+    services_type_id: uniqueTiers.map((t) => t.type).join(","),
+    services_type_price: uniqueTiers.map((t) => t.price).join(","),
+    services_type_items: uniqueTiers.map((t) => t.items).join(","),
+    services_type_ready_time: uniqueTiers.map((t) => t.ready_time).join(","),
   };
+}
+
+async function fetchParentJobTypes(storeId) {
+  const safeStoreId = parseInt(storeId, 10) || 0;
+  if (safeStoreId <= 0) return [];
+  return await DataFind(
+    `SELECT id, name AS services_type, name, store_id, parent_id, status
+     FROM tbl_job_types
+     WHERE store_id = ?
+       AND (parent_id IS NULL OR parent_id = 0)
+       AND LOWER(TRIM(status)) = 'active'
+     ORDER BY name ASC, id ASC`,
+    [safeStoreId],
+  );
+}
+
+async function syncParentJobTypePrices(storeId, serviceId, tiers) {
+  const safeStoreId = parseInt(storeId, 10) || 0;
+  const safeServiceId = parseInt(serviceId, 10) || 0;
+  if (safeStoreId <= 0 || safeServiceId <= 0) return;
+
+  const parentRows = await DataFind(
+    `SELECT id FROM tbl_job_types WHERE store_id = ? AND (parent_id IS NULL OR parent_id = 0)`,
+    [safeStoreId],
+  );
+  const validParentIds = new Set((parentRows || []).map((r) => Number(r.id)));
+  if (validParentIds.size === 0) return;
+
+  const keepParentIds = new Set();
+  const positiveEntries = [];
+
+  (tiers || []).forEach((t) => {
+    const jtId = parseInt(t.type, 10) || 0;
+    if (!validParentIds.has(jtId)) return;
+    const numPrice = Number(parseFloat(t.price));
+    if (Number.isFinite(numPrice) && numPrice > 0) {
+      keepParentIds.add(jtId);
+      positiveEntries.push([safeStoreId, jtId, safeServiceId, Number(numPrice.toFixed(2))]);
+    }
+  });
+
+  // Remove parent-only job type prices that were removed or zeroed (never touch child job types)
+  const idsToRemove = Array.from(validParentIds).filter((pid) => !keepParentIds.has(pid));
+  if (idsToRemove.length > 0) {
+    await DataFind(
+      `DELETE FROM tbl_job_item_prices
+       WHERE store_id = ? AND service_id = ? AND job_type_id IN (${idsToRemove.join(",")})`,
+      [safeStoreId, safeServiceId],
+    );
+  }
+
+  for (const [stId, jtId, svcId, priceVal] of positiveEntries) {
+    await DataFind(
+      `INSERT INTO tbl_job_item_prices (store_id, job_type_id, service_id, price)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         store_id = VALUES(store_id),
+         price = VALUES(price),
+         updated_at = CURRENT_TIMESTAMP`,
+      [stId, jtId, svcId, priceVal],
+    );
+  }
 }
 
 function ensureUploadVariants(filename) {
@@ -298,7 +366,18 @@ router.get("/list/data", auth, async (req, res) => {
                COALESCE(tbl_store.name, '') as store, 
                COALESCE(tbl_service_category.name, 'Uncategorized') as category_name,
                COALESCE(tbl_service_subcategory.name, '—') as subcategory_name,
-               (SELECT GROUP_CONCAT(tbl_services_type.services_type) FROM tbl_services_type WHERE FIND_IN_SET(tbl_services_type.id, tbl_services.services_type_id)) as serviceType`,
+               COALESCE(
+                 NULLIF((SELECT GROUP_CONCAT(jt.name ORDER BY FIND_IN_SET(jt.id, tbl_services.services_type_id) SEPARATOR ', ')
+                         FROM tbl_job_types jt
+                         WHERE jt.store_id = tbl_services.store_ID
+                           AND (jt.parent_id IS NULL OR jt.parent_id = 0)
+                           AND FIND_IN_SET(jt.id, tbl_services.services_type_id)), ''),
+                 (SELECT GROUP_CONCAT(st.services_type ORDER BY FIND_IN_SET(st.id, tbl_services.services_type_id) SEPARATOR ', ')
+                  FROM tbl_services_type st
+                  WHERE st.store_ID = tbl_services.store_ID
+                    AND FIND_IN_SET(st.id, tbl_services.services_type_id)),
+                 ''
+               ) as serviceType`,
       from: `tbl_services 
              LEFT JOIN tbl_store ON tbl_services.store_ID = tbl_store.id
              LEFT JOIN tbl_service_category ON tbl_services.category_id = tbl_service_category.id
@@ -455,27 +534,18 @@ router.get("/addservice", auth, async (req, res) => {
       return res.redirect(req.get("Referrer") || "/");
     }
 
-    const defaultStoreId = ismulty
-      ? (storeList.length > 0 ? storeList[0].id : (assignedStore || "1"))
-      : (assignedStore || "1");
-
-    const categories = await DataFind(`
-      SELECT id, name FROM tbl_service_category 
-      WHERE (store_ID = '${defaultStoreId}' OR store_ID = '1') AND delete_flage = '0' AND status = '0' 
-      ORDER BY sequence_no ASC, name ASC
-    `);
-
-    res.render("add_service", {
+    return res.render("add_service", {
       ismulty,
       storeList,
-      categories,
       accessdata,
       assigned_store_id: assignedStore,
       language: req.language_data,
       language_name: req.language_name,
     });
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /services/addservice:", error);
+    req.flash("error", "An error occurred while loading the add service form");
+    return res.redirect("/services/list");
   }
 });
 
@@ -522,13 +592,10 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
         storeid,
       } = req.body;
 
-      const cleanCatId = parseInt(category_id) || 0;
-      if (cleanCatId <= 0) {
-        req.flash("error", "Category is required!");
-        return res.redirect(req.get("Referrer") || "/services/addservice");
-      }
-      const cleanSubcatId = parseInt(subcategory_id) || null;
-      const subcatSql = cleanSubcatId ? cleanSubcatId : "NULL";
+      const parsedCatId = parseInt(category_id, 10);
+      const catSql = parsedCatId > 0 ? parsedCatId : "NULL";
+      const parsedSubcatId = parseInt(subcategory_id, 10);
+      const subcatSql = parsedSubcatId > 0 ? parsedSubcatId : "NULL";
 
       const adminData = await DataFind(
         `SELECT store_ID, is_staff FROM tbl_admin WHERE id = ${id}`,
@@ -585,7 +652,7 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
       const newservtype = await DataInsert(
         `tbl_services`,
         `name,image,sequence_no,sequance_no,no_of_items,services_type_sequence,services_type_id,services_type_price,services_type_items,services_type_ready_time,store_ID,status,category_id,subcategory_id`,
-        `'${name}', '${img}', '${cleanSeqNo}', '${cleanSeqNo}', '${cleanNoOfItems}', '${normalized.services_type_sequence}', '${normalized.services_type_id}', '${normalized.services_type_price}', '${normalized.services_type_items}', '${normalized.services_type_ready_time}', '${storeid}', '${active}', ${cleanCatId}, ${subcatSql}`,
+        `'${name}', '${img}', '${cleanSeqNo}', '${cleanSeqNo}', '${cleanNoOfItems}', '${normalized.services_type_sequence}', '${normalized.services_type_id}', '${normalized.services_type_price}', '${normalized.services_type_items}', '${normalized.services_type_ready_time}', '${storeid}', '${active}', ${catSql}, ${subcatSql}`,
         req.hostname,
         req.protocol,
       );
@@ -593,6 +660,10 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
       if (newservtype == -1) {
         req.flash("error", "Action failed, please check input and try again");
         return res.redirect("back");
+      }
+
+      if (newservtype && newservtype.insertId) {
+        await syncParentJobTypePrices(storeid, newservtype.insertId, normalized.tiers);
       }
 
       req.flash("success", "New Service Added Successfully!");
@@ -751,14 +822,11 @@ router.get("/updateService/:id", auth, async (req, res) => {
         }
       }
 
-      var servicestypedata = await DataFind(
-        "SELECT * FROM tbl_services_type WHERE status=0 AND store_ID=" +
-          servicesdata[0].store_ID +
-          "",
-      );
+      const servicestypedata = await fetchParentJobTypes(servicesdata[0].store_ID);
+      const validParentIds = new Set((servicestypedata || []).map((jt) => String(jt.id)));
 
       const typeID = servicesdata[0].services_type_id
-        ? servicesdata[0].services_type_id.split(",")
+        ? servicesdata[0].services_type_id.split(",").map((v) => v.trim()).filter(Boolean)
         : [];
       const price = servicesdata[0].services_type_price
         ? servicesdata[0].services_type_price.split(",")
@@ -773,40 +841,50 @@ router.get("/updateService/:id", auth, async (req, res) => {
         ? servicesdata[0].services_type_ready_time.split(",")
         : [];
 
-      const tiers = [];
-      for (let i = 0; i < typeID.length; i++) {
-        const tId = typeID[i] ? typeID[i].trim() : "";
-        if (!tId) continue;
-        tiers.push({
-          id: tId,
-          price: price[i] !== undefined && price[i].trim() !== "" ? price[i].trim() : "0",
-          sequence: seqList[i] !== undefined && seqList[i].trim() !== "" ? parseInt(seqList[i]) : (i + 1),
-          items: itemsList[i] !== undefined && itemsList[i].trim() !== "" ? parseInt(itemsList[i]) : 1,
-          ready_time: readyList[i] !== undefined && readyList[i].trim() !== "" ? parseInt(readyList[i]) : 1440,
-        });
-      }
-      tiers.sort((a, b) => a.sequence - b.sequence);
+      const allMatchParentJobTypes =
+        typeID.length > 0 && typeID.every((tId) => validParentIds.has(tId));
 
-      const serviceStoreId = servicesdata[0].store_ID || "1";
-      const categories = await DataFind(`
-        SELECT id, name FROM tbl_service_category 
-        WHERE (store_ID = '${serviceStoreId}' OR store_ID = '1') AND delete_flage = '0' AND status = '0' 
-        ORDER BY sequence_no ASC, name ASC
-      `);
-      let subcategories = [];
-      if (servicesdata[0].category_id) {
-        subcategories = await DataFind(`
-          SELECT id, name FROM tbl_service_subcategory 
-          WHERE category_id = ${servicesdata[0].category_id} AND delete_flage = '0' AND status = '0' 
-          ORDER BY sequence_no ASC, name ASC
-        `);
+      let tiers = [];
+      if (allMatchParentJobTypes) {
+        for (let i = 0; i < typeID.length; i++) {
+          const tId = typeID[i];
+          if (!tId) continue;
+          tiers.push({
+            id: tId,
+            price: price[i] !== undefined && price[i].trim() !== "" ? price[i].trim() : "0",
+            sequence: seqList[i] !== undefined && seqList[i].trim() !== "" ? parseInt(seqList[i]) : (i + 1),
+            items: itemsList[i] !== undefined && itemsList[i].trim() !== "" ? parseInt(itemsList[i]) : 1,
+            ready_time: readyList[i] !== undefined && readyList[i].trim() !== "" ? parseInt(readyList[i]) : 1440,
+          });
+        }
+        tiers.sort((a, b) => a.sequence - b.sequence);
+      } else {
+        // Legacy service still storing old tbl_services_type IDs: pre-fill from existing parent tbl_job_item_prices if available
+        const parentPriceRows = await DataFind(
+          `SELECT jp.job_type_id, jp.price
+           FROM tbl_job_item_prices jp
+           INNER JOIN tbl_job_types jt ON jt.id = jp.job_type_id
+           WHERE jp.store_id = ?
+             AND jp.service_id = ?
+             AND jp.price > 0
+             AND (jt.parent_id IS NULL OR jt.parent_id = 0)
+             AND LOWER(TRIM(jt.status)) = 'active'
+           ORDER BY jt.name ASC, jt.id ASC`,
+          [parseInt(servicesdata[0].store_ID, 10) || 0, parseInt(servicesdata[0].id, 10) || 0],
+        );
+        const defaultItems = parseInt(servicesdata[0].no_of_items, 10) > 0 ? parseInt(servicesdata[0].no_of_items, 10) : 1;
+        tiers = (parentPriceRows || []).map((row, idx) => ({
+          id: String(row.job_type_id),
+          price: Number(row.price).toFixed(2),
+          sequence: idx + 1,
+          items: defaultItems,
+          ready_time: 1440,
+        }));
       }
 
-      res.render("edit_service", {
+      return res.render("edit_service", {
         services: servicesdata[0],
         serviceImageUrl: resolvePosServiceImageUrl(servicesdata[0].image, "medium"),
-        categories,
-        subcategories,
         typedata: servicestypedata,
         type: tiers.map((t) => t.id),
         price: tiers.map((t) => t.price),
@@ -820,7 +898,9 @@ router.get("/updateService/:id", auth, async (req, res) => {
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /services/updateService/:id:", error);
+    req.flash("error", "An error occurred while loading the edit service form");
+    return res.redirect("/services/list");
   }
 });
 
@@ -929,14 +1009,6 @@ router.post(
           active_update,
         } = req.body;
 
-        const cleanCatId = parseInt(category_id_update || req.body.category_id) || 0;
-        if (cleanCatId <= 0) {
-          req.flash("error", "Category is required!");
-          return res.redirect(req.get("Referrer") || `/services/updateService/${req.params.id}`);
-        }
-        const cleanSubcatId = parseInt(subcategory_id_update || req.body.subcategory_id) || null;
-        const subcatSql = cleanSubcatId ? cleanSubcatId : "NULL";
-
         const normalized = normalizeParallelTiers(
           service_type_seq,
           service_type,
@@ -948,9 +1020,29 @@ router.post(
         const cleanSeqNo = parseInt(sequence_no_update) || 0;
         const cleanNoOfItems = parseInt(no_of_items_update) > 0 ? parseInt(no_of_items_update) : 1;
 
+        const updateFields = [
+          `name = '${name_update}'`,
+          `no_of_items = '${cleanNoOfItems}'`,
+          `services_type_sequence = '${normalized.services_type_sequence}'`,
+          `services_type_id = '${normalized.services_type_id}'`,
+          `services_type_price = '${normalized.services_type_price}'`,
+          `services_type_items = '${normalized.services_type_items}'`,
+          `services_type_ready_time = '${normalized.services_type_ready_time}'`,
+          `status = '${active_update}'`,
+        ];
+
+        if (category_id_update !== undefined || req.body.category_id !== undefined) {
+          const parsedCatId = parseInt(category_id_update || req.body.category_id, 10);
+          updateFields.push(`category_id = ${parsedCatId > 0 ? parsedCatId : "NULL"}`);
+        }
+        if (subcategory_id_update !== undefined || req.body.subcategory_id !== undefined) {
+          const parsedSubcatId = parseInt(subcategory_id_update || req.body.subcategory_id, 10);
+          updateFields.push(`subcategory_id = ${parsedSubcatId > 0 ? parsedSubcatId : "NULL"}`);
+        }
+
         const newservtype = await DataUpdate(
           "tbl_services",
-          `name = '${name_update}', category_id = ${cleanCatId}, subcategory_id = ${subcatSql}, no_of_items = '${cleanNoOfItems}', services_type_sequence = '${normalized.services_type_sequence}', services_type_id = '${normalized.services_type_id}', services_type_price = '${normalized.services_type_price}', services_type_items = '${normalized.services_type_items}', services_type_ready_time = '${normalized.services_type_ready_time}', status = '${active_update}'`,
+          updateFields.join(", "),
           `id = ${req.params.id}`,
           req.hostname,
           req.protocol,
@@ -960,6 +1052,12 @@ router.post(
           req.flash("error", "Action failed, please check input and try again");
           return res.redirect("back");
         }
+
+        await syncParentJobTypePrices(
+          serviceCheck[0].store_ID,
+          parseInt(req.params.id, 10),
+          normalized.tiers,
+        );
 
         req.flash("success", "Services Updated");
         return res.redirect("/services/list");
@@ -1362,45 +1460,54 @@ router.get("/typelist/:id", auth, async (req, res) => {
   WHERE sr.id = ${roll}
 `);
 
-    if (
-      rolldetail[0].rollType === "master" &&
-      rolldetail[0].service.includes("read")
-    ) {
-      const multiy = await DataFind("SELECT type FROM tbl_master_shop");
-      if (multiy[0].type == 1) {
-        var dataid = req.params.id;
-        const servicestypedata = await DataFind(
-          "SELECT * FROM tbl_services_type WHERE status=0 AND store_ID=" +
-            dataid +
-            " ",
-        );
-        return res.status(200).json({ data: servicestypedata });
-      } else {
-        var storeID = await DataFind(
-          `SELECT * FROM tbl_admin WHERE  id= ${id}`,
-        );
-
-        const servicestypedata = await DataFind(
-          `SELECT * FROM tbl_services_type WHERE status=0 AND store_ID=${storeID[0].store_ID}`,
-        );
-        return res.status(200).json({ data: servicestypedata });
-      }
-    } else if (
-      rolldetail[0].rollType === "store" &&
-      rolldetail[0].service.includes("write")
-    ) {
-      const servicestypedata = await DataFind(
-        "SELECT * FROM tbl_services_type WHERE status=0 AND store_ID=" +
-          store +
-          "",
-      );
-      res.status(200).json({ data: servicestypedata });
-    } else {
-      req.flash("error", "Your Are Not Authorized For this");
-      return res.redirect(req.get("Referrer") || "/");
+    if (!rolldetail || rolldetail.length === 0) {
+      return res.status(403).json({ data: [], message: "Unauthorized" });
     }
+
+    const servicePerms = String(rolldetail[0].service || "");
+    const hasServiceAccess =
+      servicePerms.includes("read") ||
+      servicePerms.includes("write") ||
+      servicePerms.includes("edit");
+
+    if (!hasServiceAccess) {
+      return res.status(403).json({ data: [], message: "Unauthorized" });
+    }
+
+    const adminData = await DataFind(
+      `SELECT store_ID, is_staff FROM tbl_admin WHERE id = ${id}`,
+    );
+    const isStaff = adminData.length > 0 && adminData[0].is_staff != 0;
+    const assignedStore =
+      adminData.length > 0 &&
+      adminData[0].store_ID &&
+      String(adminData[0].store_ID) !== "0"
+        ? String(adminData[0].store_ID)
+        : store
+          ? String(store)
+          : "";
+    const isMaster =
+      rolldetail[0].rollType === "master" &&
+      !isStaff &&
+      (!adminData[0].store_ID || adminData[0].store_ID == 0);
+
+    let targetStoreId = 0;
+    if (isMaster) {
+      const multiy = await DataFind("SELECT type FROM tbl_master_shop");
+      if (multiy && multiy[0] && multiy[0].type == 1) {
+        targetStoreId = parseInt(req.params.id, 10) || parseInt(assignedStore, 10) || 0;
+      } else {
+        targetStoreId = parseInt(assignedStore, 10) || parseInt(req.params.id, 10) || 1;
+      }
+    } else {
+      targetStoreId = parseInt(assignedStore, 10) || parseInt(store, 10) || 0;
+    }
+
+    const parentJobTypes = await fetchParentJobTypes(targetStoreId);
+    return res.status(200).json({ data: parentJobTypes });
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /services/typelist/:id:", error);
+    return res.status(500).json({ data: [], message: "Failed to load parent job types" });
   }
 });
 

@@ -505,8 +505,16 @@ select,
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease !important;
 }
 
-.bootstrap-select .dropdown-menu {
+.bootstrap-select.show,
+.bootstrap-select.open {
+  position: relative !important;
   z-index: 1060 !important;
+}
+
+.bootstrap-select .dropdown-menu,
+.bs-container.dropdown.bootstrap-select,
+.select2-container--open {
+  z-index: 1065 !important;
 }
 
 /* Universal Select Down Arrow System (Light Mode) */

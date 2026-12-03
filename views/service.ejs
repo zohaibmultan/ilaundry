@@ -87,12 +87,11 @@
                                     <table id="server_service_table" class="table display server-side-dt" style="width: 100%;">
                                         <thead>
                                             <tr>
-                                                <th style="width: 50px;">#</th>
+                                                <th style="width: 10px;">#</th>
                                                 <th style="width: 70px;" class="text-center">Seq</th>
                                                 <th><%= language.Service_Name %></th>
-                                                <th><%= language.Category || 'Category' %></th>
                                                 <th class="text-center" style="width: 90px;">Items</th>
-                                                <th class="text-center"><%= language.Service_Type %></th>
+                                                <th class="text-center">Job Maps</th>
                                                 <th class="<%= ismulty ? '' : 'd-none' %>"><%= language.Store_Name %></th>
                                                 <th style="width: 110px;"><%= language.Status %></th>
                                                 <th class="text-center" style="width: 110px;"><%= language.Action %></th>
@@ -207,15 +206,15 @@
                             `;
                         }
                     },
-                    {
-                        data: 'category_name',
-                        render: function(data, type, row) {
-                            let subHtml = row.subcategory_name && row.subcategory_name !== '—'
-                                ? `<br><small class="text-muted"><i class="fa fa-angle-right me-1 text-primary"></i>${escapeHtml(row.subcategory_name)}</small>`
-                                : '';
-                            return `<div><span class="badge bg-primary-subtle text-primary border border-primary-subtle">${escapeHtml(data || 'Uncategorized')}</span>${subHtml}</div>`;
-                        }
-                    },
+                    <%# { %>
+                        <%# data: 'category_name', %>
+                        <%# render: function(data, type, row) { %>
+                            <%# let subHtml = row.subcategory_name && row.subcategory_name !== '—' %>
+                                <%# ? `<br><small class="text-muted"><i class="fa fa-angle-right me-1 text-primary"></i>${escapeHtml(row.subcategory_name)}</small>` %>
+                                <%# : ''; %>
+                            <%# return `<div><span class="badge bg-primary-subtle text-primary border border-primary-subtle">${escapeHtml(data || 'Uncategorized')}</span>${subHtml}</div>`; %>
+                        <%# } %>
+                    <%# }, %>
                     {
                         data: 'no_of_items',
                         className: 'text-center',

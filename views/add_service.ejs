@@ -122,30 +122,6 @@
                                             <% } %>
 
                                             <div class="row g-3 mb-3">
-                                                <div class="col-md-6">
-                                                    <label class="form-label fw-bold">
-                                                        <i class="fas fa-folder text-primary me-1"></i>
-                                                        <%= language.Category || 'Category' %> <span class="text-danger">*</span>
-                                                    </label>
-                                                    <select class="form-select" name="category_id" id="service_category_id" required>
-                                                        <option value="" disabled selected><%= language.Select_Category || 'Select Category' %> *</option>
-                                                        <% (categories || []).forEach(function(c) { %>
-                                                            <option value="<%= c.id %>"><%= c.name %></option>
-                                                        <% }) %>
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-6">
-                                                    <label class="form-label fw-bold">
-                                                        <i class="fas fa-sitemap text-primary me-1"></i>
-                                                        <%= language.Sub_Category || 'Sub Category' %> <small class="text-muted fw-normal">(Optional)</small>
-                                                    </label>
-                                                    <select class="form-select" name="subcategory_id" id="service_subcategory_id">
-                                                        <option value=""><%= language.Select_Sub_Category || 'Select Sub Category (Optional)' %></option>
-                                                    </select>
-                                                </div>
-                                            </div>
-
-                                            <div class="row g-3 mb-3">
                                                 <div class="col-md-7">
                                                     <label class="form-label fw-bold">
                                                         <i class="fas fa-tag text-primary me-1"></i>
@@ -227,13 +203,13 @@
                                                 <div>
                                                     <h6 class="mb-0 fw-bold d-flex align-items-center">
                                                         <i class="fas fa-list-ol text-primary me-2"></i>
-                                                        <%= language.Service_Type || 'Service Types & Pricing' %>
+                                                        Service Job Maps
                                                     </h6>
                                                     <small class="text-muted"><%= language.Add_pricing_tiers || 'Add at least one service tier with pricing (e.g. Normal, Express, Urgent)' %></small>
                                                 </div>
                                                 <button type="button" class="btn btn-primary d-inline-flex align-items-center shadow-sm" id="add_service">
                                                     <i class="fa fa-plus me-2"></i>
-                                                    <%= language.Add_Service_Type %>
+                                                    Add Service Job Maps
                                                 </button>
                                             </div>
 
@@ -246,10 +222,10 @@
                                                                     Sequence No <span class="text-danger">*</span>
                                                                 </th>
                                                                 <th class="py-3" style="min-width: 200px;">
-                                                                    <%= language.Service_Type %> <span class="text-danger">*</span>
+                                                                    Job Map <span class="text-danger">*</span>
                                                                 </th>
                                                                 <th class="py-3" style="min-width: 140px;">
-                                                                    <%= language.Service_Price %> <span class="text-danger">*</span>
+                                                                    price <span class="text-danger">*</span>
                                                                 </th>
                                                                 <th class="py-3" style="min-width: 130px;">
                                                                     No of Items <span class="text-danger">*</span>
@@ -369,44 +345,6 @@
                     defaultImageSrc: '../images/one.png'
                 });
             }
-            $('#service_category_id').on('change', function() {
-                const catId = $(this).val();
-                const $subSelect = $('#service_subcategory_id');
-                $subSelect.empty().append('<option value=""><%= language.Select_Sub_Category || "Select Sub Category (Optional)" %></option>');
-                if (!catId) return;
-                $.ajax({
-                    url: '/services/subcategories_by_category/' + catId,
-                    type: 'GET',
-                    dataType: 'json',
-                    success: function(res) {
-                        if (res && res.subcategories && res.subcategories.length > 0) {
-                            res.subcategories.forEach(function(s) {
-                                $subSelect.append(`<option value="${s.id}">${s.name}</option>`);
-                            });
-                        }
-                    }
-                });
-            });
-
-            $('#add_servie_storelist').on('change', function() {
-                const storeId = $(this).val();
-                if (!storeId) return;
-                $.ajax({
-                    url: '/services/categories_by_store/' + storeId,
-                    type: 'GET',
-                    dataType: 'json',
-                    success: function(res) {
-                        const $catSelect = $('#service_category_id');
-                        $catSelect.empty().append('<option value="" disabled selected><%= language.Select_Category || "Select Category" %> *</option>');
-                        $('#service_subcategory_id').empty().append('<option value=""><%= language.Select_Sub_Category || "Select Sub Category (Optional)" %></option>');
-                        if (res && res.categories && res.categories.length > 0) {
-                            res.categories.forEach(function(c) {
-                                $catSelect.append(`<option value="${c.id}">${c.name}</option>`);
-                            });
-                        }
-                    }
-                });
-            });
         });
     </script>
 
