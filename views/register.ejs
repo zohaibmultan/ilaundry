@@ -330,29 +330,8 @@
                                                     </label>
                                                     <select class="form-control form-select" name="customer_type" id="customer_type" required>
                                                         <option value="" disabled>Choose Customer Preference</option>
-                                                        <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
-                                                            <%
-                                                              const hasRouteDefault = customer_types.some(function(ct) {
-                                                                return String(ct.name || '').trim().toLowerCase() === 'route • route' ||
-                                                                       String(ct.code || '').trim().toUpperCase() === 'R • R';
-                                                              });
-                                                            %>
-                                                            <% customer_types.forEach(function(ct, idx){ %>
-                                                                <%
-                                                                  const isRouteOpt = String(ct.name || '').trim().toLowerCase() === 'route • route' ||
-                                                                                     String(ct.code || '').trim().toUpperCase() === 'R • R';
-                                                                  const selectCt = hasRouteDefault ? isRouteOpt : (idx === 0);
-                                                                %>
-                                                                <option value="<%= ct.name %>" <%= selectCt ? 'selected' : '' %>>
-                                                                    <%= ct.name %><% if (ct.description) { %> — <%= ct.description %><% } %>
-                                                                </option>
-                                                            <% }); %>
-                                                        <% } else { %>
-                                                            <option value="Counter • Counter">Counter • Counter — Customer will drop-off and pickup</option>
-                                                            <option value="Counter • Route">Counter • Route — Customer will drop-off and store will deliver</option>
-                                                            <option value="Route • Route" selected>Route • Route — Store will pickup and deliver</option>
-                                                            <option value="Route • Counter">Route • Counter — Store will pickup and customer will pickup</option>
-                                                        <% } %>
+                                                        <option value="Route • Route" selected>Pickup • Delivery</option>
+                                                        <option value="Route • Counter">Pickup • Store</option>
                                                     </select>
                                                     <div class="invalid-feedback">Please select your customer service preference.</div>
                                                 </div>
