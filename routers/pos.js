@@ -37,6 +37,9 @@ const {
   broadcastCalendarChange,
 } = require("../middelwer/calendarBroadcaster");
 const {
+  closeOrderRackHistory,
+} = require("../middelwer/rackHistoryHelper");
+const {
   dispatchCustomerNotification,
   isRoutePickupOrderType,
   getOrderCommunicationLogs,
@@ -137,33 +140,28 @@ async function getStaffScope(userId, loginas) {
   return { isStaff, staffStoreId };
 }
 
-async function getOrCreateWalkInCustomer(storeId, req) {
-  if (!storeId || storeId == "0" || storeId == "") return null;
-  let walk = await DataFind(
-    `SELECT * FROM tbl_customer WHERE store_ID = '${storeId}' AND approved = 1 AND delet_flage = 0 AND (username IS NULL OR username = '' OR name LIKE '%Walk%in%') ORDER BY id ASC LIMIT 1`,
+async function validateOrderCustomer(rawCustomerId) {
+  const cleanId = parseInt(rawCustomerId, 10) || 0;
+  if (cleanId <= 0) return null;
+  const rows = await DataFind(
+    `SELECT id, name, store_ID, delet_flage FROM tbl_customer WHERE id = ? AND delet_flage != '1' LIMIT 1`,
+    [cleanId],
   );
-  if (walk && walk.length > 0) {
-    return walk[0];
+  if (!rows || rows.length === 0) return null;
+  const cust = rows[0];
+  const lowerName = String(cust.name || "").trim().toLowerCase();
+  if (
+    lowerName.includes("walk in") ||
+    lowerName.includes("walk-in") ||
+    lowerName.includes("walkin")
+  ) {
+    return null;
   }
-  // Create walk-in customer for this store
-  await DataInsert(
-    `tbl_customer`,
-    `name, store_ID, reffstore, approved, delet_flage`,
-    `'Walk in customer', '${storeId}', '${storeId}', 1, 0`,
-    req ? req.hostname : "",
-    req ? req.protocol : "",
-  );
-  walk = await DataFind(
-    `SELECT * FROM tbl_customer WHERE store_ID = '${storeId}' AND approved = 1 AND delet_flage = 0 AND (username IS NULL OR username = '' OR name LIKE '%Walk%in%') ORDER BY id ASC LIMIT 1`,
-  );
-  return walk && walk.length > 0 ? walk[0] : null;
+  return cust;
 }
 
-async function getStoreScopedCustomers(storeId, includeWalkIn = true) {
+async function getStoreScopedCustomers(storeId) {
   if (!storeId || storeId == "0" || storeId == "") return [];
-  const walkInFilter = includeWalkIn
-    ? ""
-    : " AND (tbl_customer.username IS NOT NULL AND tbl_customer.username != '' AND (tbl_customer.name NOT LIKE '%Walk%in%' OR tbl_customer.name IS NULL)) ";
   return await DataFind(`
     SELECT 
       tbl_customer.id, 
@@ -207,8 +205,9 @@ async function getStoreScopedCustomers(storeId, includeWalkIn = true) {
       tbl_customer.approved = 1 
       AND tbl_customer.delet_flage = 0 
       AND tbl_customer.store_ID = '${storeId}'
-      ${walkInFilter}
-    ORDER BY (CASE WHEN tbl_customer.username IS NULL OR tbl_customer.username = '' OR tbl_customer.name LIKE '%Walk%in%' THEN 0 ELSE 1 END), tbl_customer.name ASC
+      AND LOWER(COALESCE(tbl_customer.name, '')) NOT LIKE '%walk%in%'
+      AND LOWER(COALESCE(tbl_customer.name, '')) NOT LIKE '%walkin%'
+    ORDER BY tbl_customer.last_name ASC, tbl_customer.first_name ASC, tbl_customer.name ASC
   `);
 }
 
@@ -218,27 +217,6 @@ router.get("/pos-2", auth, (req, res) => {
 
 router.get("/pos", auth, async (req, res) => {
   try {
-    const customer = await DataFind(
-      `SELECT COUNT(*) AS tot_cus FROM tbl_customer`,
-    );
-    if (customer[0].tot_cus == "0") {
-      // const qury = `INSERT INTO tbl_customer (name,store_ID,reffstore,approved,delet_flage) VALUE ('Walk in customer','1', '1','1','0' )`;
-      // await DataFind(qury);
-
-      const customerInsert = await DataInsert(
-        `tbl_customer`,
-        `name, store_ID, reffstore, approved, delet_flage`,
-        `'Walk in customer', '1', '1', '1', '0'`,
-        req.hostname,
-        req.protocol,
-      );
-
-      if (customerInsert == -1) {
-        req.flash("error", process.env.dataerror || "Failed to initialize default customer");
-        return res.redirect("/dashboard");
-      }
-    }
-
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
 
@@ -533,67 +511,23 @@ router.get("/pos", auth, async (req, res) => {
         "SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
       );
 
-      // Check if store has default walk-in customer enabled
-      let isDefaultCustomerEnabled = true;
-      if (targetStoreId && targetStoreId != 0) {
-        const storeCheck = await DataFind(
-          `SELECT default_customer_enabled FROM tbl_store WHERE id = '${targetStoreId}'`,
-        );
-        if (
-          storeCheck.length > 0 &&
-          (storeCheck[0].default_customer_enabled == 0 ||
-            storeCheck[0].default_customer_enabled === "0")
-        ) {
-          isDefaultCustomerEnabled = false;
+      // Never auto-assign a walk-in/default customer; clear invalid or legacy walk-in cart customer
+      if (cart && cart.length > 0 && cart[0].customer_id && Number(cart[0].customer_id) > 0) {
+        const validCartCustomer = await validateOrderCustomer(cart[0].customer_id);
+        if (!validCartCustomer) {
+          await DataUpdate(
+            `tbl_cart`,
+            `customer_id='0'`,
+            `created_by='${loginas},${id}'`,
+            req.hostname,
+            req.protocol,
+          );
+          cart[0].customer_id = 0;
         }
       }
 
-      // For store users & staff: auto-assign the Walk-in customer of targetStoreId ONLY if enabled
       if (!isMaster && targetStoreId && targetStoreId != 0) {
-        if (isDefaultCustomerEnabled) {
-          const walkinCustomer = await getOrCreateWalkInCustomer(
-            targetStoreId,
-            req,
-          );
-          if (walkinCustomer) {
-            await DataUpdate(
-              `tbl_cart`,
-              `customer_id='${walkinCustomer.id}'`,
-              `created_by='${loginas},${id}'`,
-              req.hostname,
-              req.protocol,
-            );
-            cart[0].customer_id = walkinCustomer.id;
-          }
-        } else {
-          // Setting disabled: do NOT auto-assign walk-in customer. If current cart customer is a walk-in, clear it to 0.
-          if (cart[0].customer_id && cart[0].customer_id != 0) {
-            const currentCus = await DataFind(
-              `SELECT id, username, name FROM tbl_customer WHERE id = '${cart[0].customer_id}'`,
-            );
-            if (
-              currentCus.length > 0 &&
-              (currentCus[0].username == null ||
-                currentCus[0].username === "" ||
-                (currentCus[0].name &&
-                  currentCus[0].name.toLowerCase().includes("walk in")))
-            ) {
-              await DataUpdate(
-                `tbl_cart`,
-                `customer_id='0'`,
-                `created_by='${loginas},${id}'`,
-                req.hostname,
-                req.protocol,
-              );
-              cart[0].customer_id = 0;
-            }
-          }
-        }
-
-        customerList = await getStoreScopedCustomers(
-          targetStoreId,
-          isDefaultCustomerEnabled,
-        );
+        customerList = await getStoreScopedCustomers(targetStoreId);
         service_list = await DataFind(
           "SELECT * FROM tbl_services WHERE status=0 AND store_ID=" +
             targetStoreId +
@@ -712,10 +646,7 @@ router.get("/pos", auth, async (req, res) => {
       assignedStoreName:
         typeof assignedStoreName !== "undefined" ? assignedStoreName : "",
       isMaster: typeof isMaster !== "undefined" ? isMaster : false,
-      isDefaultCustomerEnabled:
-        typeof isDefaultCustomerEnabled !== "undefined"
-          ? isDefaultCustomerEnabled
-          : true,
+      isDefaultCustomerEnabled: false,
       language: req.language_data,
       language_name: req.language_name,
       splite_id,
@@ -892,7 +823,7 @@ router.get("/edit/:id", auth, async (req, res) => {
       assignedStoreId: targetStoreId,
       assignedStoreName: order_date[0].store_name || "Main Store",
       isMaster: loginas == 0,
-      isDefaultCustomerEnabled: true,
+      isDefaultCustomerEnabled: false,
       language: req.language_data,
       language_name: req.language_name,
       splite_id: [],
@@ -1015,19 +946,9 @@ router.get("/addonlist/:id", auth, async (req, res) => {
         ? parseFloat(tax[0].override_rate_percent)
         : 10;
 
-    let defaultCustSql = "";
-    if (!isMaster) {
-      const walkinCustomer = await getOrCreateWalkInCustomer(safeStoreId, req);
-      defaultCustSql = walkinCustomer
-        ? `, customer_id='${walkinCustomer.id}'`
-        : "";
-    } else {
-      defaultCustSql = `, customer_id='0'`;
-    }
-
     await DataUpdate(
       `tbl_cart`,
-      `store_id=${safeStoreId}, tax=${taxVal}${defaultCustSql}`,
+      `store_id=${safeStoreId}, tax=${taxVal}, customer_id='0'`,
       `created_by='${loginas},${id}'`,
       req.hostname,
       req.protocol,
@@ -1085,59 +1006,22 @@ router.get("/customerlist/:id", auth, async (req, res) => {
     }
     const safeStoreId = parseInt(storeid) || 0;
 
-    let isDefaultCustomerEnabled = true;
-    if (safeStoreId && safeStoreId != 0) {
-      const storeCheck = await DataFind(
-        `SELECT default_customer_enabled FROM tbl_store WHERE id = '${safeStoreId}'`,
-      );
-      if (
-        storeCheck.length > 0 &&
-        (storeCheck[0].default_customer_enabled == 0 ||
-          storeCheck[0].default_customer_enabled === "0")
-      ) {
-        isDefaultCustomerEnabled = false;
-      }
-    }
+    const customerList = await getStoreScopedCustomers(safeStoreId);
 
-    const customerList = await getStoreScopedCustomers(
-      safeStoreId,
-      isDefaultCustomerEnabled,
+    // Never auto-select any default/walk-in customer; customer remains unselected (0) until chosen explicitly.
+    await DataUpdate(
+      `tbl_cart`,
+      `customer_id='0', store_id='${safeStoreId}'`,
+      `created_by='${loginas},${id}'`,
+      req.hostname,
+      req.protocol,
     );
-    let defaultCustomerId = 0;
-
-    if (!isMaster && isDefaultCustomerEnabled) {
-      const walkinCustomer = await getOrCreateWalkInCustomer(safeStoreId, req);
-      defaultCustomerId = walkinCustomer
-        ? walkinCustomer.id
-        : customerList.length > 0
-          ? customerList[0].id
-          : 0;
-
-      if (defaultCustomerId) {
-        await DataUpdate(
-          `tbl_cart`,
-          `customer_id='${defaultCustomerId}', store_id='${safeStoreId}'`,
-          `created_by='${loginas},${id}'`,
-          req.hostname,
-          req.protocol,
-        );
-      }
-    } else {
-      // Disabled OR Master Admin: DO NOT auto-select customer. Customer remains unselected (0).
-      await DataUpdate(
-        `tbl_cart`,
-        `customer_id='0', store_id='${safeStoreId}'`,
-        `created_by='${loginas},${id}'`,
-        req.hostname,
-        req.protocol,
-      );
-    }
 
     res.status(200).json({
       customerList,
-      defaultCustomerId,
+      defaultCustomerId: 0,
       isStaff,
-      defaultCustomerEnabled: isDefaultCustomerEnabled,
+      defaultCustomerEnabled: false,
     });
   } catch (error) {
     console.log(error);
@@ -2310,10 +2194,18 @@ router.post("/void_order", auth, async (req, res) => {
       }
 
       const ord = existingOrder[0];
+      const validVoidEditCust = await validateOrderCustomer(ord.customer_id);
+      if (!validVoidEditCust) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a valid customer before voiding an order.",
+        });
+      }
       const combinedNote = (ord.note ? (ord.note + " | ") : "") + `[VOID: ${safeReason}${safeNote ? (' - ' + safeNote) : ''}]`;
       const updateSql = `
         order_status = 6,
         commission_status = 0,
+        rack_ids = NULL,
         void_reason = '${safeReason}',
         voided_by = '${voidActor}',
         note = '${combinedNote.replace(/'/g, "\\'")}',
@@ -2321,6 +2213,11 @@ router.post("/void_order", auth, async (req, res) => {
       `;
 
       await DataUpdate("tbl_order", updateSql, `id = ${ord.id}`, req.hostname, req.protocol);
+      await closeOrderRackHistory({
+        orderId: ord.id,
+        reason: "voided",
+        actor: voidActor,
+      });
 
       // Create notification for void
       await DataInsert(
@@ -2357,6 +2254,19 @@ router.post("/void_order", auth, async (req, res) => {
     }
 
     const cartRow = cart[0];
+    const candidateVoidCustomerId = (req.body.customer_id && Number(req.body.customer_id) > 0)
+      ? Number(req.body.customer_id)
+      : (cartRow.customer_id && Number(cartRow.customer_id) > 0 ? Number(cartRow.customer_id) : 0);
+
+    const validVoidCustomer = await validateOrderCustomer(candidateVoidCustomerId);
+    if (!validVoidCustomer) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a valid customer before voiding an order.",
+      });
+    }
+    const voidCustomerId = validVoidCustomer.id;
+
     const targetStoreId = cartRow.store_id || store || "1";
     const currentOrderId = cartRow.order_id || (await idfororder(targetStoreId));
 
@@ -2377,7 +2287,7 @@ router.post("/void_order", auth, async (req, res) => {
        CURRENT_TIMESTAMP,
        6,
        '${serviceListVal}',
-       ${cartRow.customer_id || 0},
+       ${voidCustomerId},
        ${targetStoreId},
        '${cartRow.created_by}',
        '${cartRow.addon_id || "0"}',
@@ -2544,19 +2454,21 @@ router.post("/save_draft_order", auth, async (req, res) => {
       return res.status(400).json({ success: false, message: "Cart is empty. Please add services before saving draft." });
     }
 
-    // Resolve customer ID
-    let customerId = (req.body.customer_id && req.body.customer_id != "0")
-      ? req.body.customer_id
-      : (cartRow.customer_id && cartRow.customer_id != "0")
-        ? cartRow.customer_id
-        : "0";
+    // Resolve and strictly validate customer ID against tbl_customer
+    const candidateDraftCustomerId = (req.body.customer_id && Number(req.body.customer_id) > 0)
+      ? Number(req.body.customer_id)
+      : (cartRow.customer_id && Number(cartRow.customer_id) > 0)
+        ? Number(cartRow.customer_id)
+        : 0;
 
-    if (!customerId || customerId == "0") {
-      const defaultCust = await DataFind(
-        "SELECT id FROM tbl_customer WHERE name = 'Walk in customer' LIMIT 1"
-      );
-      customerId = (defaultCust && defaultCust.length > 0) ? String(defaultCust[0].id) : "1";
+    const validDraftCustomer = await validateOrderCustomer(candidateDraftCustomerId);
+    if (!validDraftCustomer) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a valid customer before saving the order.",
+      });
     }
+    const customerId = validDraftCustomer.id;
 
     const targetStoreId = cartRow.store_id || store || "1";
 
@@ -5068,6 +4980,12 @@ router.post("/edit_order", auth, async (req, res) => {
     }
 
     const order = old_order[0];
+    const validEditOrderCustomer = await validateOrderCustomer(order.customer_id);
+    if (!validEditOrderCustomer) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Cannot save order without a valid customer." });
+    }
     if (!canOverridePosPriceDiscount(accessdata)) {
       extradiscount = parseFloat(order.extra_discount) || 0;
     }
@@ -5269,6 +5187,12 @@ router.post("/edit_order_direct", auth, async (req, res) => {
     }
 
     const order = old_order[0];
+    const validDirectEditCustomer = await validateOrderCustomer(order.customer_id);
+    if (!validDirectEditCustomer) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Cannot save order without a valid customer." });
+    }
     let cartservice = [];
     if (order.service_list && order.service_list.trim().length > 0) {
       cartservice = await DataFind(
@@ -5521,6 +5445,29 @@ router.post("/order", auth, async (req, res) => {
     const cart = await DataFind(
       " SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
     );
+    if (!cart || cart.length === 0) {
+      return res.status(400).json({
+        status: "error",
+        success: false,
+        message: "Cart not found.",
+      });
+    }
+
+    const candidateOrderCustomerId = (req.body.customer_id && Number(req.body.customer_id) > 0)
+      ? Number(req.body.customer_id)
+      : (cart[0].customer_id && Number(cart[0].customer_id) > 0)
+        ? Number(cart[0].customer_id)
+        : 0;
+
+    const validOrderCustomer = await validateOrderCustomer(candidateOrderCustomerId);
+    if (!validOrderCustomer) {
+      return res.status(400).json({
+        status: "error",
+        success: false,
+        message: "Please select a valid customer before saving the order.",
+      });
+    }
+    cart[0].customer_id = validOrderCustomer.id;
 
     const storeId = (cart && cart.length > 0) ? cart[0].store_id : store;
     let orderid = (cart && cart.length > 0 && cart[0].order_id && cart[0].order_id.trim()) ? cart[0].order_id.trim() : null;
@@ -5907,17 +5854,19 @@ router.post("/save_order", auth, async (req, res) => {
         .json({ success: false, message: "Cart not found." });
     }
 
-    const customerId = (req.body.customer_id && req.body.customer_id != "0")
-      ? req.body.customer_id
-      : (cart[0].customer_id && cart[0].customer_id != "0")
-        ? cart[0].customer_id
-        : (req.body.customer || 0);
+    const candidateSaveCustomerId = (req.body.customer_id && Number(req.body.customer_id) > 0)
+      ? Number(req.body.customer_id)
+      : (cart[0].customer_id && Number(cart[0].customer_id) > 0)
+        ? Number(cart[0].customer_id)
+        : (req.body.customer && Number(req.body.customer) > 0 ? Number(req.body.customer) : 0);
 
-    if (!customerId || customerId == "0") {
+    const validSaveCustomer = await validateOrderCustomer(candidateSaveCustomerId);
+    if (!validSaveCustomer) {
       return res
         .status(400)
-        .json({ success: false, message: "Please select a customer." });
+        .json({ success: false, message: "Please select a valid customer before saving the order." });
     }
+    const customerId = validSaveCustomer.id;
 
     const storeId = (req.body.store_id && req.body.store_id != "0")
       ? req.body.store_id
@@ -6405,7 +6354,7 @@ const renderPosPrint = async (req, res) => {
       addonslist,
       paymenttype,
       customer:
-        coust && coust.length > 0 ? coust[0] : { name: "Walk in customer" },
+        coust && coust.length > 0 ? coust[0] : { name: "Unknown Customer" },
       customerPreference,
       communicationLogs,
       master: accessdata.masterstore,

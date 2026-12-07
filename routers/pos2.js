@@ -147,30 +147,8 @@ async function fetchPricedServicesForJobType(storeId, jobTypeId) {
   return { services, posImageSize };
 }
 
-async function getOrCreateWalkInCustomer(storeId, req) {
-  if (!storeId || storeId == "0" || storeId == "") return null;
-  let walk = await DataFind(
-    `SELECT * FROM tbl_customer WHERE store_ID = '${storeId}' AND approved = 1 AND delet_flage = 0 AND (username IS NULL OR username = '' OR name LIKE '%Walk%in%') ORDER BY id ASC LIMIT 1`
-  );
-  if (walk && walk.length > 0) return walk[0];
-  await DataInsert(
-    `tbl_customer`,
-    `name, store_ID, reffstore, approved, delet_flage`,
-    `'Walk in customer', '${storeId}', '${storeId}', 1, 0`,
-    req ? req.hostname : "",
-    req ? req.protocol : ""
-  );
-  walk = await DataFind(
-    `SELECT * FROM tbl_customer WHERE store_ID = '${storeId}' AND approved = 1 AND delet_flage = 0 AND (username IS NULL OR username = '' OR name LIKE '%Walk%in%') ORDER BY id ASC LIMIT 1`
-  );
-  return walk && walk.length > 0 ? walk[0] : null;
-}
-
-async function getStoreScopedCustomers(storeId, includeWalkIn = true) {
+async function getStoreScopedCustomers(storeId) {
   if (!storeId || storeId == "0" || storeId == "") return [];
-  const walkInFilter = includeWalkIn
-    ? ""
-    : " AND (tbl_customer.username IS NOT NULL AND tbl_customer.username != '' AND (tbl_customer.name NOT LIKE '%Walk%in%' OR tbl_customer.name IS NULL)) ";
   return await DataFind(`
     SELECT 
       tbl_customer.id, 
@@ -211,8 +189,9 @@ async function getStoreScopedCustomers(storeId, includeWalkIn = true) {
       tbl_customer.approved = 1 
       AND tbl_customer.delet_flage = 0 
       AND tbl_customer.store_ID = '${storeId}'
-      ${walkInFilter}
-    ORDER BY (CASE WHEN tbl_customer.username IS NULL OR tbl_customer.username = '' OR tbl_customer.name LIKE '%Walk%in%' THEN 0 ELSE 1 END), tbl_customer.name ASC
+      AND LOWER(COALESCE(tbl_customer.name, '')) NOT LIKE '%walk%in%'
+      AND LOWER(COALESCE(tbl_customer.name, '')) NOT LIKE '%walkin%'
+    ORDER BY tbl_customer.last_name ASC, tbl_customer.first_name ASC, tbl_customer.name ASC
   `);
 }
 
@@ -273,21 +252,6 @@ async function resolveUserStoreScope(req) {
 // =====================================================================
 router.get("/", auth, async (req, res) => {
   try {
-    const customer = await DataFind(`SELECT COUNT(*) AS tot_cus FROM tbl_customer`);
-    if (customer[0].tot_cus == "0") {
-      const customerInsert = await DataInsert(
-        `tbl_customer`,
-        `name, store_ID, reffstore, approved, delet_flage`,
-        `'Walk in customer', '1', '1', '1', '0'`,
-        req.hostname,
-        req.protocol
-      );
-      if (customerInsert == -1) {
-        req.flash("error", process.env.dataerror || "Failed to initialize default customer");
-        return res.redirect("/dashboard");
-      }
-    }
-
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
 
@@ -307,7 +271,7 @@ router.get("/", auth, async (req, res) => {
       showStoreSelect = false,
       assignedStoreName = "",
       isMaster = false,
-      isDefaultCustomerEnabled = true;
+      isDefaultCustomerEnabled = false;
 
     if (
       accessdata.roll.rollType == "customer" &&
@@ -520,55 +484,34 @@ router.get("/", auth, async (req, res) => {
         "SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'"
       );
 
-      if (targetStoreId && targetStoreId != 0) {
-        const storeCheck = await DataFind(
-          `SELECT default_customer_enabled FROM tbl_store WHERE id = '${targetStoreId}'`
+      // Never auto-assign a walk-in/default customer; clear invalid or legacy walk-in cart customer
+      if (cart && cart.length > 0 && cart[0].customer_id && Number(cart[0].customer_id) > 0) {
+        const currentCus = await DataFind(
+          `SELECT id, name, delet_flage FROM tbl_customer WHERE id = ? LIMIT 1`,
+          [parseInt(cart[0].customer_id, 10) || 0]
         );
+        const c0 = currentCus && currentCus.length > 0 ? currentCus[0] : null;
+        const lowerName = c0 ? String(c0.name || "").trim().toLowerCase() : "";
         if (
-          storeCheck.length > 0 &&
-          (storeCheck[0].default_customer_enabled == 0 || storeCheck[0].default_customer_enabled === "0")
+          !c0 ||
+          String(c0.delet_flage) === "1" ||
+          lowerName.includes("walk in") ||
+          lowerName.includes("walk-in") ||
+          lowerName.includes("walkin")
         ) {
-          isDefaultCustomerEnabled = false;
-        }
-      }
-
-      if (!isMaster && targetStoreId && targetStoreId != 0) {
-        if (isDefaultCustomerEnabled) {
-          const walkinCustomer = await getOrCreateWalkInCustomer(targetStoreId, req);
-          if (walkinCustomer) {
-            await DataUpdate(
-              `tbl_cart`,
-              `customer_id='${walkinCustomer.id}'`,
-              `created_by='${loginas},${id}'`,
-              req.hostname,
-              req.protocol
-            );
-            cart[0].customer_id = walkinCustomer.id;
-          }
-        } else if (cart[0].customer_id && cart[0].customer_id != 0) {
-          const currentCus = await DataFind(
-            `SELECT id, username, name FROM tbl_customer WHERE id = '${cart[0].customer_id}'`
+          await DataUpdate(
+            `tbl_cart`,
+            `customer_id='0'`,
+            `created_by='${loginas},${id}'`,
+            req.hostname,
+            req.protocol
           );
-          if (
-            currentCus.length > 0 &&
-            (currentCus[0].username == null ||
-              currentCus[0].username === "" ||
-              (currentCus[0].name && currentCus[0].name.toLowerCase().includes("walk in")))
-          ) {
-            await DataUpdate(
-              `tbl_cart`,
-              `customer_id='0'`,
-              `created_by='${loginas},${id}'`,
-              req.hostname,
-              req.protocol
-            );
-            cart[0].customer_id = 0;
-          }
+          cart[0].customer_id = 0;
         }
       }
 
       if (targetStoreId && targetStoreId != 0) {
-        customerList = await getStoreScopedCustomers(targetStoreId, isDefaultCustomerEnabled);
+        customerList = await getStoreScopedCustomers(targetStoreId);
         addonlist = await DataFind("SELECT * FROM tbl_addons WHERE status=0 AND store_ID=" + targetStoreId);
         if (cart[0].service_list_id && cart[0].service_list_id !== "0") {
           cartservice = await DataFind(

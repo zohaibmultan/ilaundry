@@ -100,18 +100,6 @@
                                             </button>
                                         </div>
                                     </div>
-
-                                    <!-- Default Walk-in Customer -->
-                                    <div class="col-12">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Walk_In_Customer || 'Default Walk-In Customer Label' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-walking"></i></span>
-                                            <input type="text" class="form-control" name="walkincustome" value="Walk in Customer" placeholder="Add Walk in Customer name" required>
-                                        </div>
-                                        <small class="text-muted fs-12">This default customer account will automatically be created and assigned to rapid POS counter orders.</small>
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -261,6 +249,18 @@
                                             <input type="text" class="form-control" name="country" placeholder="e.g. United States" required>
                                         </div>
                                     </div>
+
+                                    <!-- Service Zip Codes -->
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.Service_Zip_Codes || 'Service Zip Codes (Route Pickup & Delivery Coverage)' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-truck"></i></span>
+                                            <input type="text" class="form-control" name="service_zipcodes" placeholder="e.g. 90210, 90211, 90212 (comma-separated — defaults to store Zip Code if left blank)">
+                                        </div>
+                                        <small class="text-muted fs-12">Comma-separated zip codes serviced by this store (shown on the Customer Sign Up page).</small>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -315,6 +315,170 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Section 4: Quick-Start Import Catalog & Setup Data from Existing Store -->
+                        <% const cloneableStores = (typeof existingStores !== 'undefined' && Array.isArray(existingStores)) ? existingStores : []; %>
+                        <% if (cloneableStores.length > 0) { %>
+                        <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-clone text-primary me-2"></i><%= language.Quick_Start_Import || 'Quick-Start: Import Setup from Existing Store' %>
+                                    </h5>
+                                    <small class="text-muted">Copy catalog, job types, prices, add-ons, and accounts so this branch is ready immediately.</small>
+                                </div>
+                                <span class="badge bg-primary-subtle text-primary border border-primary border-opacity-25">Optional</span>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold" for="import_from_store_id">
+                                        <i class="fa fa-store text-primary me-1"></i>Copy Setup Data From Store
+                                    </label>
+                                    <select class="form-select" id="import_from_store_id" name="import_from_store_id">
+                                        <option value="" selected>-- Start Fresh (Do Not Import) --</option>
+                                        <% cloneableStores.forEach(function(st) { %>
+                                            <option value="<%= st.id %>"><%= st.name %></option>
+                                        <% }) %>
+                                    </select>
+                                    <small class="text-muted fs-12">Select any existing store to preview and choose which setup modules to clone.</small>
+                                </div>
+
+                                <div id="import_summary_loading" class="d-none py-3 text-center text-muted small">
+                                    <span class="spinner-border spinner-border-sm text-primary me-2" role="status"></span>
+                                    Loading source store catalog summary...
+                                </div>
+
+                                <div id="import_options_panel" class="d-none">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                        <span class="small fw-bold text-uppercase text-muted">Choose Data to Import</span>
+                                        <div class="d-flex gap-2">
+                                            <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2" id="btn_import_select_all">Select All</button>
+                                            <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" id="btn_import_select_recommended">Recommended</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-2 mb-3">
+                                        <!-- Job Types & Sub-Types -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_job_types" name="import_job_types" value="1" checked>
+                                                    <label class="form-check-label fw-semibold small" for="import_job_types">
+                                                        Job Types &amp; Sub-Types
+                                                        <span class="d-block fw-normal text-muted fs-12">Parent categories &amp; child sub-types</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_job_types">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Service Items -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_services" name="import_services" value="1" checked>
+                                                    <label class="form-check-label fw-semibold small" for="import_services">
+                                                        Service Items &amp; Tiers
+                                                        <span class="d-block fw-normal text-muted fs-12">Garment items, images, pieces &amp; tiers</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_services">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- POS-2 Job Item Prices -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_job_prices" name="import_job_prices" value="1" checked>
+                                                    <label class="form-check-label fw-semibold small" for="import_job_prices">
+                                                        POS-2 Job Item Prices
+                                                        <span class="d-block fw-normal text-muted fs-12" id="hint_job_prices">Remapped price matrix for POS-2</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_job_prices">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Service Add-ons -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_addons" name="import_addons" value="1" checked>
+                                                    <label class="form-check-label fw-semibold small" for="import_addons">
+                                                        Service Add-ons
+                                                        <span class="d-block fw-normal text-muted fs-12">Extra charges (starch, rush, stain)</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_addons">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Payment Accounts (Zero Balance) -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_accounts" name="import_accounts" value="1" checked>
+                                                    <label class="form-check-label fw-semibold small" for="import_accounts">
+                                                        Payment Accounts (Zero Balance)
+                                                        <span class="d-block fw-normal text-muted fs-12">Cash, Card, Check starting at $0.00</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_accounts">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Storage Racks -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_racks" name="import_racks" value="1">
+                                                    <label class="form-check-label fw-semibold small" for="import_racks">
+                                                        Storage Racks
+                                                        <span class="d-block fw-normal text-muted fs-12">Copy rack names/slots (empty)</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-secondary-subtle text-secondary border flex-shrink-0" id="cnt_racks">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Expense Categories -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_expense_categories" name="import_expense_categories" value="1">
+                                                    <label class="form-check-label fw-semibold small" for="import_expense_categories">
+                                                        Expense Categories
+                                                        <span class="d-block fw-normal text-muted fs-12">Category types only (no expenses)</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-secondary-subtle text-secondary border flex-shrink-0" id="cnt_exp_cats">0</span>
+                                            </div>
+                                        </div>
+
+                                        <!-- Ready Schedule & POS Settings -->
+                                        <div class="col-12 col-md-6">
+                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
+                                                <div class="form-check form-switch m-0">
+                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_store_settings" name="import_store_settings" value="1">
+                                                    <label class="form-check-label fw-semibold small" for="import_store_settings">
+                                                        Ready Schedule &amp; POS Settings
+                                                        <span class="d-block fw-normal text-muted fs-12">Lead days, cutoff, image size, addon row</span>
+                                                    </label>
+                                                </div>
+                                                <span class="badge bg-secondary-subtle text-secondary border flex-shrink-0">Config</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="alert alert-info py-2 px-3 mb-0 small d-flex align-items-center gap-2">
+                                        <i class="fa fa-shield-alt flex-shrink-0"></i>
+                                        <span><strong>Excluded automatically:</strong> Orders, sales, payments, transactions, customers, staff, rack history, and gateway API credentials are never copied.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <% } %>
 
                     </div>
 
@@ -511,6 +675,98 @@
             if (errorSpan) errorSpan.classList.add('d-none');
             return true;
         }
+
+        // Quick-Start Store Setup Import preview & dependency logic
+        (function initStoreCloneControls() {
+            const storeSelect = document.getElementById('import_from_store_id');
+            const optionsPanel = document.getElementById('import_options_panel');
+            const loadingBox = document.getElementById('import_summary_loading');
+            if (!storeSelect || !optionsPanel) return;
+
+            const cbJobTypes = document.getElementById('import_job_types');
+            const cbServices = document.getElementById('import_services');
+            const cbJobPrices = document.getElementById('import_job_prices');
+            const hintJobPrices = document.getElementById('hint_job_prices');
+
+            function syncJobPricesDependency() {
+                if (!cbJobTypes || !cbServices || !cbJobPrices) return;
+                const canCopyPrices = cbJobTypes.checked && cbServices.checked;
+                if (!canCopyPrices) {
+                    cbJobPrices.checked = false;
+                    cbJobPrices.disabled = true;
+                    if (hintJobPrices) hintJobPrices.textContent = 'Requires both Job Types & Service Items';
+                } else {
+                    cbJobPrices.disabled = false;
+                    if (hintJobPrices) hintJobPrices.textContent = 'Remapped price matrix for POS-2';
+                }
+            }
+
+            cbJobTypes?.addEventListener('change', syncJobPricesDependency);
+            cbServices?.addEventListener('change', syncJobPricesDependency);
+
+            document.getElementById('btn_import_select_all')?.addEventListener('click', function() {
+                optionsPanel.querySelectorAll('.import-module-check').forEach(function(cb) {
+                    cb.disabled = false;
+                    cb.checked = true;
+                });
+                syncJobPricesDependency();
+            });
+
+            document.getElementById('btn_import_select_recommended')?.addEventListener('click', function() {
+                const recommendedIds = new Set(['import_job_types', 'import_services', 'import_job_prices', 'import_addons', 'import_accounts']);
+                optionsPanel.querySelectorAll('.import-module-check').forEach(function(cb) {
+                    cb.disabled = false;
+                    cb.checked = recommendedIds.has(cb.id);
+                });
+                syncJobPricesDependency();
+            });
+
+            storeSelect.addEventListener('change', async function() {
+                const srcId = (this.value || '').trim();
+                if (!srcId) {
+                    optionsPanel.classList.add('d-none');
+                    if (loadingBox) loadingBox.classList.add('d-none');
+                    return;
+                }
+
+                optionsPanel.classList.add('d-none');
+                if (loadingBox) loadingBox.classList.remove('d-none');
+
+                try {
+                    const resp = await fetch('/tool/store-clone-summary/' + encodeURIComponent(srcId), {
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const data = await resp.json();
+                    if (loadingBox) loadingBox.classList.add('d-none');
+
+                    if (data && data.success && data.summary) {
+                        const s = data.summary;
+                        const elJt = document.getElementById('cnt_job_types');
+                        const elSvc = document.getElementById('cnt_services');
+                        const elPrices = document.getElementById('cnt_job_prices');
+                        const elAddons = document.getElementById('cnt_addons');
+                        const elAcc = document.getElementById('cnt_accounts');
+                        const elRacks = document.getElementById('cnt_racks');
+                        const elExp = document.getElementById('cnt_exp_cats');
+
+                        if (elJt) elJt.textContent = (s.parent_job_types || 0) + ' + ' + (s.sub_job_types || 0) + ' sub';
+                        if (elSvc) elSvc.textContent = (s.services || 0) + ' items';
+                        if (elPrices) elPrices.textContent = (s.job_item_prices || 0) + ' prices';
+                        if (elAddons) elAddons.textContent = (s.addons || 0) + ' add-ons';
+                        if (elAcc) elAcc.textContent = (s.accounts || 0) + ' accounts';
+                        if (elRacks) elRacks.textContent = (s.racks || 0) + ' racks';
+                        if (elExp) elExp.textContent = ((s.expense_categories || 0) + (s.expense_category_types || 0)) + ' cats';
+
+                        syncJobPricesDependency();
+                        optionsPanel.classList.remove('d-none');
+                    }
+                } catch (err) {
+                    if (loadingBox) loadingBox.classList.add('d-none');
+                    optionsPanel.classList.remove('d-none');
+                    syncJobPricesDependency();
+                }
+            });
+        })();
     </script>
 </body>
 

@@ -502,7 +502,7 @@
               <div class="card-header">
 
                 <div>
-                  <% if (typeof customer !== 'undefined' && customer && customer.name && customer.name !='Walk in customer' ) { %>
+                  <% if (typeof customer !== 'undefined' && customer && customer.name) { %>
                   <h4 class="mb-0">
                     <%= language.Invoice_To %> :
                   </h4>
@@ -951,7 +951,7 @@
                       <%= language.Customer_Name %> :
                     </div>
                     <div class="col-auto text-sm">
-                      <%= (customer && customer.name) ? customer.name : 'Walk in customer' %>
+                      <%= (customer && customer.name) ? customer.name : 'Unknown Customer' %>
                     </div>
                   </div>
 
@@ -1270,7 +1270,7 @@
 
               </div>
 
-              <% if (customer && customer.name && customer.name !='Walk in customer' ) { %>
+              <% if (customer && customer.name) { %>
               <hr>
 
               <p class="mb-0 px-4">
@@ -1460,7 +1460,7 @@
             </div>
             <div class="d-flex justify-content-between align-items-center mb-1">
               <span class="text-muted fs-12">Customer:</span>
-              <strong class="text-dark"><%= (customer && customer.name) ? customer.name : 'Walk in customer' %></strong>
+              <strong class="text-dark"><%= (customer && customer.name) ? customer.name : 'Unknown Customer' %></strong>
             </div>
             <div class="d-flex justify-content-between align-items-center">
               <span class="text-muted fs-12">Total Amount:</span>

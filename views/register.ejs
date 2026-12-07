@@ -138,6 +138,40 @@
                                 <% } %>
 
                                 <form action="/register" method="POST" class="needs-validation" id="register_form" novalidate>
+                                    <%
+                                      const serviceZipEntries = (typeof service_zip_entries !== 'undefined' && Array.isArray(service_zip_entries))
+                                        ? service_zip_entries
+                                        : [];
+                                      const hasMultiStoreSelect = (typeof store !== 'undefined' && Array.isArray(store) && store.length > 0);
+                                    %>
+
+                                    <% if (serviceZipEntries.length > 0) { %>
+                                        <!-- Service Zip Codes Banner -->
+                                        <div class="card border border-primary-subtle bg-primary-subtle rounded-3 mb-4 shadow-none">
+                                            <div class="card-body p-3">
+                                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                                                    <span class="fw-bold text-primary d-flex align-items-center">
+                                                        <i class="fas fa-truck-fast me-2"></i>Service Zip Codes
+                                                    </span>
+                                                    <span class="badge bg-primary text-white rounded-pill px-2 py-1">Route Pickup &amp; Delivery</span>
+                                                </div>
+                                                <p class="small text-muted mb-2">
+                                                    Click your zip code below to auto-fill your postal code<%= hasMultiStoreSelect ? ' and select the serving store' : '' %>, or enter any zip code manually.
+                                                </p>
+                                                <div class="d-flex flex-wrap gap-2" id="service_zip_badges">
+                                                    <% serviceZipEntries.forEach(function(entry) { %>
+                                                        <button type="button"
+                                                            class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 fw-semibold service-zip-pill"
+                                                            data-zip="<%= entry.zip %>"
+                                                            data-store-id="<%= entry.storeId %>"
+                                                            data-store-name="<%= entry.storeName %>">
+                                                            <i class="fas fa-map-pin me-1"></i><%= entry.zip %><% if (hasMultiStoreSelect && entry.storeName) { %> &bull; <%= entry.storeName %><% } %>
+                                                        </button>
+                                                    <% }); %>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <% } %>
 
                                     <!-- SECTION 1: Personal Details -->
                                     <div class="card border rounded-3 mb-4 shadow-none">
@@ -253,7 +287,8 @@
                                                         Zip / Postal Code
                                                     </label>
                                                     <input type="text" class="form-control" name="zipcode" id="zipcode"
-                                                        placeholder="Postal code">
+                                                        placeholder="Service or postal code">
+                                                    <div class="form-text small mt-1 d-none" id="zipcode_service_feedback"></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -278,8 +313,9 @@
                                                         <select class="form-control form-select" name="store" id="store" required>
                                                             <option value="" selected disabled>Choose Store Location</option>
                                                             <% store.forEach(function(st){ %>
-                                                                <option value="<%= st.id %>">
-                                                                    <%= st.name %>
+                                                                <% const stZips = (Array.isArray(st.service_zip_list) && st.service_zip_list.length > 0) ? st.service_zip_list.join(', ') : (st.zipcode || ''); %>
+                                                                <option value="<%= st.id %>" data-service-zips="<%= stZips %>">
+                                                                    <%= st.name %><% if (stZips) { %> — Service Zip: <%= stZips %><% } %>
                                                                 </option>
                                                             <% }); %>
                                                         </select>
@@ -287,52 +323,74 @@
                                                     </div>
                                                 <% } %>
 
-                                                <!-- Customer Type -->
+                                                <!-- Customer Type (Default: Route • Route) -->
                                                 <div class="col-md-6">
                                                     <label class="form-label mb-1" for="customer_type">
-                                                        Customer Intake &amp; Dispatch Type <span class="text-danger">*</span>
+                                                        Customer Preference (Intake &amp; Dispatch) <span class="text-danger">*</span>
                                                     </label>
                                                     <select class="form-control form-select" name="customer_type" id="customer_type" required>
-                                                        <option value="" disabled>Choose Customer Type</option>
+                                                        <option value="" disabled>Choose Customer Preference</option>
                                                         <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
+                                                            <%
+                                                              const hasRouteDefault = customer_types.some(function(ct) {
+                                                                return String(ct.name || '').trim().toLowerCase() === 'route • route' ||
+                                                                       String(ct.code || '').trim().toUpperCase() === 'R • R';
+                                                              });
+                                                            %>
                                                             <% customer_types.forEach(function(ct, idx){ %>
-                                                                <option value="<%= ct.name %>" <%= idx === 0 ? 'selected' : '' %>>
+                                                                <%
+                                                                  const isRouteOpt = String(ct.name || '').trim().toLowerCase() === 'route • route' ||
+                                                                                     String(ct.code || '').trim().toUpperCase() === 'R • R';
+                                                                  const selectCt = hasRouteDefault ? isRouteOpt : (idx === 0);
+                                                                %>
+                                                                <option value="<%= ct.name %>" <%= selectCt ? 'selected' : '' %>>
                                                                     <%= ct.name %><% if (ct.description) { %> — <%= ct.description %><% } %>
                                                                 </option>
                                                             <% }); %>
                                                         <% } else { %>
-                                                            <option value="Counter • Counter" selected>Counter • Counter — Customer will drop-off and pickup</option>
+                                                            <option value="Counter • Counter">Counter • Counter — Customer will drop-off and pickup</option>
                                                             <option value="Counter • Route">Counter • Route — Customer will drop-off and store will deliver</option>
-                                                            <option value="Route • Route">Route • Route — Store will pickup and deliver</option>
+                                                            <option value="Route • Route" selected>Route • Route — Store will pickup and deliver</option>
                                                             <option value="Route • Counter">Route • Counter — Store will pickup and customer will pickup</option>
                                                         <% } %>
                                                     </select>
-                                                    <div class="invalid-feedback">Please select your customer service type.</div>
+                                                    <div class="invalid-feedback">Please select your customer service preference.</div>
                                                 </div>
 
-                                                <!-- Communication Preference -->
+                                                <!-- Communication Preference (Default: Email) -->
                                                 <div class="col-md-6">
                                                     <label class="form-label mb-1" for="communication_preference">
                                                         Communication Preference <span class="text-danger">*</span>
                                                     </label>
                                                     <select class="form-control form-select" name="communication_preference" id="communication_preference" required>
-                                                        <option value="" disabled selected>Choose Communication Preference</option>
+                                                        <option value="" disabled>Choose Communication Preference</option>
                                                         <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
-                                                            <% communication_preferences.forEach(function(cp){ %>
-                                                                <option value="<%= cp.name %>" data-desc="<%= cp.description || '' %>" data-code="<%= cp.code %>">
+                                                            <%
+                                                              const hasEmailDefault = communication_preferences.some(function(cp) {
+                                                                return String(cp.code || '').trim().toLowerCase() === 'email' ||
+                                                                       String(cp.name || '').trim().toLowerCase() === 'email';
+                                                              });
+                                                            %>
+                                                            <% communication_preferences.forEach(function(cp, idx){ %>
+                                                                <%
+                                                                  const isEmailOpt = String(cp.code || '').trim().toLowerCase() === 'email' ||
+                                                                                     String(cp.name || '').trim().toLowerCase() === 'email';
+                                                                  const selectCp = hasEmailDefault ? isEmailOpt : (idx === 0);
+                                                                %>
+                                                                <option value="<%= cp.name %>" data-desc="<%= cp.description || '' %>" data-code="<%= cp.code %>" <%= selectCp ? 'selected' : '' %>>
                                                                     <%= cp.name %><% if (cp.description) { %> — <%= cp.description %><% } %>
                                                                 </option>
                                                             <% }); %>
                                                         <% } else { %>
                                                             <option value="Print" data-desc="Printed paper receipts and counter tickets">Print — Paper receipts</option>
-                                                            <option value="Email" data-desc="Digital receipts and order status emails">Email — Digital receipts</option>
+                                                            <option value="Email" data-desc="Digital receipts and order status emails" selected>Email — Digital receipts</option>
                                                             <option value="SMS" data-desc="Automated mobile SMS alerts for order updates">SMS — Mobile SMS alerts</option>
                                                             <option value="Chat" data-desc="Instant WhatsApp and direct chat updates">Chat — WhatsApp &amp; chat alerts</option>
                                                         <% } %>
                                                     </select>
                                                     <div class="invalid-feedback">Please select your communication preference.</div>
                                                     <div class="form-text small text-muted mt-1" id="comm_pref_help">
-                                                        Select how you prefer to receive invoices, drop updates, and ready alerts.
+                                                        Digital receipts and order status emails
                                                     </div>
                                                 </div>
                                             </div>
@@ -349,49 +407,53 @@
                                         </div>
                                         <div class="card-body p-3">
                                             <div class="row g-3">
-                                                <!-- Username -->
+                                                <div class="col-12">
+                                                    <div class="small text-muted">
+                                                        <i class="fas fa-info-circle text-primary me-1"></i>By default, your <strong>Phone Number</strong> is set as both your <strong>Account User ID</strong> and <strong>Password</strong>. You may customize them below if you prefer.
+                                                    </div>
+                                                </div>
+
+                                                <!-- Account User ID (Username) -->
                                                 <div class="col-12">
                                                     <label class="form-label mb-1" for="username">
-                                                        Account Username <span class="text-danger">*</span>
+                                                        Account User ID (Username)
                                                     </label>
                                                     <div class="input-group">
                                                         <span class="input-group-text">@</span>
                                                         <input type="text" class="form-control" name="username" id="username"
-                                                            placeholder="Choose a unique username" autocomplete="username" required>
-                                                        <div class="invalid-feedback">Please choose an account username.</div>
+                                                            placeholder="Defaults to your Phone Number" autocomplete="username">
                                                     </div>
                                                 </div>
 
                                                 <!-- Password -->
                                                 <div class="col-md-6">
                                                     <label class="form-label mb-1" for="reg_password">
-                                                        Create Password <span class="text-danger">*</span>
+                                                        Password
                                                     </label>
                                                     <div class="position-relative">
                                                         <input type="password" class="form-control pe-5" id="reg_password"
-                                                            name="password" placeholder="At least 4 characters" required minlength="4"
+                                                            name="password" placeholder="Defaults to your Phone Number"
                                                             autocomplete="new-password">
                                                         <button type="button" class="password-toggle-btn"
                                                             onclick="togglePasswordVisibility('reg_password', this)" title="Show/Hide Password">
                                                             <i class="fas fa-eye"></i>
                                                         </button>
                                                     </div>
-                                                    <div class="invalid-feedback">Password must be at least 4 characters long.</div>
                                                     <!-- Password Strength Bar -->
                                                     <div class="progress mt-2" style="height: 4px;">
                                                         <div class="progress-bar" id="pw_strength_bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
                                                     </div>
-                                                    <div class="fs-11 text-muted mt-1" id="pw_strength_label">Password strength</div>
+                                                    <div class="fs-11 text-muted mt-1" id="pw_strength_label">Defaults to Phone Number</div>
                                                 </div>
 
                                                 <!-- Confirm Password -->
                                                 <div class="col-md-6">
                                                     <label class="form-label mb-1" for="reg_confirm_password">
-                                                        Confirm Password <span class="text-danger">*</span>
+                                                        Confirm Password
                                                     </label>
                                                     <div class="position-relative">
                                                         <input type="password" class="form-control pe-5" id="reg_confirm_password"
-                                                            name="confirm_password" placeholder="Re-enter password" required minlength="4"
+                                                            name="confirm_password" placeholder="Defaults to your Phone Number"
                                                             autocomplete="new-password">
                                                         <button type="button" class="password-toggle-btn"
                                                             onclick="togglePasswordVisibility('reg_confirm_password', this)" title="Show/Hide Password">
@@ -550,43 +612,141 @@
                 applyAuthTheme(newTheme);
             });
 
-            // Password strength calculation
-            $('#reg_password').on('input', function () {
-                var pw = $(this).val();
-                var result = checkPasswordStrength(pw);
+            function updatePasswordStrengthUI(pw) {
                 var $bar = $('#pw_strength_bar');
+                if (!pw) {
+                    $bar.css('width', '0%').removeClass('bg-danger bg-warning bg-success bg-secondary');
+                    $('#pw_strength_label').text('Defaults to Phone Number');
+                    return;
+                }
+                var result = checkPasswordStrength(pw);
                 $bar.css('width', result.percent + '%')
                     .removeClass('bg-danger bg-warning bg-success bg-secondary')
                     .addClass(result.colorClass);
                 $('#pw_strength_label').text('Password strength: ' + result.label);
+            }
 
-                // Re-verify match if confirm field has input
+            // Live sync Phone Number -> Account User ID & Password defaults
+            function syncPhoneToCredentials() {
+                var phoneVal = ($('#number').val() || '').trim();
+                var $u = $('#username');
+                var $p = $('#reg_password');
+                var $cp = $('#reg_confirm_password');
+
+                if (!$u.data('manual-edit') || $u.val() === '') {
+                    $u.val(phoneVal);
+                }
+                if (!$p.data('manual-edit') || $p.val() === '') {
+                    $p.val(phoneVal);
+                    if (!$cp.data('manual-edit') || $cp.val() === '') {
+                        $cp.val(phoneVal);
+                    }
+                    updatePasswordStrengthUI(phoneVal);
+                    if ($cp[0]) $cp[0].setCustomValidity('');
+                }
+            }
+
+            $('#number').on('input change', syncPhoneToCredentials);
+
+            $('#username').on('input', function () {
+                $(this).data('manual-edit', $(this).val().trim().length > 0);
+            });
+
+            // Password strength calculation & manual edit tracking
+            $('#reg_password').on('input', function () {
+                var pw = $(this).val();
+                $(this).data('manual-edit', pw.length > 0);
+                updatePasswordStrengthUI(pw);
+
+                // Re-verify match if confirm field has input or custom password was typed
                 var confirmPw = $('#reg_confirm_password').val();
-                if (confirmPw.length > 0) {
+                if (pw.length > 0 || confirmPw.length > 0) {
                     if (pw !== confirmPw) {
                         $('#reg_confirm_password')[0].setCustomValidity('Passwords must match.');
                     } else {
                         $('#reg_confirm_password')[0].setCustomValidity('');
                     }
+                } else {
+                    $('#reg_confirm_password')[0].setCustomValidity('');
                 }
             });
 
             // Confirm password matching
             $('#reg_confirm_password').on('input', function () {
                 var confirmPw = $(this).val();
+                $(this).data('manual-edit', confirmPw.length > 0);
                 var pw = $('#reg_password').val();
-                if (pw !== confirmPw) {
+                if ((pw.length > 0 || confirmPw.length > 0) && pw !== confirmPw) {
                     this.setCustomValidity('Passwords must match.');
                 } else {
                     this.setCustomValidity('');
                 }
             });
 
+            // Service Zip Code interactive badge selection & live zip coverage indicator
+            function evaluateZipCoverage(autoSelectStore) {
+                var typedZip = ($('#zipcode').val() || '').trim().toLowerCase();
+                var $pills = $('.service-zip-pill');
+                var $feedback = $('#zipcode_service_feedback');
+                if ($pills.length === 0) return;
+
+                $pills.removeClass('btn-primary text-white').addClass('btn-outline-primary');
+                if (!typedZip) {
+                    $feedback.addClass('d-none').text('');
+                    return;
+                }
+
+                var matchedStores = [];
+                var firstStoreId = null;
+                $pills.each(function () {
+                    var pillZip = String($(this).attr('data-zip') || '').trim().toLowerCase();
+                    if (pillZip === typedZip) {
+                        $(this).removeClass('btn-outline-primary').addClass('btn-primary text-white');
+                        var stName = $(this).attr('data-store-name') || '';
+                        var stId = $(this).attr('data-store-id') || '';
+                        if (!firstStoreId && stId) firstStoreId = stId;
+                        if (stName && matchedStores.indexOf(stName) === -1) {
+                            matchedStores.push(stName);
+                        }
+                    }
+                });
+
+                if (firstStoreId || matchedStores.length > 0) {
+                    var storeSummary = matchedStores.length > 0 ? (' (' + matchedStores.join(', ') + ')') : '';
+                    $feedback.removeClass('d-none text-muted').addClass('text-success fw-semibold')
+                        .html('<i class="fas fa-check-circle me-1"></i>Service Zip Code covered' + storeSummary);
+                    if (autoSelectStore && firstStoreId && $('#store').length && !$('#store').data('manual-select')) {
+                        $('#store').val(String(firstStoreId));
+                    }
+                } else {
+                    $feedback.removeClass('d-none text-success fw-semibold').addClass('text-muted')
+                        .html('<i class="fas fa-info-circle me-1"></i>Outside listed route zip codes (manual entry allowed)');
+                }
+            }
+
+            $(document).on('click', '.service-zip-pill', function () {
+                var zip = $(this).attr('data-zip') || '';
+                var storeId = $(this).attr('data-store-id') || '';
+                $('#zipcode').val(zip);
+                if (storeId && $('#store').length) {
+                    $('#store').val(String(storeId)).data('manual-select', false);
+                }
+                evaluateZipCoverage(false);
+            });
+
+            $('#zipcode').on('input change', function () {
+                evaluateZipCoverage(true);
+            });
+
+            $('#store').on('change', function () {
+                $(this).data('manual-select', true);
+            });
+
             // Communication Preference dynamic helper
             $('#communication_preference').on('change', function () {
                 var $selected = $(this).find('option:selected');
                 var desc = $selected.attr('data-desc');
-                var code = $selected.attr('data-code') || '';
+                var code = ($selected.attr('data-code') || '').toLowerCase();
                 if (desc) {
                     $('#comm_pref_help').text(desc);
                 }
@@ -596,15 +756,28 @@
                 } else {
                     $('#sms_opt_in_wrapper').removeClass('border-primary');
                 }
-            });
+            }).trigger('change');
 
             // Form validation guard on submit
             $('#register_form').on('submit', function (event) {
                 var form = this;
-                var pw = $('#reg_password').val();
-                var confirmPw = $('#reg_confirm_password').val();
+                var phoneVal = ($('#number').val() || '').trim();
 
-                if (pw !== confirmPw) {
+                // Ensure blank User ID / Password fall back seamlessly to Phone Number
+                if (phoneVal) {
+                    if (($('#username').val() || '').trim() === '') {
+                        $('#username').val(phoneVal);
+                    }
+                    if (($('#reg_password').val() || '') === '' && ($('#reg_confirm_password').val() || '') === '') {
+                        $('#reg_password').val(phoneVal);
+                        $('#reg_confirm_password').val(phoneVal);
+                    }
+                }
+
+                var pw = $('#reg_password').val() || '';
+                var confirmPw = $('#reg_confirm_password').val() || '';
+
+                if ((pw.length > 0 || confirmPw.length > 0) && pw !== confirmPw) {
                     $('#reg_confirm_password')[0].setCustomValidity('Passwords must match.');
                 } else {
                     $('#reg_confirm_password')[0].setCustomValidity('');

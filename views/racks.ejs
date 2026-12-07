@@ -39,6 +39,25 @@
             </div>
 
             <div class="card-body p-4">
+              <!-- Mode Switcher: Active Racks vs Reverse Rack History Search -->
+              <ul class="nav nav-pills gap-2 mb-4" id="racksPageTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                  <button class="nav-link active fw-semibold d-inline-flex align-items-center gap-2" id="tabActiveRacks" data-bs-toggle="pill" data-bs-target="#paneActiveRacks" type="button" role="tab" aria-controls="paneActiveRacks" aria-selected="true">
+                    <i class="fa fa-layer-group"></i>
+                    <span><%= language.Active_Racks || 'Active Racks & Locator' %></span>
+                  </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                  <button class="nav-link fw-semibold d-inline-flex align-items-center gap-2" id="tabRackHistory" data-bs-toggle="pill" data-bs-target="#paneRackHistory" type="button" role="tab" aria-controls="paneRackHistory" aria-selected="false">
+                    <i class="fa fa-history"></i>
+                    <span><%= language.Rack_History_Search || 'Rack History Search' %></span>
+                  </button>
+                </li>
+              </ul>
+
+              <div class="tab-content" id="racksPageTabContent">
+                <!-- TAB 1: Active Racks & Invoice Locator -->
+                <div class="tab-pane fade show active" id="paneActiveRacks" role="tabpanel" aria-labelledby="tabActiveRacks">
               <!-- Invoice Search Bar (Two-Way Search: Find Rack Location by Invoice #) -->
               <div class="card h-auto border border-primary border-opacity-25 bg-light-subtle rounded-3 mb-4 p-3 shadow-none">
                 <div class="row align-items-center g-2">
@@ -55,7 +74,7 @@
                   </div>
                   <div class="col-12 col-md-6">
                     <div class="input-group">
-                      <span class="input-group-text bg-white border-end-0"><i class="fa fa-barcode text-primary"></i></span>
+                      <span class="input-group-text bg-light-subtle border-end-0"><i class="fa fa-barcode text-primary"></i></span>
                       <input type="text" class="form-control border-start-0" id="rack_invoice_search_input" placeholder="Enter invoice / order # (e.g. 100005, B100001)...">
                       <button class="btn btn-primary btn-sm" type="button" id="btn_search_rack_invoice">
                         <i class="fa fa-search me-1"></i> Locate Rack
@@ -76,8 +95,8 @@
                     <small class="text-muted">Click any order to view full details</small>
                   </div>
                   <div class="table-responsive">
-                    <table class="table table-sm table-bordered bg-white align-middle mb-0">
-                      <thead class="table-light fs-12">
+                    <table class="table table-sm table-bordered bg-light-subtle align-middle mb-0">
+                      <thead class="fs-12">
                         <tr>
                           <th>Invoice #</th>
                           <th>Customer</th>
@@ -98,7 +117,7 @@
               <div class="row g-2 mb-3">
                 <div class="<%= ismulty ? 'col-12 col-md-6 col-lg-6' : 'col-12 col-md-8 col-lg-9' %>">
                   <div class="input-group">
-                    <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
                     <input class="form-control" type="search" id="dtRackSearch" placeholder="<%= language.Search_Racks || 'Search racks by name...' %>">
                   </div>
                 </div>
@@ -132,11 +151,122 @@
                       <th><%= language.Rack_Name || 'Rack Name' %></th>
                       <th><%= language.Number_of_Items || 'Items in Rack' %></th>
                       <th class="<%= ismulty ? '' : 'd-none' %>"><%= language.Store_Name || 'Store Name' %></th>
-                      <th class="text-center" style="width: 130px;"><%= language.Action || 'Action' %></th>
+                      <th class="text-center" style="width: 160px;"><%= language.Action || 'Action' %></th>
                     </tr>
                   </thead>
                   <tbody></tbody>
                 </table>
+              </div>
+                </div>
+                <!-- END TAB 1 -->
+
+                <!-- TAB 2: Reverse Rack History Search (Lost Order Lookup) -->
+                <div class="tab-pane fade" id="paneRackHistory" role="tabpanel" aria-labelledby="tabRackHistory">
+                  <div class="card h-auto border border-primary border-opacity-25 bg-light-subtle rounded-3 mb-4 p-3 shadow-none">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                      <div class="d-flex align-items-center gap-2">
+                        <div class="bg-primary text-white rounded-circle p-2 d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                          <i class="fa fa-history"></i>
+                        </div>
+                        <div>
+                          <strong class="d-block text-dark fs-14">Reverse Rack History Search (Lost Order Lookup)</strong>
+                          <small class="text-muted">Search any Rack # (e.g. <code>100</code>, <code>A-02</code>, <code>99-101</code>, or <code>99, 100, 101</code>) and date window to see all orders that occupied it.</small>
+                        </div>
+                      </div>
+                      <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="histIncludeNeighbors" checked>
+                        <label class="form-check-label fw-semibold small text-dark mb-0" for="histIncludeNeighbors">
+                          Include Neighbor Racks (&plusmn;1)
+                        </label>
+                      </div>
+                    </div>
+
+                    <div class="row g-2 align-items-end">
+                      <div class="col-12 col-md-4 col-lg-3">
+                        <label class="form-label small fw-semibold mb-1" for="histRackQuery">Rack # / Name</label>
+                        <div class="input-group input-group-sm">
+                          <span class="input-group-text bg-light-subtle"><i class="fa fa-layer-group text-primary"></i></span>
+                          <input type="text" class="form-control" id="histRackQuery" placeholder="e.g. 100, A-02, 99-101">
+                        </div>
+                      </div>
+
+                      <div class="col-6 col-md-4 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="histDateFrom">Occupied From</label>
+                        <input type="date" class="form-control form-control-sm" id="histDateFrom">
+                      </div>
+
+                      <div class="col-6 col-md-4 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="histDateTo">Occupied To</label>
+                        <input type="date" class="form-control form-control-sm" id="histDateTo">
+                      </div>
+
+                      <div class="col-6 col-md-4 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="histOccupancyState">Occupancy</label>
+                        <select class="form-select form-select-sm" id="histOccupancyState">
+                          <option value="all" selected>All History</option>
+                          <option value="active">Currently On Rack</option>
+                          <option value="released">Released / Past</option>
+                        </select>
+                      </div>
+
+                      <div class="col-6 col-md-4 col-lg-3">
+                        <label class="form-label small fw-semibold mb-1" for="histOrderQuery">Order # / Customer</label>
+                        <input type="search" class="form-control form-control-sm" id="histOrderQuery" placeholder="Filter by Order ID, name, phone...">
+                      </div>
+
+                      <% if (ismulty) { %>
+                      <div class="col-6 col-md-4 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="histStoreId">Store</label>
+                        <select class="form-select form-select-sm" id="histStoreId">
+                          <option value="all">All Stores</option>
+                          <% (storeList || []).forEach(function(st) { %>
+                          <option value="<%= st.id %>"><%= st.name %></option>
+                          <% }) %>
+                        </select>
+                      </div>
+                      <% } %>
+
+                      <div class="col-6 col-md-3 col-lg-2">
+                        <label class="form-label small fw-semibold mb-1" for="histPageLength">Show</label>
+                        <select class="form-select form-select-sm" id="histPageLength">
+                          <option value="10">10 entries</option>
+                          <option value="25" selected>25 entries</option>
+                          <option value="50">50 entries</option>
+                          <option value="100">100 entries</option>
+                        </select>
+                      </div>
+
+                      <div class="col-12 col-md-auto d-flex gap-2 ms-md-auto">
+                        <button type="button" class="btn btn-primary btn-sm px-3" id="btnSearchRackHistory">
+                          <i class="fa fa-search me-1"></i> Search History
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="btnClearRackHistory">
+                          <i class="fa fa-times me-1"></i> Reset
+                        </button>
+                      </div>
+                    </div>
+
+                    <div id="histExpandedRacksBar" class="mt-2 pt-2 border-top d-none d-flex align-items-center flex-wrap gap-1 small"></div>
+                  </div>
+
+                  <div class="table-responsive">
+                    <table id="server_rack_history_table" class="table display server-side-dt" style="width: 100%;">
+                      <thead>
+                        <tr>
+                          <th>Rack #</th>
+                          <th>Order ID</th>
+                          <th>Customer</th>
+                          <th>Occupied From</th>
+                          <th>Occupied To</th>
+                          <th>Status / Outcome</th>
+                          <th class="text-center" style="width: 120px;">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody></tbody>
+                    </table>
+                  </div>
+                </div>
+                <!-- END TAB 2 -->
               </div>
             </div>
           </div>
@@ -427,11 +557,18 @@
         '<button type="button" class="btn-dt-action btn-view btn-view-rack-orders" ' +
         'data-id="' + row.id + '" ' +
         'data-name="' + escapeHtml(row.rack_name || '') + '" ' +
-        'title="View orders on this rack">' +
+        'title="View active orders on this rack">' +
         '<i class="fa fa-eye"></i></button>'
       ) : '';
 
-      return '<div class="server-dt-actions justify-content-center">' + drilldownBtn + editBtn + deleteBtn + '</div>';
+      // Action button to open reverse Rack History Search for this rack (+ neighbors)
+      const historyBtn =
+        '<button type="button" class="btn-dt-action btn-print btn-view-rack-history" ' +
+        'data-name="' + escapeHtml(row.rack_name || '') + '" ' +
+        'title="Search occupancy history for this rack">' +
+        '<i class="fa fa-history"></i></button>';
+
+      return '<div class="server-dt-actions justify-content-center">' + drilldownBtn + historyBtn + editBtn + deleteBtn + '</div>';
           }
         }
       ];
@@ -653,6 +790,265 @@
           populateDeleteRackModal($(e.relatedTarget));
         }
       });
+
+      // ================================================================
+      // Reverse Rack History Search (Lost Order Investigation)
+      // ================================================================
+      let rackHistoryTable = null;
+      let histSearchTimer = null;
+
+      function formatHistoryDateTime(val) {
+        if (!val) return '—';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return escapeHtml(String(val));
+        return d.toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' }) +
+          ' <span class="text-muted small">' +
+          d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) +
+          '</span>';
+      }
+
+      function renderReleaseReasonBadge(row) {
+        if (row.is_active) {
+          return '<span class="badge-status-pill status-completed"><i class="fa fa-check-circle me-1"></i>On Rack</span>';
+        }
+        const reason = String(row.release_reason || 'released').toLowerCase();
+        const labelMap = {
+          delivered: { text: 'Delivered / Picked Up', cls: 'status-completed' },
+          reassigned: { text: 'Moved / Reassigned', cls: 'status-processing' },
+          returned: { text: 'Returned', cls: 'status-pending' },
+          cancelled: { text: 'Cancelled', cls: 'status-cancelled' },
+          voided: { text: 'Voided', cls: 'status-cancelled' },
+          transferred: { text: 'Transferred Store', cls: 'status-processing' },
+          order_deleted: { text: 'Order Deleted', cls: 'status-cancelled' },
+          released: { text: 'Released', cls: 'status-pending' },
+        };
+        const info = labelMap[reason] || { text: reason, cls: 'status-pending' };
+        return '<span class="badge-status-pill ' + info.cls + '">' + escapeHtml(info.text) + '</span>';
+      }
+
+      function renderExpandedRacksBar(searchedRacks) {
+        const $bar = $('#histExpandedRacksBar');
+        if (!searchedRacks || !searchedRacks.all || searchedRacks.all.length === 0) {
+          $bar.addClass('d-none').empty();
+          return;
+        }
+        let html = '<span class="text-muted fw-semibold me-1">Matching Racks:</span>';
+        (searchedRacks.exact || []).forEach(function(t) {
+          html += '<span class="badge bg-primary text-white px-2 py-1">' + escapeHtml(t) + '</span>';
+        });
+        (searchedRacks.neighbors || []).forEach(function(t) {
+          html += '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning border-opacity-50 px-2 py-1" title="Neighbor Rack (&plusmn;1)">' + escapeHtml(t) + ' (&plusmn;1)</span>';
+        });
+        $bar.html(html).removeClass('d-none');
+      }
+
+      function initRackHistoryTable() {
+        if (rackHistoryTable) {
+          rackHistoryTable.ajax.reload();
+          return;
+        }
+        rackHistoryTable = window.initServerDataTable('#server_rack_history_table', {
+          ajaxUrl: '/order/racks/history/data',
+          pageLength: parseInt($('#histPageLength').val(), 10) || 25,
+          pageLengthSelect: '#histPageLength',
+          order: [[3, 'desc']],
+          getFilters: function() {
+            const filters = {
+              rack_query: ($('#histRackQuery').val() || '').trim(),
+              include_neighbors: $('#histIncludeNeighbors').is(':checked') ? '1' : '0',
+              date_from: ($('#histDateFrom').val() || '').trim(),
+              date_to: ($('#histDateTo').val() || '').trim(),
+              occupancy_state: $('#histOccupancyState').val() || 'all',
+              order_query: ($('#histOrderQuery').val() || '').trim(),
+            };
+            if ($('#histStoreId').length) {
+              filters.store_id = $('#histStoreId').val() || 'all';
+            }
+            return filters;
+          },
+          columns: [
+            {
+              data: 'rack_name',
+              render: function(data, type, row) {
+                const isNeighbor = row.match_type === 'neighbor';
+                const badgeCls = isNeighbor
+                  ? 'bg-warning-subtle text-warning-emphasis border border-warning border-opacity-50'
+                  : 'bg-primary-subtle text-primary border border-primary border-opacity-25';
+                const neighborTag = isNeighbor ? ' <span class="badge bg-warning text-dark ms-1">Neighbor</span>' : '';
+                const storeLine = (isMultistore && row.store_name)
+                  ? '<div class="small text-muted mt-1">' + escapeHtml(row.store_name) + '</div>'
+                  : '';
+                return '<div><span class="badge ' + badgeCls + ' px-2 py-1 fw-bold"><i class="fa fa-layer-group me-1"></i>' +
+                  escapeHtml(data) + '</span>' + neighborTag + storeLine + '</div>';
+              }
+            },
+            {
+              data: 'order_code',
+              render: function(data, type, row) {
+                const code = '#' + escapeHtml(data);
+                if (row.order_exists) {
+                  return '<a href="/order/view/' + row.order_primary_id + '" class="fw-bold text-primary text-decoration-none">' + code + '</a>';
+                }
+                return '<span class="fw-semibold text-muted">' + code + '</span>';
+              }
+            },
+            {
+              data: 'customer_name',
+              render: function(data, type, row) {
+                const phoneHtml = row.customer_phone
+                  ? '<div class="small"><a href="tel:' + escapeHtml(row.customer_phone) + '" class="text-muted text-decoration-none"><i class="fa fa-phone-alt me-1"></i>' + escapeHtml(row.customer_phone) + '</a></div>'
+                  : '';
+                return '<div class="server-dt-primary-text">' + escapeHtml(data || 'Unknown Customer') + '</div>' + phoneHtml;
+              }
+            },
+            {
+              data: 'assigned_at',
+              render: function(data) {
+                return '<div class="small">' + formatHistoryDateTime(data) + '</div>';
+              }
+            },
+            {
+              data: 'released_at',
+              render: function(data, type, row) {
+                const durBadge = row.duration && row.duration !== '—'
+                  ? '<div class="small text-muted mt-1"><i class="fa fa-clock me-1"></i>' + escapeHtml(row.duration) + '</div>'
+                  : '';
+                if (row.is_active) {
+                  return '<span class="badge bg-success-subtle text-success border border-success border-opacity-25">Still on Rack</span>' + durBadge;
+                }
+                return '<div class="small">' + formatHistoryDateTime(data) + '</div>' + durBadge;
+              }
+            },
+            {
+              data: 'release_reason',
+              render: function(data, type, row) {
+                return renderReleaseReasonBadge(row);
+              }
+            },
+            {
+              data: null,
+              orderable: false,
+              searchable: false,
+              className: 'text-center',
+              render: function(data, type, row) {
+                const viewOrderBtn = row.order_exists
+                  ? '<a href="/order/view/' + row.order_primary_id + '" class="btn-dt-action btn-view" title="View Order Details"><i class="fa fa-eye"></i></a>'
+                  : '';
+                const pivotNeighborBtn =
+                  '<button type="button" class="btn-dt-action btn-print btn-pivot-rack-neighbors" data-rack="' + escapeHtml(row.rack_name || '') + '" title="Search this rack + neighbors (&plusmn;1)"><i class="fa fa-arrows-alt-h"></i></button>';
+                return '<div class="server-dt-actions justify-content-center">' + viewOrderBtn + pivotNeighborBtn + '</div>';
+              }
+            }
+          ],
+          language: {
+            emptyTable: 'No rack occupancy history matches your search criteria.'
+          }
+        });
+
+        if (rackHistoryTable) {
+          rackHistoryTable.on('xhr.dt', function(e, settings, json) {
+            renderExpandedRacksBar(json && json.searched_racks ? json.searched_racks : null);
+          });
+        }
+      }
+
+      function reloadRackHistory() {
+        if (!rackHistoryTable) {
+          initRackHistoryTable();
+        } else {
+          rackHistoryTable.ajax.reload();
+        }
+      }
+
+      $('#tabRackHistory').on('shown.bs.tab', function() {
+        if (!rackHistoryTable) {
+          initRackHistoryTable();
+        } else {
+          rackHistoryTable.columns.adjust();
+        }
+      });
+
+      $('#btnSearchRackHistory').on('click', function() {
+        reloadRackHistory();
+      });
+
+      $('#histRackQuery, #histOrderQuery').on('input', function() {
+        clearTimeout(histSearchTimer);
+        histSearchTimer = setTimeout(function() {
+          reloadRackHistory();
+        }, 400);
+      });
+
+      $('#histRackQuery, #histOrderQuery').on('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          clearTimeout(histSearchTimer);
+          reloadRackHistory();
+        }
+      });
+
+      $('#histIncludeNeighbors, #histDateFrom, #histDateTo, #histOccupancyState, #histStoreId').on('change', function() {
+        reloadRackHistory();
+      });
+
+      $('#histPageLength').on('change', function() {
+        const len = parseInt($(this).val(), 10) || 25;
+        if (rackHistoryTable) {
+          rackHistoryTable.page.len(len).draw();
+        }
+      });
+
+      $('#btnClearRackHistory').on('click', function() {
+        $('#histRackQuery').val('');
+        $('#histDateFrom').val('');
+        $('#histDateTo').val('');
+        $('#histOccupancyState').val('all');
+        $('#histOrderQuery').val('');
+        if ($('#histStoreId').length) $('#histStoreId').val('all');
+        $('#histIncludeNeighbors').prop('checked', true);
+        $('#histExpandedRacksBar').addClass('d-none').empty();
+        reloadRackHistory();
+      });
+
+      // Jump from Active Racks row "History" button straight to Rack History tab
+      $(document).on('click', '.btn-view-rack-history', function() {
+        const rackName = $(this).attr('data-name') || '';
+        $('#histRackQuery').val(rackName);
+        $('#histIncludeNeighbors').prop('checked', true);
+        const tabBtn = document.getElementById('tabRackHistory');
+        if (tabBtn && window.bootstrap && bootstrap.Tab) {
+          bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+        } else {
+          $('#tabRackHistory').trigger('click');
+        }
+        setTimeout(reloadRackHistory, 80);
+      });
+
+      // Pivot button inside Rack History table to inspect a specific rack + its ±1 neighbors
+      $(document).on('click', '.btn-pivot-rack-neighbors', function() {
+        const rackName = $(this).attr('data-rack') || '';
+        if (!rackName) return;
+        $('#histRackQuery').val(rackName);
+        $('#histIncludeNeighbors').prop('checked', true);
+        reloadRackHistory();
+      });
+
+      // Support direct deep link: /order/racks?tab=history&rack=100
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('tab') === 'history') {
+        const prefillRack = urlParams.get('rack');
+        if (prefillRack) {
+          $('#histRackQuery').val(prefillRack);
+          $('#histIncludeNeighbors').prop('checked', true);
+        }
+        const tabBtn = document.getElementById('tabRackHistory');
+        if (tabBtn && window.bootstrap && bootstrap.Tab) {
+          bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+        } else {
+          $('#tabRackHistory').trigger('click');
+        }
+        setTimeout(reloadRackHistory, 100);
+      }
     });
   </script>
 </body>

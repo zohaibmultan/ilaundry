@@ -845,12 +845,13 @@
                   <% } else { %>
                     <%
                       let selectedCustomerObj = null;
-                      customerList.forEach(function(x) {
-                        let isWalkIn = (!x.username || (x.name && x.name.toLowerCase().includes('walkin')));
-                        if (cart.customer_id == x.id || (!selectedCustomerObj && (typeof isDefaultCustomerEnabled === 'undefined' || isDefaultCustomerEnabled) && (typeof showStoreSelect !== 'undefined' && !showStoreSelect) && (!cart.customer_id || cart.customer_id == 0) && isWalkIn)) {
-                          selectedCustomerObj = x;
-                        }
-                      });
+                      if (cart.customer_id && Number(cart.customer_id) > 0) {
+                        customerList.forEach(function(x) {
+                          if (String(cart.customer_id) === String(x.id)) {
+                            selectedCustomerObj = x;
+                          }
+                        });
+                      }
                       let initialCustomerDisplayText = '';
                       if (selectedCustomerObj) {
                         let cName = (selectedCustomerObj.last_name && selectedCustomerObj.first_name)
@@ -3853,7 +3854,7 @@
               subLine += '<span class="text-truncate"><i class="fa fa-envelope me-1 opacity-75"></i>' + email + '</span>';
             }
             if (!subLine) {
-              subLine = '<span class="fst-italic opacity-75">Walk-in / Default Profile</span>';
+              subLine = '<span class="fst-italic opacity-75">No contact details</span>';
             }
 
             html +=
@@ -4356,6 +4357,20 @@
         // Order Placement & POS Print Handler
         $('#posprintform').on('submit', function(e) {
           e.preventDefault();
+          const selectedCustId = $('#single-select').val() || $('#modal_customer_id').val() || $('#customer').val() || '0';
+          if (!selectedCustId || !(Number(selectedCustId) > 0)) {
+            $('#POS_payment_model').modal('hide');
+            if (typeof toastr !== 'undefined') {
+              toastr.warning('Please select a customer before saving the order.');
+            } else {
+              alert('Please select a customer before saving the order.');
+            }
+            if (typeof window.openPosCustomerSelectModal === 'function') {
+              window.openPosCustomerSelectModal();
+            }
+            return false;
+          }
+
           const paidAmount = parseFloat($('#paid_amount').val()) || 0;
           const paymentType = $('#POS_payment_type_list').val();
 

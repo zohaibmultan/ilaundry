@@ -1945,10 +1945,6 @@ async function dispatchCustomerNotification({
       }
     }
 
-    const isWalkIn = !customerObj ||
-      (customerObj.name && customerObj.name.toLowerCase().includes("walk in")) ||
-      (customerObj.name && customerObj.name.toLowerCase().includes("walkin"));
-
     const pref = await resolveCustomerCommunicationPreference(customerObj);
     const isManualForce = Boolean(forceEmail || forceSms || forceWhatsapp || skipPreferenceCheck);
 
@@ -1959,16 +1955,16 @@ async function dispatchCustomerNotification({
 
     // Apply strict preference check during automated flows
     if (!isManualForce) {
-      if (isWalkIn || pref.preferenceCode === 'not_set') {
-        const skipReason = isWalkIn
-          ? 'Walk-in customer — auto-messaging skipped'
+      if (!customerObj || pref.preferenceCode === 'not_set') {
+        const skipReason = !customerObj
+          ? 'Customer record missing — auto-messaging skipped'
           : 'Customer has no communication preference set — auto-messaging skipped (Print / manual send only)';
         await recordCommunicationLog({
           storeId: effectiveStoreId,
           orderId: orderObj ? orderObj.id : (orderId || null),
           orderCode: orderObj ? orderObj.order_id : null,
           customerId: customerObj ? customerObj.id : (customerId || null),
-          customerName: customerObj ? customerObj.name : 'Walk-in Customer',
+          customerName: customerObj ? customerObj.name : 'Unknown Customer',
           preferenceId: pref.preferenceId,
           preferenceCode: pref.preferenceCode,
           eventKey,
@@ -1987,7 +1983,7 @@ async function dispatchCustomerNotification({
           sentPush: false,
           skipped: true,
           preference: pref,
-          reason: isWalkIn ? 'walk_in' : 'not_set',
+          reason: !customerObj ? 'missing_customer' : 'not_set',
           message: skipReason
         };
       }
@@ -2144,7 +2140,7 @@ async function dispatchCustomerNotification({
     // 1. Send Email if enabled/forced and recipient email is available
     const targetEmail = (overrideRecipient && forceEmail)
       ? String(overrideRecipient).trim()
-      : ((!isWalkIn && customerObj && customerObj.email) ? String(customerObj.email).trim() : "");
+      : ((customerObj && customerObj.email) ? String(customerObj.email).trim() : "");
 
     if (shouldSendEmail) {
       if (targetEmail !== "") {
@@ -2266,7 +2262,7 @@ async function dispatchCustomerNotification({
     // 2. Send SMS if enabled/forced and recipient phone is available
     const targetPhone = (overrideRecipient && (forceSms || forceWhatsapp))
       ? String(overrideRecipient).trim()
-      : ((!isWalkIn && customerObj && customerObj.number) ? String(customerObj.number).trim() : "");
+      : ((customerObj && customerObj.number) ? String(customerObj.number).trim() : "");
 
     if (shouldSendSms) {
       if (targetPhone !== "") {
@@ -2372,7 +2368,7 @@ async function dispatchCustomerNotification({
     // 3. Send WhatsApp via Open-WA if enabled/forced and recipient phone is available
     const targetWaPhone = (overrideRecipient && forceWhatsapp)
       ? String(overrideRecipient).trim()
-      : ((!isWalkIn && customerObj && customerObj.number) ? String(customerObj.number).trim() : "");
+      : ((customerObj && customerObj.number) ? String(customerObj.number).trim() : "");
 
     if (shouldSendWhatsapp) {
       if (targetWaPhone !== "") {

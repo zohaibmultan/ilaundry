@@ -269,7 +269,7 @@
                                                                     <div class="server-dt-primary-text"><%= data.formattedOrderDate || '' %></div>
                                                                 </td>
                                                                 <td>
-                                                                    <div class="server-dt-primary-text"><%= data.customer_name || data.customer || 'Walk In Customer' %></div>
+                                                                    <div class="server-dt-primary-text"><%= data.customer_name || data.customer || 'Unknown Customer' %></div>
                                                                 </td>
                                                                 <td class="symbol font-w600 text-end">
                                                                     <%= parseFloat(data.gross_total || 0).toFixed(2) %>

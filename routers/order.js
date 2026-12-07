@@ -40,6 +40,16 @@ const {
 
 const { generateOrderId } = require("../middelwer/orderIdHelper");
 const {
+  ensureRackHistorySchema,
+  syncOrderRackHistory,
+  closeOrderRackHistory,
+  expandRackQueryTokens,
+  buildSingleRackTokenSql,
+  matchesRackNameToToken,
+  formatOccupancyDuration,
+} = require("../middelwer/rackHistoryHelper");
+const { mySqlQury } = require("../middelwer/db");
+const {
   dispatchCustomerNotification,
   isRouteDeliveryOrderType,
   resolveOpenWaConfig,
@@ -774,6 +784,13 @@ router.get("/delete/:id", auth, async (req, res) => {
       return res.redirect("/order/list");
     }
 
+    // Close any open rack history rows while preserving the audit log
+    await closeOrderRackHistory({
+      orderId: order.id,
+      reason: "order_deleted",
+      actor: `${loginas},${id}`,
+    });
+
     // Broadcast instant real-time sync to all calendar views
     broadcastCalendarChange({
       action: "order_deleted",
@@ -849,7 +866,7 @@ router.get("/view/:id", auth, async (req, res) => {
     );
     let customerData = {
       id: 0,
-      name: "Walk in customer",
+      name: "Unknown Customer",
       number: "",
       email: "",
       address: "",
@@ -1004,6 +1021,23 @@ router.get("/changestatus/:id", auth, async (req, res) => {
       if (orderupdate == -1) {
         req.flash("error", "Failed to update order status, please try again");
         return res.redirect("back");
+      }
+
+      const statusNum = Number(statusid);
+      if ([4, 5, 6].includes(statusNum)) {
+        const reasonMap = { 4: "delivered", 5: "returned", 6: "cancelled" };
+        await closeOrderRackHistory({
+          orderId: orderid,
+          reason: reasonMap[statusNum] || "released",
+          actor: `${req.user.loginas},${id}`,
+        });
+      } else if (req.query.rack_ids !== undefined) {
+        await syncOrderRackHistory({
+          orderId: orderid,
+          newRackIds: req.query.rack_ids,
+          actor: `${req.user.loginas},${id}`,
+          releaseReason: "reassigned",
+        });
       }
 
       const storedata =
@@ -1200,10 +1234,10 @@ router.post("/transfer_store", auth, async (req, res) => {
       : transferNote;
     const safeNote = updatedNote.replace(/'/g, "\\'");
 
-    // Update tbl_order
+    // Update tbl_order (clear racks on store transfer since racks are store-scoped)
     const updateResult = await DataUpdate(
       "tbl_order",
-      `store_id = ${parseInt(target_store_id, 10)}, transferred_from_store_id = ${currentStoreId}, order_status = ${transferStatusId}, note = '${safeNote}', stutus_change_date = CURRENT_TIMESTAMP`,
+      `store_id = ${parseInt(target_store_id, 10)}, transferred_from_store_id = ${currentStoreId}, order_status = ${transferStatusId}, rack_ids = NULL, note = '${safeNote}', stutus_change_date = CURRENT_TIMESTAMP`,
       `id = ${parseInt(order_id, 10)}`,
       req.hostname,
       req.protocol,
@@ -1215,6 +1249,12 @@ router.post("/transfer_store", auth, async (req, res) => {
         message: "Failed to transfer order to the selected store",
       });
     }
+
+    await closeOrderRackHistory({
+      orderId: parseInt(order_id, 10),
+      reason: "transferred",
+      actor: `${req.user.loginas},${req.user.id}`,
+    });
 
     // Add notification to target store
     try {
@@ -1593,7 +1633,7 @@ const renderOrderPrint = async (req, res) => {
       customer:
         customer && customer.length > 0
           ? customer
-          : [{ name: "Walk in customer" }],
+          : [{ name: "Unknown Customer" }],
       master: accessdata.masterstore,
       oate,
       ddate,
@@ -1990,6 +2030,13 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
         req.hostname,
         req.protocol
       );
+      if (targetStatus === "1") {
+        await closeOrderRackHistory({
+          orderId: order.id,
+          reason: "delivered",
+          actor: `${req.user.loginas},${req.user.id}`,
+        });
+      }
     } else if (field === "pickup") {
       const setPickedUpAt = targetStatus === "1" ? "CURRENT_TIMESTAMP" : "NULL";
       const setPickedUpBy = targetStatus === "1" ? `'${req.user.id}'` : "NULL";
@@ -2783,6 +2830,16 @@ router.post("/assign-racks", auth, async (req, res) => {
       });
     }
 
+    await syncOrderRackHistory({
+      orderId: order.id,
+      storeId: order.store_id,
+      orderCode: order.order_id,
+      customerId: order.customer_id,
+      newRackIds: cleanRackIds,
+      actor: `${loginas},${id}`,
+      releaseReason: "reassigned",
+    });
+
     const assignedRacksRows = await DataFind(
       `SELECT id, rack_name FROM tbl_racks WHERE id IN (${rackIdsCsv}) AND delet_flage = '0' ORDER BY rack_name ASC`
     );
@@ -3070,6 +3127,221 @@ router.get("/racks/orders-by-rack/:rackId", auth, async (req, res) => {
   } catch (error) {
     console.error("Error fetching orders by rack:", error);
     return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// <<<<<<<<<<<< Rack History Search (Reverse Search & Neighbor ±1 Lookup) >>>>>>>>>>>>>
+router.get("/racks/history", auth, (req, res) => {
+  const rackParam = req.query.rack ? `&rack=${encodeURIComponent(req.query.rack)}` : "";
+  return res.redirect(`/order/racks?tab=history${rackParam}`);
+});
+
+router.get("/racks/history/data", auth, async (req, res) => {
+  try {
+    await ensureRackHistorySchema();
+    const { id, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
+    const canViewHistory = Boolean(
+      isMasterRole ||
+      accessdata?.roll?.racks?.includes("read") ||
+      accessdata?.roll?.orders?.includes("read")
+    );
+    if (loginas == 0 || !canViewHistory) {
+      return res.status(403).json({
+        draw: parseInt(req.query.draw, 10) || 1,
+        recordsTotal: 0,
+        recordsFiltered: 0,
+        data: [],
+        error: "You do not have permission to view rack history.",
+      });
+    }
+
+    const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
+    const draw = parseInt(req.query.draw, 10) || 1;
+    const start = Math.max(0, parseInt(req.query.start, 10) || 0);
+    const length = Math.min(200, Math.max(1, parseInt(req.query.length, 10) || 25));
+
+    const baseWhere = ["1 = 1"];
+    const baseParams = [];
+
+    if (isStaff && staffStoreId) {
+      baseWhere.push("h.store_id = ?");
+      baseParams.push(parseInt(staffStoreId, 10) || 0);
+    } else if (!isMasterRole) {
+      const sId = accessdata?.topbardata?.store_ID || store || 0;
+      if (sId && String(sId) !== "0") {
+        baseWhere.push("h.store_id = ?");
+        baseParams.push(parseInt(sId, 10) || 0);
+      }
+    }
+
+    const filterWhere = [...baseWhere];
+    const filterParams = [...baseParams];
+
+    // Store dropdown filter (master only)
+    const storeFilter = String(req.query.store_id || "").trim();
+    if (isMasterRole && storeFilter && storeFilter !== "all" && storeFilter !== "0") {
+      const cleanStore = parseInt(storeFilter, 10);
+      if (!isNaN(cleanStore) && cleanStore > 0) {
+        filterWhere.push("h.store_id = ?");
+        filterParams.push(cleanStore);
+      }
+    }
+
+    // Rack # search (single, comma list, range, and optional ±1 neighbor expansion)
+    const rackQuery = String(req.query.rack_query || "").trim();
+    const includeNeighbors =
+      req.query.include_neighbors === "1" ||
+      req.query.include_neighbors === "true" ||
+      req.query.include_neighbors === true;
+
+    const expanded = expandRackQueryTokens(rackQuery, includeNeighbors);
+    if (expanded.allTokens.length > 0) {
+      const tokenClauses = [];
+      for (const tok of expanded.allTokens) {
+        const built = buildSingleRackTokenSql("h.rack_name", tok);
+        if (built) {
+          tokenClauses.push(`(${built.sql})`);
+          filterParams.push(...built.params);
+        }
+      }
+      if (tokenClauses.length > 0) {
+        filterWhere.push(`(${tokenClauses.join(" OR ")})`);
+      }
+    }
+
+    // Interval-overlap date range filtering:
+    // Matches any order whose [assigned_at, COALESCE(released_at, NOW())] overlaps [date_from, date_to]
+    const dateFrom = String(req.query.date_from || "").trim();
+    const dateTo = String(req.query.date_to || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) {
+      filterWhere.push("(h.released_at IS NULL OR h.released_at >= ?)");
+      filterParams.push(`${dateFrom} 00:00:00`);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) {
+      filterWhere.push("h.assigned_at <= ?");
+      filterParams.push(`${dateTo} 23:59:59`);
+    }
+
+    // Occupancy state filter (all | active | released)
+    const occState = String(req.query.occupancy_state || "all").trim().toLowerCase();
+    if (occState === "active") {
+      filterWhere.push("h.released_at IS NULL");
+    } else if (occState === "released") {
+      filterWhere.push("h.released_at IS NOT NULL");
+    }
+
+    // Order ID / Customer search filter
+    const orderQuery = String(
+      req.query.order_query || (req.query.search && req.query.search.value) || ""
+    ).trim();
+    if (orderQuery) {
+      const likeVal = `%${orderQuery}%`;
+      filterWhere.push(
+        `(h.order_code LIKE ? OR h.rack_name LIKE ? OR COALESCE(c.name, '') LIKE ? OR COALESCE(c.first_name, '') LIKE ? OR COALESCE(c.last_name, '') LIKE ? OR COALESCE(c.number, '') LIKE ? OR COALESCE(h.release_reason, '') LIKE ?)`
+      );
+      filterParams.push(likeVal, likeVal, likeVal, likeVal, likeVal, likeVal, likeVal);
+    }
+
+    const fromClause = `
+      FROM tbl_rack_history h
+      LEFT JOIN tbl_order o ON h.order_primary_id = o.id
+      LEFT JOIN tbl_orderstatus os ON o.order_status = os.id
+      LEFT JOIN tbl_customer c ON COALESCE(o.customer_id, h.customer_id) = c.id
+      LEFT JOIN tbl_store st ON h.store_id = st.id
+    `;
+
+    const orderColIdx = parseInt(req.query.order?.[0]?.column, 10);
+    const orderDir = String(req.query.order?.[0]?.dir || "desc").toLowerCase() === "asc" ? "ASC" : "DESC";
+    const columnMap = {
+      0: "h.rack_name",
+      1: "h.order_code",
+      2: "c.last_name",
+      3: "h.assigned_at",
+      4: "h.released_at",
+      5: "h.release_reason",
+    };
+    const orderBySql = columnMap[orderColIdx]
+      ? `${columnMap[orderColIdx]} ${orderDir}, h.id DESC`
+      : "h.assigned_at DESC, h.id DESC";
+
+    const [totalRows, filteredRows, dataRows] = await Promise.all([
+      mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_rack_history h WHERE ${baseWhere.join(" AND ")}`, baseParams),
+      mySqlQury(`SELECT COUNT(*) AS cnt ${fromClause} WHERE ${filterWhere.join(" AND ")}`, filterParams),
+      mySqlQury(
+        `SELECT
+           h.id, h.store_id, h.rack_id, h.rack_name, h.order_primary_id, h.order_code,
+           h.customer_id, h.assigned_at, h.released_at, h.release_reason, h.assigned_by, h.released_by,
+           o.id AS existing_order_id, o.order_status, o.gross_total, o.balance_amount,
+           COALESCE(os.status, '') AS current_order_status,
+           COALESCE(st.name, '') AS store_name,
+           c.name AS customer_name, c.first_name, c.last_name, c.number AS customer_phone
+         ${fromClause}
+         WHERE ${filterWhere.join(" AND ")}
+         ORDER BY ${orderBySql}
+         LIMIT ? OFFSET ?`,
+        [...filterParams, length, start]
+      ),
+    ]);
+
+    const recordsTotal = totalRows && totalRows[0] ? Number(totalRows[0].cnt) : 0;
+    const recordsFiltered = filteredRows && filteredRows[0] ? Number(filteredRows[0].cnt) : 0;
+
+    const formatted = (dataRows || []).map((row) => {
+      const custDisplay =
+        row.last_name && row.first_name
+          ? `${row.last_name}, ${row.first_name}`
+          : row.customer_name || "Unknown Customer";
+
+      let matchType = "exact";
+      if (expanded.neighborTokens.length > 0) {
+        const isExact = expanded.exactTokens.some((t) => matchesRackNameToToken(row.rack_name, t));
+        if (!isExact) {
+          matchType = "neighbor";
+        }
+      }
+
+      return {
+        id: row.id,
+        rack_id: row.rack_id,
+        rack_name: row.rack_name,
+        store_name: row.store_name || "",
+        order_primary_id: row.order_primary_id,
+        order_code: row.order_code,
+        order_exists: Boolean(row.existing_order_id),
+        customer_name: custDisplay,
+        customer_phone: row.customer_phone || "",
+        assigned_at: row.assigned_at,
+        released_at: row.released_at,
+        is_active: row.released_at === null,
+        duration: formatOccupancyDuration(row.assigned_at, row.released_at),
+        release_reason: row.release_reason || (row.released_at === null ? "active" : "released"),
+        current_order_status: row.current_order_status || (row.existing_order_id ? "" : "Deleted"),
+        match_type: matchType,
+      };
+    });
+
+    return res.status(200).json({
+      draw,
+      recordsTotal,
+      recordsFiltered,
+      searched_racks: {
+        exact: expanded.exactTokens,
+        neighbors: expanded.neighborTokens,
+        all: expanded.allTokens,
+      },
+      data: formatted,
+    });
+  } catch (error) {
+    console.error("Error in GET /order/racks/history/data:", error);
+    return res.status(500).json({
+      draw: parseInt(req.query.draw, 10) || 1,
+      recordsTotal: 0,
+      recordsFiltered: 0,
+      data: [],
+      error: "Failed to load rack history.",
+    });
   }
 });
 
@@ -3375,7 +3647,7 @@ router.get("/whatsapp-invoice-payload/:orderId", auth, async (req, res) => {
       success: true,
       orderId: order.id,
       orderCode: order.order_id,
-      customerName: customer ? (customer.name || `${customer.first_name || ''} ${customer.last_name || ''}`.trim()) : "Walk In Customer",
+      customerName: customer ? (customer.name || `${customer.first_name || ''} ${customer.last_name || ''}`.trim()) : "Unknown Customer",
       customerEmail: customer?.email || "",
       phone: rawPhone,
       waNumber,
@@ -3585,6 +3857,10 @@ router.post("/customer/pickup-request", auth, async (req, res) => {
     const readyTimestamp = readyResult.combinedTimestamp;
     const taxRate = parseFloat(store.tax_percent || 0) || 0;
     const todayDateStr = extractLocalDateIso(new Date());
+
+    if (!customer || !(Number(customer.id) > 0)) {
+      return res.status(400).json({ success: false, message: "A valid registered customer is required to create an order." });
+    }
 
     const insertResult = await FullDataInsert(
       `INSERT INTO tbl_order (

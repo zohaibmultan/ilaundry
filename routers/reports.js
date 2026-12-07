@@ -908,7 +908,7 @@ async function getProfitLossData({ store, startdate, enddate }) {
       tbl_order.id,
       tbl_order.order_id,
       DATE_FORMAT(tbl_order.order_date, '%Y-%m-%d') as order_date,
-      COALESCE(tbl_customer.name, 'Walk-in') as customer_name,
+      COALESCE(tbl_customer.name, 'Unknown Customer') as customer_name,
       COALESCE(tbl_store.name, 'Store') as store_name,
       tbl_order.sub_total,
       tbl_order.addon_price,

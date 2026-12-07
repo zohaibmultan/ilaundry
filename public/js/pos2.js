@@ -528,17 +528,11 @@
               );
             } else {
               $("#single-select").html(
-                '<option value="0" ' +
-                  (!res.defaultCustomerId ? "selected" : "") +
-                  " disabled>Select Customer *</option>"
+                '<option value="0" selected disabled>Select Customer *</option>'
               );
             }
             $.each(res.customerList || [], function (index, value) {
-              const isDefault = res.defaultCustomerId && value.id == res.defaultCustomerId;
-              const extra =
-                value.username === "" || value.username === null
-                  ? value.store_name || ""
-                  : value.number || "";
+              const extra = value.number || value.store_name || "";
               const extraText = extra ? " (" + extra + ")" : "";
               $("#single-select").append(
                 '<option value="' +
@@ -553,20 +547,14 @@
                   (value.state || "") +
                   '" data-zipcode="' +
                   (value.zipcode || "") +
-                  '" ' +
-                  (isDefault ? "selected" : "") +
-                  ">" +
+                  '">' +
                   escapeHtml(value.name + extraText) +
                   "</option>"
               );
             });
-            if (res.defaultCustomerId) {
-              $("#single-select").val(res.defaultCustomerId).trigger("change");
-            } else {
-              $("#single-select").val("0");
-            }
+            $("#single-select").val("0");
             if (typeof window.syncPosCustomerDisplay === "function") {
-              window.syncPosCustomerDisplay(res.defaultCustomerId || "0");
+              window.syncPosCustomerDisplay("0");
             }
             $("#coupon_storlist_update").val(storeId);
           },

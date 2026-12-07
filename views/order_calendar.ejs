@@ -440,7 +440,7 @@
         eventRender: function(event, element, view) {
           const ext = event.extendedProps || {};
           const orderCode = event.orderCode || ext.orderCode || (event.orderId ? String(event.orderId) : '');
-          const customerName = event.customerName || ext.customerName || 'Walk-in Customer';
+          const customerName = event.customerName || ext.customerName || 'Unknown Customer';
           const eventType = event.eventType || ext.eventType || (event.id && String(event.id).indexOf('pickup') === 0 ? 'pickup' : 'delivery');
           const isDone = (eventType === 'pickup') ?
             (event.isPickedUp === true || ext.isPickedUp === true || String(event.isPickedUp) === '1' || String(ext.isPickedUp) === '1') :

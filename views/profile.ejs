@@ -11,17 +11,43 @@
 
     <!--********** Content body start **********-->
     <div class="content-body">
-        <div class="container-fluid" style="min-height: 100vh; padding-bottom: 60px;">
+        <div class="container-fluid pb-5">
 
             <%
-              let userDisplayName = accessdata?.topbardata?.name || 'Administrator';
+              const isCustomer = (accessdata?.logas === 'custmor');
+              const cust = (isCustomer && typeof customerProfile !== 'undefined' && customerProfile)
+                ? customerProfile
+                : (accessdata?.topbardata || {});
+              const cTypes = (typeof customerTypes !== 'undefined' && Array.isArray(customerTypes)) ? customerTypes : [];
+              const cPrefs = (typeof communicationPreferences !== 'undefined' && Array.isArray(communicationPreferences)) ? communicationPreferences : [];
+
+              // Resolve partitioned First / Last Name safely even for legacy records
+              let custFirstName = (cust.first_name || '').trim();
+              let custLastName = (cust.last_name || '').trim();
+              if (isCustomer && !custFirstName && !custLastName && cust.name) {
+                const rawN = String(cust.name).trim();
+                if (rawN.includes(',')) {
+                  const pts = rawN.split(',');
+                  custLastName = pts[0].trim();
+                  custFirstName = pts.slice(1).join(',').trim();
+                } else {
+                  const pts = rawN.split(/\s+/);
+                  custFirstName = pts[0] || '';
+                  custLastName = pts.slice(1).join(' ') || '';
+                }
+              }
+
+              let userDisplayName = isCustomer
+                ? ((custLastName && custFirstName) ? (custLastName + ', ' + custFirstName) : (cust.name || 'Customer'))
+                : (accessdata?.topbardata?.name || 'Administrator');
               let userRoleName = accessdata?.roll?.roll || '';
-              let defaultAvatar = accessdata?.logas === 'custmor' ? '/images/profile-default.png' : '/images/default.png';
-              let userAvatarImg = (accessdata?.topbardata?.img && accessdata.topbardata.img.trim() !== '' && accessdata.topbardata.img !== 'default.png')
-                ? ('/uploads/' + accessdata.topbardata.img)
+              let defaultAvatar = isCustomer ? '/images/profile-default.png' : '/images/default.png';
+              const rawImg = isCustomer ? (cust.img || accessdata?.topbardata?.img) : accessdata?.topbardata?.img;
+              let userAvatarImg = (rawImg && String(rawImg).trim() !== '' && rawImg !== 'default.png')
+                ? ('/uploads/' + rawImg)
                 : defaultAvatar;
 
-              if (accessdata?.logas === 'custmor') {
+              if (isCustomer) {
                 userRoleName = userRoleName || 'Customer';
               } else if (accessdata?.topbardata?.is_staff != 0) {
                 userRoleName = userRoleName || 'Staff';
@@ -30,6 +56,8 @@
               } else {
                 userRoleName = userRoleName || 'Master Admin';
               }
+
+              const storeLabel = (isCustomer ? cust.store_name : null) || accessdata?.topbardata?.store_name || accessdata?.topbardata?.store || '';
             %>
 
             <!-- Page Header Card -->
@@ -42,7 +70,9 @@
                                     <i class="fa fa-user-circle text-primary me-2"></i><%= language.Profile || 'My Profile' %>
                                 </h3>
                                 <p class="text-muted mb-0 fs-13">
-                                    <%= language.Profile_Subtitle || 'Manage your account credentials, contact information, and profile photo' %>
+                                    <%= isCustomer
+                                      ? (language.Customer_Profile_Subtitle || 'Manage your personal details, pickup/delivery address, service preferences, and login credentials')
+                                      : (language.Profile_Subtitle || 'Manage your account credentials, contact information, and profile photo') %>
                                 </p>
                             </div>
                             <div class="d-flex align-items-center gap-2">
@@ -81,104 +111,349 @@
                                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-12">
                                     <%= userRoleName %>
                                 </span>
-                                <% if (accessdata?.topbardata?.store_name || accessdata?.topbardata?.store) { %>
+                                <% if (storeLabel) { %>
                                     <div class="text-muted small mt-1">
                                         <i class="fa fa-store me-1 text-muted"></i>
-                                        <%= accessdata?.topbardata?.store_name || accessdata?.topbardata?.store %>
+                                        <%= storeLabel %>
                                     </div>
                                 <% } %>
                             </div>
 
-                            <% const formAction = (accessdata?.logas === 'custmor') ? '/updatecustompro' : '/updatestaff'; %>
+                            <% const formAction = isCustomer ? '/updatecustompro' : '/updatestaff'; %>
 
-                            <form action="<%= formAction %>" method="POST" enctype="multipart/form-data">
-                                <div class="row g-3">
-                                    <!-- Full Name -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Name || 'Full Name' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
-                                            <input type="text" class="form-control" name="name"
-                                                value="<%= accessdata?.topbardata?.name || '' %>"
-                                                placeholder="Enter full name" required>
+                            <form id="profileUpdateForm" action="<%= formAction %>" method="POST" enctype="multipart/form-data">
+                                <% if (isCustomer) { %>
+                                    <!-- SECTION 1: Personal & Contact Details -->
+                                    <div class="mb-4">
+                                        <h6 class="fw-bold text-uppercase text-primary small mb-3 d-flex align-items-center gap-2">
+                                            <i class="fa fa-id-card"></i>
+                                            <span><%= language.Personal_Details || 'Personal & Contact Details' %></span>
+                                        </h6>
+                                        <div class="row g-3">
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_first_name">
+                                                    <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
+                                                    <input type="text" class="form-control" id="cust_first_name" name="first_name"
+                                                        value="<%= custFirstName %>" placeholder="Enter first name" required>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_last_name">
+                                                    <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
+                                                    <input type="text" class="form-control" id="cust_last_name" name="last_name"
+                                                        value="<%= custLastName %>" placeholder="Enter last name" required>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_number">
+                                                    <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-phone"></i></span>
+                                                    <input type="text" class="form-control" id="cust_number" name="number"
+                                                        value="<%= cust.number || '' %>" placeholder="Enter phone number" required>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_email">
+                                                    <%= language.Email || 'Email Address' %>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-envelope"></i></span>
+                                                    <input type="email" class="form-control" id="cust_email" name="email"
+                                                        value="<%= cust.email || '' %>" placeholder="Enter email address (optional)">
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_dob">
+                                                    <%= language.Date_of_Birth || 'Date of Birth' %>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-calendar-alt"></i></span>
+                                                    <input type="date" class="form-control" id="cust_dob" name="dob"
+                                                        value="<%= cust.dob_formatted || '' %>">
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="profile_image_input">
+                                                    <%= language.Choose_a_photo || 'Profile Photo' %>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-image"></i></span>
+                                                    <input type="file" class="form-control" id="profile_image_input" name="image"
+                                                        accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
+                                                </div>
+                                                <small class="text-muted fs-12 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to keep current photo.</small>
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- Contact Number -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-phone"></i></span>
-                                            <input type="text" class="form-control" name="number"
-                                                value="<%= accessdata?.topbardata?.number || '' %>"
-                                                placeholder="Enter contact number" required>
+                                    <hr class="my-4">
+
+                                    <!-- SECTION 2: Address Details -->
+                                    <div class="mb-4">
+                                        <h6 class="fw-bold text-uppercase text-primary small mb-3 d-flex align-items-center gap-2">
+                                            <i class="fa fa-map-marker-alt"></i>
+                                            <span><%= language.Address_Details || 'Address Details' %></span>
+                                        </h6>
+                                        <div class="row g-3">
+                                            <div class="col-12">
+                                                <label class="form-label fw-semibold" for="cust_address">
+                                                    <%= language.Street_Address || 'Street Address' %> <span class="text-danger">*</span>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-home"></i></span>
+                                                    <input type="text" class="form-control" id="cust_address" name="address"
+                                                        value="<%= cust.address || '' %>" placeholder="House/Apt #, Street Name" required>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-5">
+                                                <label class="form-label fw-semibold" for="cust_city">
+                                                    <%= language.City || 'City' %> <span class="text-danger">*</span>
+                                                </label>
+                                                <input type="text" class="form-control" id="cust_city" name="city"
+                                                    value="<%= cust.city || '' %>" placeholder="Enter city" required>
+                                            </div>
+
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-semibold" for="cust_state">
+                                                    <%= language.State || 'State / Province' %> <span class="text-danger">*</span>
+                                                </label>
+                                                <input type="text" class="form-control" id="cust_state" name="state"
+                                                    value="<%= cust.state || '' %>" placeholder="Enter state" required>
+                                            </div>
+
+                                            <div class="col-md-3">
+                                                <label class="form-label fw-semibold" for="cust_zipcode">
+                                                    <%= language.Zip_Code || 'Zip / Postal Code' %>
+                                                </label>
+                                                <input type="text" class="form-control" id="cust_zipcode" name="zipcode"
+                                                    value="<%= cust.zipcode || '' %>" placeholder="Zip code">
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- Email Address -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
-                                            <input type="email" class="form-control" name="email"
-                                                value="<%= accessdata?.topbardata?.email || '' %>"
-                                                placeholder="Enter email address" required>
+                                    <hr class="my-4">
+
+                                    <!-- SECTION 3: Service & Communication Preferences -->
+                                    <div class="mb-4">
+                                        <h6 class="fw-bold text-uppercase text-primary small mb-3 d-flex align-items-center gap-2">
+                                            <i class="fa fa-sliders-h"></i>
+                                            <span><%= language.Preferences || 'Service & Communication Preferences' %></span>
+                                        </h6>
+                                        <div class="row g-3">
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_service_type">
+                                                    <%= language.Preferred_Service_Type || 'Preferred Service Type' %>
+                                                </label>
+                                                <select class="form-select" id="cust_service_type" name="customer_type">
+                                                    <% if (cTypes.length > 0) { %>
+                                                        <% cTypes.forEach(function(ct) { %>
+                                                            <option value="<%= ct.name %>" <%= String(cust.customer_type || '') === String(ct.name) ? 'selected' : '' %>>
+                                                                <%= ct.name %><%= ct.description ? ' — ' + ct.description : '' %>
+                                                            </option>
+                                                        <% }) %>
+                                                    <% } else { %>
+                                                        <option value="<%= cust.customer_type || 'Counter • Counter' %>" selected><%= cust.customer_type || 'Counter • Counter' %></option>
+                                                    <% } %>
+                                                </select>
+                                            </div>
+
+                                            <div class="col-md-6">
+                                                <label class="form-label fw-semibold" for="cust_comm_pref">
+                                                    <%= language.Communication_Preference || 'Communication Preference' %>
+                                                </label>
+                                                <select class="form-select" id="cust_comm_pref" name="communication_preference_id">
+                                                    <option value="">-- Select Preference --</option>
+                                                    <% cPrefs.forEach(function(pref) { %>
+                                                        <option value="<%= pref.id %>" <%= Number(cust.communication_preference_id) === Number(pref.id) ? 'selected' : '' %>>
+                                                            <%= pref.name %><%= pref.description ? ' — ' + pref.description : '' %>
+                                                        </option>
+                                                    <% }) %>
+                                                </select>
+                                            </div>
+
+                                            <div class="col-12">
+                                                <div class="border rounded-3 py-2 px-3 bg-light-subtle w-100">
+                                                    <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                                        <input class="form-check-input" type="checkbox" role="switch" id="cust_sms_opt_in" name="sms_opt_in" value="1"
+                                                            <%= Number(cust.sms_opt_in) === 1 ? 'checked' : '' %>>
+                                                        <label class="form-check-label fw-semibold small mb-0" for="cust_sms_opt_in">
+                                                            Receive SMS order status notifications
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-12">
+                                                <label class="form-label fw-semibold" for="cust_memo">
+                                                    <%= language.Special_Instructions || 'Special Instructions / Delivery Notes' %>
+                                                </label>
+                                                <textarea class="form-control" id="cust_memo" name="memo" rows="2"
+                                                    placeholder="e.g. Gate code, starch preference, leave at front desk..."><%= cust.memo || '' %></textarea>
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <!-- Profile Photo Upload -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Choose_a_photo || 'Profile Photo' %>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-image"></i></span>
-                                            <input type="file" class="form-control" id="profile_image_input" name="image"
-                                                accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                        </div>
-                                        <small class="text-muted fs-12 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to retain current avatar.</small>
-                                    </div>
+                                    <hr class="my-4">
 
-                                    <!-- Username -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Username || 'Username' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-at"></i></span>
-                                            <input type="text" class="form-control" name="username"
-                                                value="<%= accessdata?.topbardata?.username || '' %>"
-                                                placeholder="Enter username" required autocomplete="off">
-                                        </div>
-                                    </div>
+                                    <!-- SECTION 4: Account Credentials -->
+                                    <div>
+                                        <h6 class="fw-bold text-uppercase text-primary small mb-3 d-flex align-items-center gap-2">
+                                            <i class="fa fa-lock"></i>
+                                            <span><%= language.Account_Credentials || 'Account Credentials' %></span>
+                                        </h6>
+                                        <div class="row g-3">
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-semibold" for="cust_username">
+                                                    <%= language.Username || 'Username' %>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-at"></i></span>
+                                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_username" name="username"
+                                                        value="<%= cust.username || '' %>" readonly tabindex="-1" aria-readonly="true">
+                                                </div>
+                                                <small class="text-muted fs-12 d-block mt-1"><i class="fa fa-lock me-1"></i>Username cannot be changed.</small>
+                                            </div>
 
-                                    <!-- Password (Leave blank to keep unchanged) -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Password || 'New Password' %>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-lock"></i></span>
-                                            <input type="password" class="form-control" id="profile_password" name="password"
-                                                placeholder="Leave blank to keep current password" autocomplete="new-password">
-                                            <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
-                                                <i class="fa fa-eye"></i>
-                                            </button>
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-semibold" for="profile_password">
+                                                    <%= language.Password || 'New Password' %>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                                    <input type="password" class="form-control" id="profile_password" name="password"
+                                                        placeholder="Leave blank to keep current" autocomplete="new-password">
+                                                    <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                        <i class="fa fa-eye"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div class="col-md-4">
+                                                <label class="form-label fw-semibold" for="profile_confirm_password">
+                                                    <%= language.Confirm_Password || 'Confirm New Password' %>
+                                                </label>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                                    <input type="password" class="form-control" id="profile_confirm_password" name="confirm_password"
+                                                        placeholder="Re-enter new password" autocomplete="new-password">
+                                                    <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('profile_confirm_password', this)" title="Toggle visibility">
+                                                        <i class="fa fa-eye"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="col-12">
+                                                <small class="text-muted fs-12">Leave password fields blank if you do not want to change your password (minimum 6 characters if changing).</small>
+                                                <div id="profile_password_mismatch" class="text-danger small fw-semibold mt-1 d-none">
+                                                    <i class="fa fa-exclamation-triangle me-1"></i>New Password and Confirm Password do not match.
+                                                </div>
+                                            </div>
                                         </div>
-                                        <small class="text-muted fs-12 d-block mt-1">Only fill this field if you want to change your password.</small>
                                     </div>
-                                </div>
+                                <% } else { %>
+                                    <!-- Admin / Store / Staff Profile Form -->
+                                    <div class="row g-3">
+                                        <!-- Full Name -->
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                <%= language.Name || 'Full Name' %> <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
+                                                <input type="text" class="form-control" name="name"
+                                                    value="<%= accessdata?.topbardata?.name || '' %>"
+                                                    placeholder="Enter full name" required>
+                                            </div>
+                                        </div>
+
+                                        <!-- Contact Number -->
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-phone"></i></span>
+                                                <input type="text" class="form-control" name="number"
+                                                    value="<%= accessdata?.topbardata?.number || '' %>"
+                                                    placeholder="Enter contact number" required>
+                                            </div>
+                                        </div>
+
+                                        <!-- Email Address -->
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-envelope"></i></span>
+                                                <input type="email" class="form-control" name="email"
+                                                    value="<%= accessdata?.topbardata?.email || '' %>"
+                                                    placeholder="Enter email address" required>
+                                            </div>
+                                        </div>
+
+                                        <!-- Profile Photo Upload -->
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                <%= language.Choose_a_photo || 'Profile Photo' %>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-image"></i></span>
+                                                <input type="file" class="form-control" id="profile_image_input" name="image"
+                                                    accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
+                                            </div>
+                                            <small class="text-muted fs-12 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to retain current avatar.</small>
+                                        </div>
+
+                                        <!-- Username (Read-only) -->
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                <%= language.Username || 'Username' %>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-at"></i></span>
+                                                <input type="text" class="form-control bg-light-subtle text-muted" name="username"
+                                                    value="<%= accessdata?.topbardata?.username || '' %>"
+                                                    readonly tabindex="-1" aria-readonly="true">
+                                            </div>
+                                            <small class="text-muted fs-12 d-block mt-1"><i class="fa fa-lock me-1"></i>Username cannot be changed.</small>
+                                        </div>
+
+                                        <!-- Password (Leave blank to keep unchanged) -->
+                                        <div class="col-md-6">
+                                            <label class="form-label fw-semibold">
+                                                <%= language.Password || 'New Password' %>
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                                <input type="password" class="form-control" id="profile_password" name="password"
+                                                    placeholder="Leave blank to keep current password" autocomplete="new-password">
+                                                <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                    <i class="fa fa-eye"></i>
+                                                </button>
+                                            </div>
+                                            <small class="text-muted fs-12 d-block mt-1">Only fill this field if you want to change your password.</small>
+                                        </div>
+                                    </div>
+                                <% } %>
 
                                 <hr class="my-4">
 
                                 <div class="d-flex justify-content-end align-items-center gap-2">
-                                    <a href="/index" class="btn btn-light px-4">
+                                    <a href="/index" class="btn btn-outline-secondary px-4">
                                         <%= language.Cancel || 'Cancel' %>
                                     </a>
                                     <button class="btn btn-primary px-4 fw-semibold shadow-sm" type="submit">
@@ -236,6 +511,31 @@
                 icon.classList.add('fa-eye');
             }
         }
+
+        // Client-side password confirmation guard for customer profile form
+        document.getElementById('profileUpdateForm')?.addEventListener('submit', function(e) {
+            const pw = document.getElementById('profile_password');
+            const confirmPw = document.getElementById('profile_confirm_password');
+            const mismatchEl = document.getElementById('profile_password_mismatch');
+            if (!pw || !confirmPw) return;
+
+            if (pw.value.length > 0) {
+                if (pw.value.length < 6) {
+                    e.preventDefault();
+                    if (typeof toastr !== 'undefined') toastr.warning('New password must be at least 6 characters.');
+                    pw.focus();
+                    return false;
+                }
+                if (pw.value !== confirmPw.value) {
+                    e.preventDefault();
+                    if (mismatchEl) mismatchEl.classList.remove('d-none');
+                    if (typeof toastr !== 'undefined') toastr.warning('New Password and Confirm Password do not match.');
+                    confirmPw.focus();
+                    return false;
+                }
+            }
+            if (mismatchEl) mismatchEl.classList.add('d-none');
+        });
     </script>
 </body>
 

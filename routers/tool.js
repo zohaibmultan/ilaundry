@@ -16,6 +16,11 @@ var {
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
 const { invalidateMultiLanguageCache } = require("../middelwer/language");
 const {
+  getStoreCloneSummary,
+  cloneStoreSetupData,
+  formatCloneSummaryMessage,
+} = require("../middelwer/storeCloneHelper");
+const {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
   getEffectiveNotificationSettings,
@@ -35,6 +40,22 @@ const {
 function normalizePermValue(val) {
   if (!val) return "";
   return Array.isArray(val) ? val.filter(Boolean).join(",") : String(val);
+}
+
+function normalizeServiceZipcodes(rawServiceZips, fallbackZip) {
+  const source = (rawServiceZips !== undefined && rawServiceZips !== null && String(rawServiceZips).trim() !== "")
+    ? String(rawServiceZips)
+    : String(fallbackZip || "");
+  const seen = new Set();
+  const tokens = [];
+  source.split(/[,;\n]+/).forEach((part) => {
+    const clean = part.trim();
+    if (clean && !seen.has(clean.toLowerCase())) {
+      seen.add(clean.toLowerCase());
+      tokens.push(clean);
+    }
+  });
+  return tokens.join(", ");
 }
 
 function buildRoleCopyFields(roleRow, fallbacks = {}) {
@@ -593,11 +614,8 @@ router.get("/storesetting", auth, async (req, res) => {
 
     if (targetStoreId && targetStoreId !== " " && targetStoreId != 0) {
       storedata = await DataFind(`
-        SELECT
-        tbl_store.*,
-        tbl_customer.name AS customer_name
+        SELECT tbl_store.*
         FROM tbl_store
-        LEFT JOIN tbl_customer ON tbl_customer.store_id = tbl_store.id AND tbl_customer.approved = 1 AND tbl_customer.delet_flage = 0 AND (tbl_customer.username IS NULL OR tbl_customer.username = '' OR tbl_customer.name LIKE '%Walk%in%')
         WHERE tbl_store.id = ${targetStoreId} AND tbl_store.status = 1 LIMIT 1
       `);
 
@@ -743,7 +761,6 @@ router.post(
           district,
           zip_code,
           address,
-          walkincustome,
           contact_first_name,
           contact_last_name,
           contact_phone,
@@ -789,13 +806,12 @@ router.post(
         const twilioAuthToken = (req.body.twilio_auth_token || "").trim().replace(/'/g, "\\'");
         const twilioPhoneNo = (req.body.twilio_phone_no || "").trim().replace(/'/g, "\\'");
 
-        const defaultCustomerEnabled = (req.body.default_customer_enabled == "1" || req.body.default_customer_enabled === "on" || req.body.default_customer_enabled === 1) ? 1 : 0;
-
         const safeContactFName = (contact_first_name || "").trim().replace(/'/g, "\\'");
         const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
         const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
         const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
         const safeDistrict = (district || "").trim().replace(/'/g, "\\'");
+        const safeServiceZipcodes1 = normalizeServiceZipcodes(req.body.service_zipcodes, zip_code).replace(/'/g, "\\'");
         const safeOrderPrefix = (req.body.order_prefix || "A").trim().toUpperCase().slice(0, 4).replace(/'/g, "\\'") || "A";
 
         const rawOverrideRate1 = parseFloat(req.body.override_rate_percent);
@@ -815,7 +831,7 @@ router.post(
 
         const storeUpdate = await DataUpdate(
           "tbl_store",
-          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate1}, pos_image_size=${storePosImageSizeSQL}, show_pos_addon_total=${storeShowAddonTotalSQL}, country='${country}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', store_email='${store_email}', store_tax_number='${tax_number}', address='${address}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=${defaultCustomerEnabled}, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
+          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate1}, pos_image_size=${storePosImageSizeSQL}, show_pos_addon_total=${storeShowAddonTotalSQL}, country='${country}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes1}', store_email='${store_email}', store_tax_number='${tax_number}', address='${address}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
           `id=${dataid}`,
           req.hostname,
           req.protocol,
@@ -824,30 +840,6 @@ router.post(
         if (storeUpdate === -1) {
           req.flash("error", "Action failed, please check input and try again");
           return res.redirect("back");
-        }
-
-        if (defaultCustomerEnabled === 1 && walkincustome && walkincustome.trim().length > 0) {
-          const safeWalkInName = walkincustome.trim().replace(/'/g, "\\'");
-          const existingWalkIn = await DataFind(
-            `SELECT id FROM tbl_customer WHERE store_ID = '${dataid}' AND approved = 1 AND delet_flage = 0 AND (username IS NULL OR username = '' OR name LIKE '%Walk%in%') ORDER BY id ASC LIMIT 1`
-          );
-          if (existingWalkIn.length > 0) {
-            await DataUpdate(
-              "tbl_customer",
-              `name='${safeWalkInName}'`,
-              `id=${existingWalkIn[0].id}`,
-              req.hostname,
-              req.protocol,
-            );
-          } else {
-            await DataInsert(
-              "tbl_customer",
-              `name, store_ID, reffstore, approved, delet_flage`,
-              `'${safeWalkInName}', '${dataid}', '${dataid}', 1, 0`,
-              req.hostname,
-              req.protocol,
-            );
-          }
         }
 
         // const adminUpdate = await DataUpdate(
@@ -1253,9 +1245,8 @@ router.get("/approvedshop/:id", auth, async (req, res) => {
                                       `);
     if (rolldetail[0].rollType === "master") {
       var storedata = await DataFind(
-        `SELECT tbl_store.*, tbl_customer.name AS customer_name
+        `SELECT tbl_store.*
          FROM tbl_store
-         LEFT JOIN tbl_customer ON tbl_customer.store_ID = tbl_store.id AND tbl_customer.approved = 1 AND tbl_customer.delet_flage = 0 AND (tbl_customer.username IS NULL OR tbl_customer.username = '' OR tbl_customer.name LIKE '%Walk%in%')
          WHERE tbl_store.id = ${req.params.id} LIMIT 1`,
       );
 
@@ -1340,7 +1331,6 @@ router.post(
           address,
           status,
           roll,
-          walkincustome,
           contact_first_name,
           contact_last_name,
           contact_phone,
@@ -1396,13 +1386,12 @@ router.post(
         const twilioAuthToken = (req.body.twilio_auth_token || "").trim().replace(/'/g, "\\'");
         const twilioPhoneNo = (req.body.twilio_phone_no || "").trim().replace(/'/g, "\\'");
 
-        const defaultCustomerEnabled = (req.body.default_customer_enabled == "1" || req.body.default_customer_enabled === "on" || req.body.default_customer_enabled === 1) ? 1 : 0;
-
         const safeContactFName = (contact_first_name || "").trim().replace(/'/g, "\\'");
         const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
         const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
         const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
         const safeDistrict = (district || "").trim().replace(/'/g, "\\'");
+        const safeServiceZipcodes2 = normalizeServiceZipcodes(req.body.service_zipcodes, zip_code).replace(/'/g, "\\'");
         const safeOrderPrefix = (req.body.order_prefix || "A").trim().toUpperCase().slice(0, 4).replace(/'/g, "\\'") || "A";
 
         const rawOverrideRate2 = parseFloat(req.body.override_rate_percent);
@@ -1422,7 +1411,7 @@ router.post(
 
         const storeUpdate = await DataUpdate(
           "tbl_store",
-          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate2}, pos_image_size=${storePosImageSizeSQL2}, show_pos_addon_total=${storeShowAddonTotalSQL2}, country='${country}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', store_email='${store_email}', store_tax_number='${tax_number}', address='${address}', status=${status}, roll_ID=${roll}, logo='${imgFiled}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=${defaultCustomerEnabled}, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
+          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate2}, pos_image_size=${storePosImageSizeSQL2}, show_pos_addon_total=${storeShowAddonTotalSQL2}, country='${country}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes2}', store_email='${store_email}', store_tax_number='${tax_number}', address='${address}', status=${status}, roll_ID=${roll}, logo='${imgFiled}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
           `id=${dataid}`,
           req.hostname,
           req.protocol,
@@ -1430,30 +1419,6 @@ router.post(
         if (storeUpdate === -1) {
           req.flash("error", "Action failed, please check input and try again");
           return res.redirect("back");
-        }
-
-        if (defaultCustomerEnabled === 1 && walkincustome && walkincustome.trim().length > 0) {
-          const safeWalkInName = walkincustome.trim().replace(/'/g, "\\'");
-          const existingWalkIn = await DataFind(
-            `SELECT id FROM tbl_customer WHERE store_ID = '${dataid}' AND approved = 1 AND delet_flage = 0 AND (username IS NULL OR username = '' OR name LIKE '%Walk%in%') ORDER BY id ASC LIMIT 1`
-          );
-          if (existingWalkIn.length > 0) {
-            await DataUpdate(
-              "tbl_customer",
-              `name='${safeWalkInName}'`,
-              `id=${existingWalkIn[0].id}`,
-              req.hostname,
-              req.protocol,
-            );
-          } else {
-            await DataInsert(
-              "tbl_customer",
-              `name, store_ID, reffstore, approved, delet_flage`,
-              `'${safeWalkInName}', '${dataid}', '${dataid}', 1, 0`,
-              req.hostname,
-              req.protocol,
-            );
-          }
         }
 
         const adminid = await DataFind(
@@ -1611,8 +1576,12 @@ router.get("/addshop", auth, async (req, res) => {
       const rolldata = await DataFind(
         "select * from tbl_roll where delet_flage =0 ",
       );
-      res.render("shop_add_admin", {
+      const existingStores = await DataFind(
+        "SELECT id, name FROM tbl_store WHERE delete_flage = 0 ORDER BY name ASC",
+      );
+      return res.render("shop_add_admin", {
         rolldata,
+        existingStores: existingStores || [],
         accessdata,
         language: req.language_data,
         language_name: req.language_name,
@@ -1622,7 +1591,41 @@ router.get("/addshop", auth, async (req, res) => {
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /tool/addshop:", error);
+    req.flash("error", "Failed to load Add Store form.");
+    return res.redirect("/tool/storelist");
+  }
+});
+
+// Live preview counts of catalog/setup data available to import from an existing store
+router.get("/store-clone-summary/:storeId", auth, async (req, res) => {
+  try {
+    const { roll, loginas } = req.user;
+    if (loginas == 0) {
+      return res.status(403).json({ success: false, message: "Unauthorized" });
+    }
+    const rolldetail = await DataFind(`
+      SELECT sr.*, r.roll_status, r.rollType
+      FROM tbl_staff_roll sr
+      JOIN tbl_roll r ON sr.main_roll_id = r.id
+      WHERE sr.id = ${roll}
+    `);
+    if (!rolldetail || !rolldetail.length || !String(rolldetail[0].branch_n_store || "").includes("write")) {
+      return res.status(403).json({ success: false, message: "Unauthorized" });
+    }
+
+    const result = await getStoreCloneSummary(req.params.storeId);
+    if (!result) {
+      return res.status(404).json({ success: false, message: "Source store not found." });
+    }
+    return res.status(200).json({
+      success: true,
+      store: result.store,
+      summary: result.summary,
+    });
+  } catch (error) {
+    console.error("Error in GET /tool/store-clone-summary/:storeId:", error);
+    return res.status(500).json({ success: false, message: "Failed to load source store summary." });
   }
 });
 
@@ -1662,7 +1665,6 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         address,
         roll: rollid,
         status,
-        walkincustome,
         contact_first_name,
         contact_last_name,
         contact_phone,
@@ -1764,11 +1766,12 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
 
       const rawOverrideRate3 = parseFloat(req.body.override_rate_percent);
       const safeOverrideRate3 = (!isNaN(rawOverrideRate3) && rawOverrideRate3 >= 0) ? rawOverrideRate3 : 10;
+      const safeServiceZipcodes3 = normalizeServiceZipcodes(req.body.service_zipcodes, zip_code).replace(/'/g, "\\'");
 
       const newstore = await DataInsert(
         `tbl_store`,
-        `name,order_prefix,logo,mobile_number,username,password,shop_commission,tax_percent,override_rate_percent,country,state,city,district,zipcode,store_email,store_tax_number,address,admin_id,status,roll_ID,contact_first_name,contact_last_name,contact_phone,contact_email`,
-        `'${name}','${safeOrderPrefix}','${logo}','${number}','${username}','${hashpass}',${commission},${taxpercent},${safeOverrideRate3},'${country} ','${state}','${city}','${safeDistrict}','${zip_code}','${store_email}',
+        `name,order_prefix,logo,mobile_number,username,password,shop_commission,tax_percent,override_rate_percent,country,state,city,district,zipcode,service_zipcodes,store_email,store_tax_number,address,admin_id,status,roll_ID,contact_first_name,contact_last_name,contact_phone,contact_email`,
+        `'${name}','${safeOrderPrefix}','${logo}','${number}','${username}','${hashpass}',${commission},${taxpercent},${safeOverrideRate3},'${country} ','${state}','${city}','${safeDistrict}','${zip_code}','${safeServiceZipcodes3}','${store_email}',
         '${tax_number}','${address} ',${newid},${status},${rollid},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
         req.hostname,
         req.protocol,
@@ -1855,48 +1858,52 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         }
       }
 
-      // const walkinCustomerInsert = await DataFind(`
-      //                                   INSERT INTO tbl_customer (
-      //                                     name, number, email, address, taxnumber,
-      //                                     username, password, store_ID, reffstore, approved, delet_flage
-      //                                   ) VALUES (
-      //                                     '${
-      //                                       walkincustome.length > 0
-      //                                         ? walkincustome
-      //                                         : "Walk In Customer"
-      //                                     }', NULL, NULL, NULL, NULL,
-      //                                     NULL, NULL, ${newstore.insertId}, ${
-      //   newstore.insertId
-      // }, "1", 0
-      //                                   )
-      //                                 `
-      // );
+      const isCheckedFlag = (v) => v === "1" || v === "on" || v === true || v === 1 || v === "true";
+      const importFromStoreId = parseInt(req.body.import_from_store_id, 10) || 0;
+      let cloneSuccessSuffix = "";
 
-      const walkinCustomerInsert = await DataInsert(
-        `tbl_customer`,
-        `name, number, email, address, taxnumber,username, password, store_ID, reffstore, approved, delet_flage`,
-        `'${
-          walkincustome.length > 0 ? walkincustome : "Walk In Customer"
-        }', NULL, NULL, NULL, NULL, NULL, NULL, ${newstore.insertId}, ${
-          newstore.insertId
-        }, "1", 0`,
-        req.hostname,
-        req.protocol,
-      );
+      if (importFromStoreId > 0 && importFromStoreId !== Number(newstore.insertId)) {
+        const srcStoreRows = await DataFind(
+          `SELECT id, name FROM tbl_store WHERE id = ${importFromStoreId} AND delete_flage = 0 LIMIT 1`,
+        );
+        if (srcStoreRows && srcStoreRows.length > 0) {
+          const cloneResult = await cloneStoreSetupData({
+            sourceStoreId: importFromStoreId,
+            targetStoreId: Number(newstore.insertId),
+            targetStoreName: name,
+            options: {
+              importJobTypes: isCheckedFlag(req.body.import_job_types),
+              importServices: isCheckedFlag(req.body.import_services),
+              importJobPrices: isCheckedFlag(req.body.import_job_prices),
+              importAddons: isCheckedFlag(req.body.import_addons),
+              importAccounts: isCheckedFlag(req.body.import_accounts),
+              importRacks: isCheckedFlag(req.body.import_racks),
+              importExpenseCategories: isCheckedFlag(req.body.import_expense_categories),
+              importStoreSettings: isCheckedFlag(req.body.import_store_settings),
+            },
+          });
 
-      if (walkinCustomerInsert == -1) {
-        req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
+          if (cloneResult && cloneResult.success) {
+            cloneSuccessSuffix = formatCloneSummaryMessage(srcStoreRows[0].name, cloneResult.counts);
+          } else {
+            req.flash(
+              "error",
+              `Store created, but importing setup data failed: ${(cloneResult && cloneResult.message) || "Unknown error"}`,
+            );
+          }
+        }
       }
 
-      req.flash("success", "New Shop Resiter success fully !!!!");
-      res.redirect("/tool/storelist");
+      req.flash("success", `New Store created successfully!${cloneSuccessSuffix}`);
+      return res.redirect("/tool/storelist");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in POST /tool/shopregister:", error);
+    req.flash("error", "An unexpected error occurred while creating the store.");
+    return res.redirect("/tool/storelist");
   }
 });
 
@@ -3287,7 +3294,7 @@ router.get("/test-print-invoice", auth, async (req, res) => {
     <div style="margin: 8px 0; font-size: 0.9em;">
       <div><strong>Order:</strong> #TEST-INV001</div>
       <div><strong>Date:</strong> ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}</div>
-      <div><strong>Customer:</strong> John Doe (Walk-in)</div>
+      <div><strong>Customer:</strong> John Doe</div>
       <div><strong>Cashier:</strong> Admin Staff</div>
     </div>
 

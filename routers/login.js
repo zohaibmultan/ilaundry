@@ -14,6 +14,7 @@ var {
   DataInsert,
   DataFind,
 } = require("../middelwer/databaseQurey");
+const { mySqlQury } = require("../middelwer/db");
 const { getEffectiveReadySchedule } = require("../middelwer/readyScheduleHelper");
 const {
   resolveCustomerStoreContext,
@@ -547,10 +548,51 @@ router.get("/register", async (req, res) => {
   );
   const CountryCode = Object.values(myCountryCodesObject);
 
+  const activeStoresRaw = await DataFind(
+    "SELECT id, name, city, state, zipcode, service_zipcodes FROM tbl_store WHERE status = 1 AND (delete_flage = 0 OR delete_flage IS NULL) ORDER BY id ASC",
+  );
+
+  const parseZipTokens = (rawZips, fallbackZip) => {
+    const src = (rawZips !== undefined && rawZips !== null && String(rawZips).trim() !== "")
+      ? String(rawZips)
+      : String(fallbackZip || "");
+    const seen = new Set();
+    const list = [];
+    src.split(/[,;\n]+/).forEach((part) => {
+      const clean = part.trim();
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        list.push(clean);
+      }
+    });
+    return list;
+  };
+
+  const serviceZipEntries = [];
+  const seenStoreZipPairs = new Set();
+  const enrichedStores = (activeStoresRaw || []).map((st) => {
+    const zipList = parseZipTokens(st.service_zipcodes, st.zipcode);
+    zipList.forEach((z) => {
+      const pairKey = `${st.id}::${z.toLowerCase()}`;
+      if (!seenStoreZipPairs.has(pairKey)) {
+        seenStoreZipPairs.add(pairKey);
+        serviceZipEntries.push({
+          zip: z,
+          storeId: st.id,
+          storeName: st.name || "",
+          city: st.city || "",
+          state: st.state || "",
+        });
+      }
+    });
+    return {
+      ...st,
+      service_zip_list: zipList,
+    };
+  });
+
   if (data[0].type == 1) {
-    const storeList = await DataFind(
-      "SELECT id,name FROM tbl_store WHERE status= 1",
-    );
+    const storeList = enrichedStores;
 
     if (storeList.length == 0) {
       req.flash("error", "Currently, no stores are available.");
@@ -562,11 +604,11 @@ router.get("/register", async (req, res) => {
     } else {
       multiy = false;
     }
-    console.log(multiy);
 
     res.render("register", {
       multiy: multiy,
       store: storeList,
+      service_zip_entries: serviceZipEntries,
       data: masterstore[0],
       nameCode,
       CountryCode,
@@ -578,6 +620,7 @@ router.get("/register", async (req, res) => {
     res.render("register", {
       multiy: false,
       store: [],
+      service_zip_entries: serviceZipEntries,
       data: masterstore[0],
       nameCode,
       CountryCode,
@@ -657,23 +700,36 @@ router.post("/register", async (req, res) => {
     const safeName = combinedName.replace(/'/g, "\\'");
     const cleanDob = (dob && String(dob).trim() !== '') ? String(dob).trim().replace(/'/g, "\\'") : null;
     const safeDobSQL = cleanDob ? `'${cleanDob}'` : 'NULL';
-    const safeNumber = (number || '').trim().replace(/'/g, "\\'");
+    const rawNumber = (number || '').trim();
+    if (!rawNumber) {
+      req.flash("error", "Phone Number is required.");
+      return res.redirect(req.get("Referrer") || "/register");
+    }
+
+    const cleanUsername = (username && String(username).trim() !== '') ? String(username).trim() : rawNumber;
+    const cleanPassword = (password && String(password).trim() !== '') ? String(password).trim() : rawNumber;
+
+    const safeNumber = rawNumber.replace(/'/g, "\\'");
     const safeEmail = (email || '').trim().replace(/'/g, "\\'");
     const safeAddress = (address || '').trim().replace(/'/g, "\\'");
     const safeCity = (city || '').trim().replace(/'/g, "\\'");
     const safeState = (state || '').trim().replace(/'/g, "\\'");
     const safeZipcode = (zipcode || req.body.zip_code || '').trim().replace(/'/g, "\\'");
     const safeTaxNumber = (taxnumber || '').trim().replace(/'/g, "\\'");
-    const safeCustomerType = (customer_type || 'Counter • Counter').trim().replace(/'/g, "\\'");
-    const safeUsername = (username || '').trim().replace(/'/g, "\\'");
+    const safeCustomerType = (customer_type || 'Route • Route').trim().replace(/'/g, "\\'");
+    const safeUsername = cleanUsername.replace(/'/g, "\\'");
 
-    if (req.body.confirm_password !== undefined && password !== req.body.confirm_password) {
+    const hasCustomPwInput = Boolean(
+      (password && String(password).trim() !== '') ||
+      (req.body.confirm_password && String(req.body.confirm_password).trim() !== '')
+    );
+    if (hasCustomPwInput && req.body.confirm_password !== undefined && String(password || '') !== String(req.body.confirm_password || '')) {
       req.flash("error", "Password and Confirm Password do not match.");
       return res.redirect(req.get("Referrer") || "/register");
     }
 
     let commPrefId = null;
-    const rawCommPref = (req.body.communication_preference || '').trim();
+    const rawCommPref = (req.body.communication_preference || 'Email').trim();
     if (rawCommPref) {
       const cleanPref = rawCommPref.replace(/'/g, "\\'");
       const prefRows = await DataFind(
@@ -732,7 +788,7 @@ router.post("/register", async (req, res) => {
     );
 
     const salt = bcrypt.genSaltSync(10);
-    const hashpass = bcrypt.hashSync(password, salt);
+    const hashpass = bcrypt.hashSync(cleanPassword, salt);
 
     if (store) {
       const customerInsert = await DataInsert(
@@ -887,11 +943,12 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
     const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
     const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
     const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
+    const safeSelfServiceZips = String(req.body.service_zipcodes || zip_code || "").trim().replace(/'/g, "\\'");
 
     const storedata = await DataInsert(
       `tbl_store`,
-      `name,logo,mobile_number,username,password,shop_commission,tax_percent,country,state,city,district,zipcode,store_email,store_tax_number,address,admin_id,status,roll_id,contact_first_name,contact_last_name,contact_phone,contact_email`,
-      `'${name}','${logo}','${number}','${username}','${hashpass}',0,0,'${country || " "}','${state || " "}','${city || " "}','${district || " "}','${zip_code || " "}','${store_email}','${tax_number || " "}','${address || " "}',${newid},${approvedStatus},${targetRollId},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
+      `name,logo,mobile_number,username,password,shop_commission,tax_percent,country,state,city,district,zipcode,service_zipcodes,store_email,store_tax_number,address,admin_id,status,roll_id,contact_first_name,contact_last_name,contact_phone,contact_email`,
+      `'${name}','${logo}','${number}','${username}','${hashpass}',0,0,'${country || " "}','${state || " "}','${city || " "}','${district || " "}','${zip_code || " "}','${safeSelfServiceZips}','${store_email}','${tax_number || " "}','${address || " "}',${newid},${approvedStatus},${targetRollId},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
       req.hostname,
       req.protocol,
     );
@@ -943,15 +1000,6 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
       "tbl_admin",
       `store_ID=${storedata.insertId}, roll_id=${staffRollId}, approved=${approvedStatus}`,
       `id=${newid}`,
-      req.hostname,
-      req.protocol,
-    );
-
-    // Create Walk-in customer for the new store
-    await DataInsert(
-      `tbl_customer`,
-      `name,store_ID,reffstore,approved,delet_flage`,
-      `'Walk in customer','${storedata.insertId}','1','1','0'`,
       req.hostname,
       req.protocol,
     );
@@ -1058,7 +1106,7 @@ function enrichRecentOrders(orders, accessdata, isMaster = false) {
 
     return {
       ...order,
-      customer_name: order.customer || order.customer_name || 'Walk In Customer',
+      customer_name: order.customer || order.customer_name || 'Unknown Customer',
       customer_number: order.customer_number || '',
       storeName: order.store || order.storeName || '',
       orderStatusName: order.status || order.orderStatusName || 'Pending',
@@ -1214,7 +1262,7 @@ router.get("/index", auth, async (req, res) => {
           tbl_order.balance_amount, 
           tbl_order.store_id, 
           tbl_order.order_status, 
-          COALESCE(tbl_customer.name, 'Walk In Customer') as customer, 
+          COALESCE(tbl_customer.name, 'Unknown Customer') as customer, 
           COALESCE(tbl_customer.number, '') as customer_number, 
           COALESCE(tbl_orderstatus.status, 'Pending') as status, 
           COALESCE(tbl_store.name, '') as store
@@ -1273,7 +1321,7 @@ router.get("/index", auth, async (req, res) => {
           tbl_order.balance_amount, 
           tbl_order.store_id, 
           tbl_order.order_status, 
-          COALESCE(tbl_customer.name, 'Walk In Customer') as customer, 
+          COALESCE(tbl_customer.name, 'Unknown Customer') as customer, 
           COALESCE(tbl_customer.number, '') as customer_number, 
           COALESCE(tbl_orderstatus.status, 'Pending') as status, 
           COALESCE(tbl_store.name, '') as store
@@ -1369,7 +1417,7 @@ router.get("/index", auth, async (req, res) => {
           tbl_order.balance_amount, 
           tbl_order.store_id, 
           tbl_order.order_status, 
-          COALESCE(tbl_customer.name, 'Walk In Customer') as customer, 
+          COALESCE(tbl_customer.name, 'Unknown Customer') as customer, 
           COALESCE(tbl_customer.number, '') as customer_number, 
           COALESCE(tbl_orderstatus.status, 'Pending') as status, 
           COALESCE(tbl_store.name, '') as store 
@@ -1644,13 +1692,64 @@ router.get("/profile", auth, async (req, res) => {
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
 
-    res.render("profile", {
+    let customerProfile = null;
+    let customerTypes = [];
+    let communicationPreferences = [];
+
+    if (Number(loginas) === 0 || accessdata?.logas === "custmor") {
+      const [custRows, cTypes, commPrefs] = await Promise.all([
+        mySqlQury(
+          `SELECT c.*, COALESCE(s.name, '') AS store_name
+           FROM tbl_customer c
+           LEFT JOIN tbl_store s ON c.store_ID = s.id
+           WHERE c.id = ?
+           LIMIT 1`,
+          [parseInt(id, 10) || 0],
+        ),
+        mySqlQury(
+          "SELECT id, name, code, description FROM tbl_customer_type WHERE status = 1 ORDER BY id ASC",
+        ),
+        mySqlQury(
+          "SELECT id, code, name, description FROM tbl_communication_preferences WHERE status = 1 ORDER BY sort_order ASC, id ASC",
+        ),
+      ]);
+
+      if (custRows && custRows.length > 0) {
+        const c = custRows[0];
+        let dobFormatted = "";
+        if (c.dob) {
+          if (c.dob instanceof Date && !isNaN(c.dob.getTime())) {
+            dobFormatted = extractLocalDateIso(c.dob);
+          } else {
+            const rawDob = String(c.dob).trim();
+            if (/^\d{4}-\d{2}-\d{2}/.test(rawDob)) {
+              dobFormatted = rawDob.slice(0, 10);
+            }
+          }
+        }
+        customerProfile = {
+          ...c,
+          dob_formatted: dobFormatted,
+          sms_opt_in: Number(c.sms_opt_in) === 1 ? 1 : 0,
+        };
+      }
+
+      customerTypes = cTypes || [];
+      communicationPreferences = commPrefs || [];
+    }
+
+    return res.render("profile", {
       accessdata,
+      customerProfile,
+      customerTypes,
+      communicationPreferences,
       language: req.language_data,
       language_name: req.language_name,
     });
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /profile:", error);
+    req.flash("error", "Unable to load profile details.");
+    return res.redirect("/index");
   }
 });
 
@@ -1658,68 +1757,190 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {
       req.flash("error", "For demo purpose we disabled crud operations!!");
-      return res.redirect(req.get("Referrer") || "/");
+      return res.redirect("/profile");
     }
-    const { id, roll, store, loginas } = req.user;
-    const { name, number, email, username, password } = req.body;
 
-    const check_number = await DataFind(
-      "SELECT * FROM tbl_customer WHERE number='" +
-        number +
-        "' AND id !=" +
-        id +
-        " AND delet_flage = 0",
+    const { id, loginas } = req.user;
+    if (Number(loginas) !== 0) {
+      req.flash("error", "You are not authorized to update a customer profile from this session.");
+      return res.redirect("/profile");
+    }
+
+    const customerId = parseInt(id, 10) || 0;
+    if (customerId <= 0) {
+      req.flash("error", "Invalid customer session.");
+      return res.redirect("/profile");
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT * FROM tbl_customer WHERE id = ? LIMIT 1",
+      [customerId],
     );
-    if (check_number.length > 0) {
-      req.flash("error", "This Mobile Number Alredy Register!!!!");
-      return res.redirect(req.get("Referrer") || "/");
+    if (!existingRows || existingRows.length === 0) {
+      req.flash("error", "Customer profile not found.");
+      return res.redirect("/profile");
+    }
+    const oldCust = existingRows[0];
+
+    let fName = String(req.body.first_name || "").trim();
+    let lName = String(req.body.last_name || "").trim();
+    const fallbackName = String(req.body.name || "").trim();
+
+    if (!fName && !lName && fallbackName) {
+      if (fallbackName.includes(",")) {
+        const parts = fallbackName.split(",");
+        lName = parts[0].trim();
+        fName = parts.slice(1).join(",").trim();
+      } else {
+        const parts = fallbackName.split(/\s+/);
+        fName = parts[0] || "";
+        lName = parts.slice(1).join(" ") || "";
+      }
     }
 
-    const check_username = await DataFind(
-      "SELECT * FROM tbl_customer WHERE username='" +
-        username +
-        "' AND id !=" +
-        id +
-        " AND delet_flage = 0",
+    const cleanNumber = String(req.body.number || "").trim();
+    const cleanEmail = String(req.body.email || "").trim();
+    const cleanAddress = String(req.body.address || "").trim();
+    const cleanCity = String(req.body.city || "").trim();
+    const cleanState = String(req.body.state || "").trim();
+    const cleanZipcode = String(req.body.zipcode || req.body.zip_code || "").trim();
+    const cleanMemo = String(req.body.memo || "").trim();
+    const rawDob = String(req.body.dob || "").trim();
+    const cleanDob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : null;
+    const rawPassword = String(req.body.password || "");
+    const rawConfirmPassword = req.body.confirm_password !== undefined ? String(req.body.confirm_password) : null;
+
+    if (!fName || !lName) {
+      req.flash("error", "First Name and Last Name are required.");
+      return res.redirect("/profile");
+    }
+    if (!cleanNumber) {
+      req.flash("error", "Contact Number is required.");
+      return res.redirect("/profile");
+    }
+    if (!cleanAddress || !cleanCity || !cleanState) {
+      req.flash("error", "Street Address, City, and State are required.");
+      return res.redirect("/profile");
+    }
+
+    if (rawPassword.length > 0) {
+      if (rawPassword.length < 6) {
+        req.flash("error", "New password must be at least 6 characters long.");
+        return res.redirect("/profile");
+      }
+      if (rawConfirmPassword !== null && rawPassword !== rawConfirmPassword) {
+        req.flash("error", "New Password and Confirm Password do not match.");
+        return res.redirect("/profile");
+      }
+    }
+
+    // Active-only uniqueness checks (Rule 23: exclude soft-deleted records)
+    const checkNumber = await mySqlQury(
+      "SELECT id FROM tbl_customer WHERE number = ? AND id != ? AND delet_flage = 0 LIMIT 1",
+      [cleanNumber, customerId],
     );
-    if (check_username.length > 0) {
-      req.flash("error", "This UserName Alredy Register!!!!");
-      return res.redirect(req.get("Referrer") || "/");
-    }
-    let OldData = await DataFind(`SELECT * FROM tbl_customer WHERE id=${id}`);
-    let haspass = "";
-
-    if (password && password.length > 0) {
-      const salt = bcrypt.genSaltSync(10);
-      haspass = bcrypt.hashSync(password, salt);
-    } else {
-      haspass = (OldData && OldData[0]) ? OldData[0].password : "";
+    if (checkNumber && checkNumber.length > 0) {
+      req.flash("error", "This mobile number is already registered with another account.");
+      return res.redirect("/profile");
     }
 
-    let imgClause = "";
-    if (req.file && req.file.filename) {
-      imgClause = `,img='${req.file.filename}'`;
+    if (cleanEmail.length > 0) {
+      const checkEmail = await mySqlQury(
+        "SELECT id FROM tbl_customer WHERE email = ? AND id != ? AND delet_flage = 0 LIMIT 1",
+        [cleanEmail, customerId],
+      );
+      if (checkEmail && checkEmail.length > 0) {
+        req.flash("error", "This email address is already registered with another account.");
+        return res.redirect("/profile");
+      }
     }
 
-    const data = await DataUpdate(
-      `tbl_customer`,
-      `name='${name}',number='${number}',email='${email}',username='${username}',password='${haspass}'${imgClause}`,
-      `id=${id}`,
-      req.hostname,
-      req.protocol,
+    // Validate preferred service type (customer_type)
+    let cleanCustomerType = String(req.body.customer_type || oldCust.customer_type || "Counter • Counter").trim();
+    if (req.body.customer_type) {
+      const validTypes = await mySqlQury(
+        "SELECT name FROM tbl_customer_type WHERE status = 1 AND name = ? LIMIT 1",
+        [cleanCustomerType],
+      );
+      if (!validTypes || validTypes.length === 0) {
+        cleanCustomerType = oldCust.customer_type || "Counter • Counter";
+      }
+    }
+
+    // Validate communication preference ID
+    let commPrefId = null;
+    const rawCommPref = String(req.body.communication_preference_id || req.body.communication_preference || "").trim();
+    if (rawCommPref) {
+      const prefRows = await mySqlQury(
+        "SELECT id FROM tbl_communication_preferences WHERE (id = ? OR LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?)) AND status = 1 LIMIT 1",
+        [parseInt(rawCommPref, 10) || 0, rawCommPref, rawCommPref],
+      );
+      if (prefRows && prefRows.length > 0) {
+        commPrefId = Number(prefRows[0].id);
+      }
+    }
+
+    const cleanSmsOptIn =
+      String(req.body.sms_opt_in) === "1" ||
+      req.body.sms_opt_in === true ||
+      req.body.sms_opt_in === "on"
+        ? 1
+        : 0;
+
+    const combinedName = `${lName}, ${fName}`.slice(0, 45);
+    const finalPassword =
+      rawPassword.length > 0
+        ? bcrypt.hashSync(rawPassword, bcrypt.genSaltSync(10))
+        : oldCust.password || "";
+    const finalImg =
+      req.file && req.file.filename ? req.file.filename : oldCust.img || "";
+
+    await mySqlQury(
+      `UPDATE tbl_customer
+       SET name = ?,
+           first_name = ?,
+           last_name = ?,
+           dob = ?,
+           number = ?,
+           email = ?,
+           address = ?,
+           city = ?,
+           state = ?,
+           zipcode = ?,
+           customer_type = ?,
+           communication_preference_id = ?,
+           sms_opt_in = ?,
+           memo = ?,
+           password = ?,
+           img = ?
+       WHERE id = ?`,
+      [
+        combinedName,
+        fName.slice(0, 150),
+        lName.slice(0, 150),
+        cleanDob,
+        cleanNumber.slice(0, 45),
+        cleanEmail.slice(0, 45),
+        cleanAddress.slice(0, 255),
+        cleanCity.slice(0, 100),
+        cleanState.slice(0, 100),
+        cleanZipcode.slice(0, 50),
+        cleanCustomerType.slice(0, 100),
+        commPrefId,
+        cleanSmsOptIn,
+        cleanMemo,
+        finalPassword,
+        finalImg,
+        customerId,
+      ],
     );
-
-    if (data == -1) {
-      req.flash("error", "Action failed, please check input and try again");
-      return res.redirect("back");
-    }
 
     req.flash("success", "Profile Details Updated Successfully!");
-    res.redirect("back");
+    return res.redirect("/profile");
   } catch (error) {
-    console.log(error);
-    req.flash("error", "An error occurred while updating profile");
-    res.redirect("back");
+    console.error("Error in POST /updatecustompro:", error);
+    req.flash("error", "An error occurred while updating profile.");
+    return res.redirect("/profile");
   }
 });
 
@@ -1731,20 +1952,7 @@ router.post("/updatestaff", auth, upload.single("image"), async (req, res) => {
     }
 
     const { id, roll, store, loginas } = req.user;
-    const { name, number, email, username, password } = req.body;
-
-    const checkname = await DataFind(
-      "SELECT * FROM tbl_admin WHERE username='" +
-        username +
-        "' AND id !=" +
-        id +
-        "",
-    );
-
-    if (checkname.length > 0) {
-      req.flash("error", "This User Name Alredy Register!!!!");
-      return res.redirect(req.get("Referrer") || "/");
-    }
+    const { name, number, email, password } = req.body;
 
     const checknumber = await DataFind(
       "SELECT * FROM tbl_admin WHERE number='" +
@@ -1785,7 +1993,7 @@ router.post("/updatestaff", auth, upload.single("image"), async (req, res) => {
 
     const data = await DataUpdate(
       `tbl_admin`,
-      `name='${name}',number='${number}',email='${email}',username='${username}',password='${hashpass}'${imgClause}`,
+      `name='${name}',number='${number}',email='${email}',password='${hashpass}'${imgClause}`,
       `id=${id}`,
       req.hostname,
       req.protocol,

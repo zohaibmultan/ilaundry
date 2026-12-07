@@ -1062,25 +1062,20 @@
             if (res.customerList.length < 1) {
                $('#single-select').html('<option value="0" selected disabled >No Customers Registered in Selected Store</option>');
             } else {
-               $('#single-select').html('<option value="0" ' + (!res.defaultCustomerId ? 'selected' : '') + ' disabled >Select Customer *</option>');
+               $('#single-select').html('<option value="0" selected disabled >Select Customer *</option>');
             }
             $.each(res.customerList, function (index, value) {
-               var isDefault = (res.defaultCustomerId && value.id == res.defaultCustomerId);
-               var extra = (value.username === '' || value.username === null ? (value.store_name || '') : (value.number || ''));
+               var extra = value.number || value.store_name || '';
                var extraText = extra ? ' (' + extra + ')' : '';
                $('#single-select').append(
-                  '<option value="' + value.id + '" data-customer-type="' + (value.customer_type || 'Counter & Counter') + '" data-address="' + (value.address || '') + '" data-city="' + (value.city || '') + '" data-state="' + (value.state || '') + '" data-zipcode="' + (value.zipcode || '') + '" ' + (isDefault ? 'selected' : '') + '>' +
+                  '<option value="' + value.id + '" data-customer-type="' + (value.customer_type || 'Counter & Counter') + '" data-address="' + (value.address || '') + '" data-city="' + (value.city || '') + '" data-state="' + (value.state || '') + '" data-zipcode="' + (value.zipcode || '') + '">' +
                   value.name + extraText +
                   '</option>'
                );
             });
-            if (res.defaultCustomerId) {
-               $('#single-select').val(res.defaultCustomerId).trigger('change');
-            } else {
-               $('#single-select').val('0');
-            }
+            $('#single-select').val('0');
             if (typeof window.syncPosCustomerDisplay === 'function') {
-               window.syncPosCustomerDisplay(res.defaultCustomerId || '0');
+               window.syncPosCustomerDisplay('0');
             }
             $('#coupon_storlist_update').val(storeid);
          }
@@ -2539,6 +2534,22 @@
    // Void Order Confirmation Trigger
    $(document).on("click", "#btn_pos_void, #edit_btn_pos_void", function () {
       var isEdit = ($(this).attr('id') === 'edit_btn_pos_void' || $('#pos_mode').val() === 'edit') ? '1' : '0';
+      var customerId = isEdit === '1'
+         ? ($('#customer_id').val() || $('#single-select').val() || '0')
+         : ($('#single-select').val() || $('#customer').val() || $('#POS_coustomer_id').val() || '0');
+
+      if (!customerId || !(Number(customerId) > 0)) {
+         if (typeof toastr !== 'undefined') {
+            toastr.warning('Please select a customer before voiding this order.');
+         } else {
+            alert('Please select a customer before voiding this order.');
+         }
+         if (isEdit !== '1' && typeof window.openPosCustomerSelectModal === 'function') {
+            window.openPosCustomerSelectModal();
+         }
+         return false;
+      }
+
       var orderId = isEdit === '1'
          ? ($('#order_id').val() || $('#pos_order_id').val() || '')
          : ($('#pos_order_id').val() || '');
@@ -2558,6 +2569,22 @@
       var isEdit = $('#pos_void_is_edit').val();
       var reason = $('#pos_void_reason_select').val();
       var note = $('#pos_void_notes_input').val();
+      var customerId = isEdit === '1'
+         ? ($('#customer_id').val() || $('#single-select').val() || '0')
+         : ($('#single-select').val() || $('#customer').val() || $('#POS_coustomer_id').val() || '0');
+
+      if (!customerId || !(Number(customerId) > 0)) {
+         $('#pos_void_confirm_modal').modal('hide');
+         if (typeof toastr !== 'undefined') {
+            toastr.warning('Please select a customer before voiding this order.');
+         } else {
+            alert('Please select a customer before voiding this order.');
+         }
+         if (isEdit !== '1' && typeof window.openPosCustomerSelectModal === 'function') {
+            window.openPosCustomerSelectModal();
+         }
+         return false;
+      }
 
       $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i>Voiding...');
 
@@ -2568,7 +2595,8 @@
             order_id: orderId,
             reason: reason,
             note: note,
-            is_edit: isEdit
+            is_edit: isEdit,
+            customer_id: customerId
          },
          dataType: 'json',
          success: function (res) {
@@ -2664,10 +2692,22 @@
          return false;
       }
 
+      var customerId = $('#single-select').val() || $('#customer').val() || $('#POS_coustomer_id').val() || '0';
+      if (!customerId || !(Number(customerId) > 0)) {
+         if (typeof toastr !== 'undefined') {
+            toastr.warning('Please select a customer before saving the order.');
+         } else {
+            alert('Please select a customer before saving the order.');
+         }
+         if (typeof window.openPosCustomerSelectModal === 'function') {
+            window.openPosCustomerSelectModal();
+         }
+         return false;
+      }
+
       var $btn = $(this);
       $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i><span>Saving...</span>');
 
-      var customerId = $('#single-select').val() || $('#customer').val() || $('#POS_coustomer_id').val() || '0';
       var orderType = $('#pos_order_type').val() || $('#POS_order_type').val() || 'Counter & Counter';
       var readyDate = $('#POS_ready_date').val() || '';
       var deliveryDate = $('#POS_delivery_date').val() || '';
@@ -2731,7 +2771,7 @@
       }
 
       var customerId = $('#single-select').val() || $('#customer').val() || $('#POS_coustomer_id').val() || '0';
-      if (!customerId || customerId === '0') {
+      if (!customerId || !(Number(customerId) > 0)) {
          if (typeof toastr !== 'undefined') {
             toastr.warning('Please select a customer before printing.');
          } else {
@@ -4830,6 +4870,20 @@
 
    $("#cart_submit_for_order").click(function (e) {
       e.preventDefault();
+      var customerId = $('#single-select').val() || $('#modal_customer_id').val() || $('#customer').val() || '0';
+      if (!customerId || !(Number(customerId) > 0)) {
+         $('#POS_payment_model').modal('hide');
+         if (typeof toastr !== 'undefined') {
+            toastr.warning('Please select a customer before saving the order.');
+         } else {
+            alert('Please select a customer before saving the order.');
+         }
+         if (typeof window.openPosCustomerSelectModal === 'function') {
+            window.openPosCustomerSelectModal();
+         }
+         return false;
+      }
+
       var paid = Number($('input[name=paid_amount]').val())
       var date = $('input[name=deliverydate]').val()
       var date_hidden = $('input[name=deliverydate_hidden]').val()
@@ -4912,12 +4966,6 @@
                $('#invoice_paid_amount').html(' ' + res.order.paid_amount.toFixed(2));
                $('#invoice_due_amount').html(' ' + res.order.balance_amount.toFixed(2));
 
-               if (res.customer.name == 'Walk in customer') {
-                  $('.last_hr').addClass('d-none')
-                  $('.Invoice_To').addClass('d-none')
-                  $('.customer_details').addClass('d-none')
-               }
-
                $('#invoice_Name_customer').html(res.customer.name);
                $('#invoice_Number_customer').html(res.customer.number);
                $('#invoice_Email_customer').html(res.customer.email);
@@ -4972,6 +5020,13 @@
                location.reload();
             }
          },
+         error: function (xhr) {
+            var errMsg = (xhr && xhr.responseJSON && xhr.responseJSON.message)
+               ? xhr.responseJSON.message
+               : 'Error saving order. Please select a customer and try again.';
+            if (typeof toastr !== 'undefined') toastr.error(errMsg);
+            else alert(errMsg);
+         }
 
       });
    })
