@@ -3,19 +3,21 @@
 
 <head>
   <%- include('templet/meta') -%>
-  <link rel="stylesheet" href="/css/pos-compact.css?v=21">
+  <link rel="stylesheet" href="/css/pos-compact.css?v=22">
 </head>
 
 <body class="pos-screen-layout">
   <%
-    const isPos2Mode = Boolean(typeof isPos2 !== 'undefined' && isPos2);
-    const safePosBaseUrl = (typeof posBaseUrl !== 'undefined' && posBaseUrl) ? posBaseUrl : (isPos2Mode ? '/pos-2' : '/admin/pos');
+    const isPos2Mode = true;
+    const safePosBaseUrl = (typeof posBaseUrl !== 'undefined' && posBaseUrl) ? posBaseUrl : '/pos-2';
     const safeActiveJobType = (typeof activeJobType !== 'undefined' && activeJobType) ? activeJobType : null;
     const safeActiveJtBreadcrumb = (typeof activeJobTypeBreadcrumb !== 'undefined' && Array.isArray(activeJobTypeBreadcrumb)) ? activeJobTypeBreadcrumb : [];
     const safeActiveJtLabel = safeActiveJtBreadcrumb.length > 0
       ? safeActiveJtBreadcrumb.map(c => c.name).join(' › ')
       : (safeActiveJobType ? safeActiveJobType.name : '');
     const safeJobTypeTree = (typeof jobTypeTree !== 'undefined' && Array.isArray(jobTypeTree)) ? jobTypeTree : [];
+    const safeSubTypeFilters = (typeof subTypeFilters !== 'undefined' && Array.isArray(subTypeFilters)) ? subTypeFilters : [];
+    const safeHasSubTypeItems = Boolean(typeof hasSubTypeItems !== 'undefined' && hasSubTypeItems);
     const safeShouldOpenJtModal = Boolean(typeof shouldOpenJobTypeModal !== 'undefined' && shouldOpenJobTypeModal);
     const safeGenderList = (typeof genderList !== 'undefined' && Array.isArray(genderList) && genderList.length > 0)
       ? genderList
@@ -603,7 +605,6 @@
                   </span>
                 </div>
 
-                <% if (isPos2Mode) { %>
                 <!-- POS-2 Active Job Type Banner -->
                 <div class="pos2-job-type-bar d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap" id="pos2_active_job_type_bar">
                   <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
@@ -625,6 +626,20 @@
                     <span id="pos2_change_job_type_label"><%= safeActiveJobType ? 'Change Service' : 'Select Service' %></span>
                   </button>
                 </div>
+
+                <!-- POS-2 Sub-Type Quick Filter Pills (shown when sub-types have priced items) -->
+                <div class="pos2-subtype-filter-bar d-flex align-items-center flex-wrap gap-1 mb-2 <%= safeHasSubTypeItems ? '' : 'd-none' %>" id="pos2_subtype_filter_bar" role="tablist" aria-label="Filter by sub-type">
+                  <% if (safeHasSubTypeItems) { %>
+                  <button type="button" class="btn btn-xs btn-primary rounded-pill fw-semibold pos2-subtype-filter-pill active" data-jt-filter="all">
+                    All (<%= service_list.length %>)
+                  </button>
+                  <% safeSubTypeFilters.forEach(function(flt) { %>
+                  <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill pos2-subtype-filter-pill" data-jt-filter="<%= flt.id %>">
+                    <%= flt.name %> (<%= flt.count %>)
+                  </button>
+                  <% }); %>
+                  <% } %>
+                </div>
               </div><!-- /.pos-mobile-card-catalog-top -->
 
               <!-- POS-2 Priced Services Catalog Grid -->
@@ -642,9 +657,20 @@
                   <h6 class="fw-semibold text-muted mb-0">Select a Job Type to load priced services</h6>
                 </div>
                 <% } else if (service_list.length < 1) { %>
-                <div class="p-4 text-center w-100 text-muted">
+                <div class="p-4 text-center w-100 text-muted" style="grid-column: 1 / -1;">
                   <i class="fa fa-box-open fa-2x opacity-50 mb-2 d-block"></i>
-                  <h6 class="fw-semibold text-danger mb-0">No priced service items available for this Job Type</h6>
+                  <div class="fw-semibold mb-1">No priced service items available for <%= safeActiveJobType.name %></div>
+                  <small class="d-block text-muted mb-3">Set item prices for this service or choose another service to continue.</small>
+                  <div class="d-flex align-items-center justify-content-center flex-wrap gap-2">
+                    <% if (safeActiveJobType && safeActiveJobType.id) { %>
+                    <a href="/job-types/<%= safeActiveJobType.id %>/prices" class="btn btn-sm btn-primary rounded-pill px-3">
+                      <i class="fa fa-dollar-sign me-1"></i>Configure Item Prices
+                    </a>
+                    <% } %>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btn_pos2_empty_change_jt">
+                      <i class="fa fa-exchange-alt me-1"></i>Change Service
+                    </button>
+                  </div>
                 </div>
                 <% } else { %>
                 <% service_list.forEach(function(data) {
@@ -652,8 +678,11 @@
                   const itemPriceText = posCurrPls === '1'
                     ? (itemPriceNum.toFixed(2) + ' ' + posCurrSym)
                     : (posCurrSym + itemPriceNum.toFixed(2));
+                  const itemJtId = Number(data.item_job_type_id || (safeActiveJobType ? safeActiveJobType.id : 0));
+                  const itemJtName = String(data.item_job_type_name || '').trim();
+                  const isSubTypeItem = Boolean(data.is_sub_type);
                 %>
-                <a href="javascript:void(0)" class="pos-service-item pos2-direct-service text-decoration-none" data-name="<%= (data.name || '').toLowerCase() %>" data-id="<%= data.id %>" data-job-price="<%= itemPriceNum.toFixed(2) %>">
+                <a href="javascript:void(0)" class="pos-service-item pos2-direct-service text-decoration-none" data-name="<%= (data.name || '').toLowerCase() %>" data-id="<%= data.id %>" data-job-type-id="<%= itemJtId %>" data-job-type-name="<%= itemJtName.toLowerCase() %>" data-is-subtype="<%= isSubTypeItem ? '1' : '0' %>" data-job-price="<%= itemPriceNum.toFixed(2) %>">
                   <div class="card h-100 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">
                     <% if (data.no_of_items && parseInt(data.no_of_items) > 1) { %>
                     <span class="position-absolute top-0 end-0 badge bg-primary text-white m-1 rounded-pill shadow-sm" style="z-index: 2; font-size: 0.7rem;">
@@ -667,10 +696,15 @@
                         <i class="fa fa-tshirt"></i>
                       </div>
                     </div>
-                    <div class="card-body d-flex align-items-center justify-content-center">
+                    <div class="card-body d-flex flex-column align-items-center justify-content-center gap-1">
                       <h6 class="card-title m-0 fw-bold fs-7 pos-service-name" title="<%= data.name %>">
                         <%= data.name %>
                       </h6>
+                      <% if (isSubTypeItem && itemJtName) { %>
+                      <span class="badge bg-info-subtle text-info rounded-pill pos2-subtype-tag text-truncate" title="<%= itemJtName %>">
+                        <%= itemJtName %>
+                      </span>
+                      <% } %>
                     </div>
                   </div>
                 </a>
@@ -678,78 +712,6 @@
                 <% } %>
               </div>
               </div><!-- /.pos-mobile-card-catalog-grid -->
-              <% } else { %>
-                <!-- Category & Subcategory Filter Tabs -->
-                <div class="pos-category-filter-container mb-2">
-                  <!-- Primary Category Pills -->
-                  <div class="d-flex align-items-center gap-1 overflow-auto pb-1" id="pos_category_pills" style="scrollbar-width: thin; -webkit-overflow-scrolling: touch;">
-                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 pos-cat-pill active text-nowrap fw-semibold" data-cat-id="all">
-                      <i class="fas fa-layer-group me-1"></i> All
-                    </button>
-                    <% if (typeof categoryList !== 'undefined' && categoryList && categoryList.length > 0) { %>
-                    <% categoryList.forEach(function(cat) { %>
-                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 pos-cat-pill text-nowrap" data-cat-id="<%= cat.id %>">
-                      <%= cat.name %>
-                    </button>
-                    <% }) %>
-                    <% } %>
-                  </div>
-
-                  <!-- Secondary Subcategory Pills -->
-                  <div class="d-flex align-items-center gap-1 overflow-auto pt-1 pb-1 d-none" id="pos_subcategory_pills" style="scrollbar-width: thin; -webkit-overflow-scrolling: touch;">
-                    <button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0 pos-subcat-pill active text-nowrap" data-subcat-id="all">
-                      All Subcategories
-                    </button>
-                    <% if (typeof subcategoryList !== 'undefined' && subcategoryList && subcategoryList.length > 0) { %>
-                    <% subcategoryList.forEach(function(sub) { %>
-                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0 pos-subcat-pill text-nowrap" data-subcat-id="<%= sub.id %>" data-parent-cat-id="<%= sub.category_id %>" style="display: none;">
-                      <%= sub.name %>
-                    </button>
-                    <% }) %>
-                    <% } %>
-                  </div>
-                </div>
-              </div><!-- /.pos-mobile-card-catalog-top -->
-
-              <!-- Services Catalog Grid -->
-              <div class="pos-mobile-card pos-mobile-card-catalog-grid">
-                <input type="hidden" id="pos_image_size" value="<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %>">
-                <div class="pos-services-grid pos-img-size-<%= typeof posImageSize !== 'undefined' ? posImageSize : 'medium' %> mt-2" id="pos_service">
-                <% if (service_list.length < 1 && login === 'master' && (!cart.store_id || cart.store_id == 0)) { %>
-                <div class="p-3 text-center w-100">
-                  <h5 class="text-muted"><%= language.Please_Select_Store || 'Please Select Store' %></h5>
-                </div>
-                <% } else if (service_list.length < 1) { %>
-                <div class="p-3 text-center w-100">
-                  <h5 class="text-center text-danger"><%= language.Not_listed_any_services_yet || 'No services found' %></h5>
-                </div>
-                <% } else { %>
-                <% service_list.forEach(function(data) { %>
-                <a href="javascript:void(0)" class="pos-service-item services text-decoration-none" data-name="<%= (data.name || '').toLowerCase() %>" data-category-id="<%= data.category_id || '' %>" data-subcategory-id="<%= data.subcategory_id || '' %>" data-bs-toggle="modal" data-bs-target="#service_type_model" data-id="<%= data.id %>">
-                  <div class="card h-100 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">
-                    <% if (data.no_of_items && parseInt(data.no_of_items) > 1) { %>
-                    <span class="position-absolute top-0 end-0 badge bg-primary text-white m-1 rounded-pill shadow-sm" style="z-index: 2; font-size: 0.7rem;">
-                      <%= data.no_of_items %> Pcs
-                    </span>
-                    <% } %>
-                    <div class="ratio ratio-1x1 bg-light position-relative">
-                      <img src="<%= data.pos_image_url || ('/uploads/' + (typeof posImageSize !== 'undefined' ? (posImageSize + '/') : '') + data.image) %>" class="card-img-top w-100 h-100 pos-service-img" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');" alt="<%= data.name %>">
-                      <div class="pos-service-fallback-icon position-absolute top-0 start-0 w-100 h-100 align-items-center justify-content-center text-primary fs-3 d-none">
-                        <i class="fa fa-tshirt"></i>
-                      </div>
-                    </div>
-                    <div class="card-body d-flex align-items-center justify-content-center">
-                      <h6 class="card-title m-0 fw-bold fs-7 pos-service-name" title="<%= data.name %>">
-                        <%= data.name %>
-                      </h6>
-                    </div>
-                  </div>
-                </a>
-                <% }) %>
-                <% } %>
-              </div>
-              </div><!-- /.pos-mobile-card-catalog-grid -->
-              <% } %>
             </div>
           </div>
         </div>
@@ -1149,7 +1111,16 @@
                     <tr>
                       <td>
                         <%
-                          const hideRowJobTypeBadge = Boolean(isPos2Mode || (cart && Number(cart.job_type_id) > 0));
+                          const activeCartJtId = safeActiveJobType
+                            ? Number(safeActiveJobType.id)
+                            : (cart && Number(cart.job_type_id) > 0 ? Number(cart.job_type_id) : 0);
+                          const rowServiceTypeId = Number(x.service_type_id) || 0;
+                          const showRowSubTypeTag = Boolean(
+                            x.service_type_name &&
+                            activeCartJtId > 0 &&
+                            rowServiceTypeId > 0 &&
+                            rowServiceTypeId !== activeCartJtId
+                          );
                           let parsedRowAddons = [];
                           try {
                             if (x.addons_json) {
@@ -1171,8 +1142,8 @@
                             <% } %>
                           </span>
                           <div class="d-flex align-items-center gap-1 flex-wrap mt-1">
-                            <% if (!hideRowJobTypeBadge) { %>
-                            <span class="pos-cart-item-badge">[<%= x.service_type_name %>]</span>
+                            <% if (showRowSubTypeTag) { %>
+                            <span class="badge bg-info-subtle text-info rounded-pill pos2-cart-subtype-badge" title="<%= x.service_type_name %>"><%= x.service_type_name %></span>
                             <% } %>
                             <div class="dropdown d-inline-block pos-gender-dropdown" data-id="<%= x.id %>" data-gender="<%= itemGender %>" <%= isEditMode ? ('data-order_id="' + cart.id + '"') : '' %>>
                               <button type="button" class="btn btn-xs dropdown-toggle pos-gender-btn <%= genderStateClass %>" aria-expanded="false" title="<%= itemGender %>" <%= (login !== 'customer') ? '' : 'disabled' %>>
@@ -2117,31 +2088,6 @@
     </div>
   </div>
 
-  <!-- Modal Service Type Selection -->
-  <div class="modal fade" id="service_type_model">
-    <div class="modal-dialog modal-dialog-scrollable modal-dialog-centered modal-lg modal-fullscreen-sm-down" role="document">
-      <form id="add_service_pos_cart" method="post" class="modal-content need-validation">
-        <input type="hidden" id="POS_serviceid1" name="serviceid" value="5">
-        <% if (isEditMode) { %>
-        <input type="hidden" name="order_id" value="<%= cart.id %>">
-        <% } %>
-        <div class="modal-header">
-          <h5 class="modal-title"><%= language.Select_Service_Type %></h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body" id="pos_servicetypeselect"></div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-            <i class="fa fa-times me-2"></i><%= language.Cancel %>
-          </button>
-          <button type="submit" value="submit" id="<%= isEditMode ? 'edit_service_pos_cart_submit' : 'add_service_pos_cart_submit' %>" class="btn btn-primary">
-            <i class="fa fa-save me-2"></i><%= language.Save %>
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- Modal Per-Item Addons Selection -->
   <div class="modal fade" id="addons">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
@@ -2713,96 +2659,6 @@
               <i class="fa fa-check me-1"></i>OK
             </button>
           </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Void Order Confirmation Modal -->
-  <div class="modal fade" id="pos_void_confirm_modal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header bg-danger-subtle text-danger border-bottom">
-          <h5 class="modal-title fw-bold">
-            <i class="fa fa-exclamation-triangle text-danger me-2"></i>Void Order Confirmation
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body p-4">
-          <input type="hidden" id="pos_void_target_order_id" value="<%= isEditMode ? cart.id : cart.order_id %>">
-          <input type="hidden" id="pos_void_is_edit" value="<%= isEditMode ? '1' : '0' %>">
-          <div class="alert alert-danger py-2 px-3 mb-3 small">
-            <i class="fa fa-info-circle me-1"></i>
-            Are you sure you want to <strong>VOID</strong> Order #<strong id="pos_void_modal_order_id_text"><%= cart.order_id %></strong>?
-            This order will be permanently recorded in the database as <strong>VOID</strong> and excluded from revenue totals.
-          </div>
-
-          <div class="mb-3">
-            <label class="form-label fw-bold fs-13 mb-1">
-              Reason for Voiding <span class="text-danger">*</span>
-            </label>
-            <select class="form-select" id="pos_void_reason_select">
-              <option value="Customer declined price / service charge" selected>Customer declined price / service charge</option>
-              <option value="Customer took garments back">Customer took garments back</option>
-              <option value="Customer cancelled pickup request">Customer cancelled pickup request</option>
-              <option value="Cashier entry error">Cashier entry error</option>
-              <option value="Duplicate order">Duplicate order</option>
-              <option value="Other">Other (specify below)</option>
-            </select>
-          </div>
-
-          <div class="mb-0">
-            <label class="form-label fw-bold fs-13 mb-1">
-              Additional Notes <span class="text-muted fw-normal">(Optional)</span>
-            </label>
-            <textarea class="form-control" id="pos_void_notes_input" rows="2" placeholder="Explain details or customer feedback..."></textarea>
-          </div>
-        </div>
-        <div class="modal-footer bg-light border-top d-flex justify-content-between">
-          <button type="button" class="btn btn-secondary px-3" data-bs-dismiss="modal">
-            <i class="fa fa-times me-1"></i>Cancel
-          </button>
-          <button type="button" class="btn btn-danger px-4 fw-bold" id="btn_pos_confirm_void_submit">
-            <i class="fa fa-ban me-1"></i>Confirm Void Order
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- New Order Confirmation Modal (when cart has items) -->
-  <div class="modal fade" id="pos_new_order_confirm_modal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content border-0 shadow-lg">
-        <div class="modal-header bg-primary-subtle text-primary border-bottom">
-          <h5 class="modal-title fw-bold">
-            <i class="fa fa-plus-circle text-primary me-2"></i>Start New Order?
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body p-4 text-center">
-          <div class="mb-3">
-            <span class="badge bg-warning-subtle text-warning fs-4 p-3 rounded-circle">
-              <i class="fa fa-shopping-basket"></i>
-            </span>
-          </div>
-          <h6 class="fw-bold mb-2">Active Order In Progress (#<span id="pos_new_order_active_id"><%= cart.order_id %></span>)</h6>
-          <p class="text-muted fs-13 mb-3">
-            You currently have items in this order cart. To keep records accurate, would you like to <strong>Void</strong> this order with a reason, or discard and start fresh?
-          </p>
-          <div class="d-grid gap-2">
-            <button type="button" class="btn btn-outline-danger fw-bold py-2" id="btn_pos_new_order_void_first">
-              <i class="fa fa-ban me-1"></i>Void This Order First
-            </button>
-            <button type="button" class="btn btn-primary fw-bold py-2" id="btn_pos_new_order_discard_fresh">
-              <i class="fa fa-redo me-1"></i>Discard & Start Fresh Order
-            </button>
-          </div>
-        </div>
-        <div class="modal-footer bg-light border-top justify-content-center">
-          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
-            <i class="fa fa-arrow-left me-1"></i>Stay on Current Order
-          </button>
         </div>
       </div>
     </div>
@@ -3486,17 +3342,22 @@
           for (let i = 0; i < nodes.length; i++) {
             const el = nodes[i];
             const id = el.getAttribute('data-id') || '';
+            const jtId = el.getAttribute('data-job-type-id') || '';
+            const jtNameLower = (el.getAttribute('data-job-type-name') || '').toLowerCase();
+            const isSubType = el.getAttribute('data-is-subtype') === '1';
             const titleEl = el.querySelector('.pos-service-name');
             const name = titleEl ? titleEl.textContent.trim() : (el.getAttribute('data-name') || '');
             const lowerName = (el.getAttribute('data-name') || name).toLowerCase();
-            if (q && !lowerName.includes(q)) continue;
+            if (q && !lowerName.includes(q) && !jtNameLower.includes(q)) continue;
             const imgEl = el.querySelector('img.pos-service-img');
             const imgSrc = (imgEl && imgEl.style.display !== 'none') ? imgEl.getAttribute('src') : '';
             const priceEl = el.querySelector('.pos2-card-price-badge');
             const priceText = priceEl ? priceEl.textContent.trim() : '';
-            const pcsEl = el.querySelector('.badge');
+            const pcsEl = el.querySelector('.badge:not(.pos2-subtype-tag)');
             const pcsText = (pcsEl && pcsEl.textContent.includes('Pcs')) ? pcsEl.textContent.trim() : '';
-            matches.push({ id, name, imgSrc, priceText, pcsText });
+            const subTagEl = el.querySelector('.pos2-subtype-tag');
+            const subTagText = (isSubType && subTagEl) ? subTagEl.textContent.trim() : '';
+            matches.push({ id, jtId, name, imgSrc, priceText, pcsText, subTagText });
             if (matches.length >= 40) break;
           }
 
@@ -3517,13 +3378,16 @@
             const pcsHtml = item.pcsText
               ? '<span class="badge bg-primary-subtle text-primary ms-1 pos-mobile-search-pcs">' + escapeMobileHtml(item.pcsText) + '</span>'
               : '';
+            const subTagHtml = item.subTagText
+              ? '<span class="badge bg-info-subtle text-info rounded-pill ms-1 pos2-subtype-tag">' + escapeMobileHtml(item.subTagText) + '</span>'
+              : '';
             const priceHtml = item.priceText
               ? '<span class="pos-mobile-search-price">' + escapeMobileHtml(item.priceText) + '</span>'
               : '';
-            return '<button type="button" class="pos-mobile-search-item" data-service-id="' + escapeMobileHtml(item.id) + '" role="option">' +
+            return '<button type="button" class="pos-mobile-search-item" data-service-id="' + escapeMobileHtml(item.id) + '" data-job-type-id="' + escapeMobileHtml(item.jtId) + '" role="option">' +
               '<span class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">' +
                 thumbHtml +
-                '<span class="pos-mobile-search-name text-truncate">' + escapeMobileHtml(item.name) + pcsHtml + '</span>' +
+                '<span class="pos-mobile-search-name text-truncate">' + escapeMobileHtml(item.name) + subTagHtml + pcsHtml + '</span>' +
               '</span>' +
               '<span class="d-flex align-items-center gap-2 flex-shrink-0">' +
                 priceHtml +
@@ -3573,9 +3437,15 @@
             const rowBtn = e.target.closest('.pos-mobile-search-item');
             if (!rowBtn) return;
             const targetId = rowBtn.getAttribute('data-service-id');
+            const targetJtId = rowBtn.getAttribute('data-job-type-id') || '';
             if (!targetId) return;
             const serviceGrid = document.getElementById('pos_service');
-            const cardEl = serviceGrid ? serviceGrid.querySelector('.pos-service-item[data-id="' + CSS.escape(targetId) + '"]') : null;
+            const cardSelector = targetJtId
+              ? ('.pos-service-item[data-id="' + CSS.escape(targetId) + '"][data-job-type-id="' + CSS.escape(targetJtId) + '"]')
+              : ('.pos-service-item[data-id="' + CSS.escape(targetId) + '"]');
+            const cardEl = serviceGrid
+              ? (serviceGrid.querySelector(cardSelector) || serviceGrid.querySelector('.pos-service-item[data-id="' + CSS.escape(targetId) + '"]'))
+              : null;
             mobSearchInput.value = '';
             if (mobSearchClear) mobSearchClear.style.display = 'none';
             hideMobileCartSearchDropdown();
@@ -4486,18 +4356,110 @@
     })();
   </script>
 
-  <% if (isPos2Mode) { %>
+  <!-- Void Order Confirmation Modal -->
+  <div class="modal fade" id="pos_void_confirm_modal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-danger-subtle text-danger border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="fa fa-exclamation-triangle text-danger me-2"></i>Void Order Confirmation
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <input type="hidden" id="pos_void_target_order_id" value="<%= isEditMode ? cart.id : cart.order_id %>">
+          <input type="hidden" id="pos_void_is_edit" value="<%= isEditMode ? '1' : '0' %>">
+          <div class="alert alert-danger py-2 px-3 mb-3 small">
+            <i class="fa fa-info-circle me-1"></i>
+            Are you sure you want to <strong>VOID</strong> Order #<strong id="pos_void_modal_order_id_text"><%= cart.order_id %></strong>?
+            This order will be permanently recorded in the database as <strong>VOID</strong> and excluded from revenue totals.
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold fs-13 mb-1">
+              Reason for Voiding <span class="text-danger">*</span>
+            </label>
+            <select class="form-select" id="pos_void_reason_select">
+              <option value="Customer declined price / service charge" selected>Customer declined price / service charge</option>
+              <option value="Customer took garments back">Customer took garments back</option>
+              <option value="Customer cancelled pickup request">Customer cancelled pickup request</option>
+              <option value="Cashier entry error">Cashier entry error</option>
+              <option value="Duplicate order">Duplicate order</option>
+              <option value="Other">Other (specify below)</option>
+            </select>
+          </div>
+
+          <div class="mb-0">
+            <label class="form-label fw-bold fs-13 mb-1">
+              Additional Notes <span class="text-muted fw-normal">(Optional)</span>
+            </label>
+            <textarea class="form-control" id="pos_void_notes_input" rows="2" placeholder="Explain details or customer feedback..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer border-top d-flex justify-content-between">
+          <button type="button" class="btn btn-secondary px-3" data-bs-dismiss="modal">
+            <i class="fa fa-times me-1"></i>Cancel
+          </button>
+          <button type="button" class="btn btn-danger px-4 fw-bold" id="btn_pos_confirm_void_submit">
+            <i class="fa fa-ban me-1"></i>Confirm Void Order
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Order Confirmation Modal (when cart has items) -->
+  <div class="modal fade" id="pos_new_order_confirm_modal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg">
+        <div class="modal-header bg-primary-subtle text-primary border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="fa fa-plus-circle text-primary me-2"></i>Start New Order?
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4 text-center">
+          <div class="mb-3">
+            <span class="badge bg-warning-subtle text-warning fs-4 p-3 rounded-circle">
+              <i class="fa fa-shopping-basket"></i>
+            </span>
+          </div>
+          <h6 class="fw-bold mb-2">Active Order In Progress (#<span id="pos_new_order_active_id"><%= cart.order_id %></span>)</h6>
+          <p class="text-muted fs-13 mb-3">
+            You currently have items in this order cart. To keep records accurate, would you like to <strong>Void</strong> this order with a reason, or discard and start fresh?
+          </p>
+          <div class="d-grid gap-2">
+            <button type="button" class="btn btn-outline-danger fw-bold py-2" id="btn_pos_new_order_void_first">
+              <i class="fa fa-ban me-1"></i>Void This Order First
+            </button>
+            <button type="button" class="btn btn-primary fw-bold py-2" id="btn_pos_new_order_discard_fresh">
+              <i class="fa fa-redo me-1"></i>Discard & Start Fresh Order
+            </button>
+          </div>
+        </div>
+        <div class="modal-footer border-top justify-content-center">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-arrow-left me-1"></i>Stay on Current Order
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <%- include('partials/pos2_job_type_modal') -%>
   <script>
     window.POS2_BOOTSTRAP = <%- JSON.stringify({
+      isEdit: isEditMode,
+      orderId: isEditMode && cart && cart.id ? Number(cart.id) : null,
       jobTypeTree: safeJobTypeTree,
       activeJobType: safeActiveJobType,
       activeJobTypeBreadcrumb: safeActiveJtBreadcrumb,
+      subTypeFilters: safeSubTypeFilters,
+      hasSubTypeItems: safeHasSubTypeItems,
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=8"></script>
-  <% } %>
+  <script src="/js/pos2.js?v=11"></script>
 </body>
 
 </html>

@@ -752,7 +752,6 @@ router.post(
           store_email,
           state,
           city,
-          tax_number,
           username,
           password,
           commission,
@@ -810,6 +809,7 @@ router.post(
         const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
         const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
         const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
+        const safeCountry1 = ((country || "").trim() || "United State").slice(0, 45).replace(/'/g, "\\'");
         const safeDistrict = (district || "").trim().replace(/'/g, "\\'");
         const safeServiceZipcodes1 = normalizeServiceZipcodes(req.body.service_zipcodes, zip_code).replace(/'/g, "\\'");
         const safeOrderPrefix = (req.body.order_prefix || "A").trim().toUpperCase().slice(0, 4).replace(/'/g, "\\'") || "A";
@@ -831,7 +831,7 @@ router.post(
 
         const storeUpdate = await DataUpdate(
           "tbl_store",
-          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate1}, pos_image_size=${storePosImageSizeSQL}, show_pos_addon_total=${storeShowAddonTotalSQL}, country='${country}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes1}', store_email='${store_email}', store_tax_number='${tax_number}', address='${address}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
+          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate1}, pos_image_size=${storePosImageSizeSQL}, show_pos_addon_total=${storeShowAddonTotalSQL}, country='${safeCountry1}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes1}', store_email='${store_email}', address='${address}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
           `id=${dataid}`,
           req.hostname,
           req.protocol,
@@ -1244,35 +1244,33 @@ router.get("/approvedshop/:id", auth, async (req, res) => {
                                       WHERE sr.id = ${roll}
                                       `);
     if (rolldetail[0].rollType === "master") {
+      const targetStoreId = parseInt(req.params.id, 10);
+      if (!targetStoreId || isNaN(targetStoreId)) {
+        req.flash("error", "Invalid store ID.");
+        return res.redirect("/tool/storelist");
+      }
+
       var storedata = await DataFind(
         `SELECT tbl_store.*
          FROM tbl_store
-         WHERE tbl_store.id = ${req.params.id} LIMIT 1`,
+         WHERE tbl_store.id = ${targetStoreId} LIMIT 1`,
       );
 
-      console.log("storedata", storedata);
+      if (!storedata || storedata.length === 0) {
+        req.flash("error", "Store not found.");
+        return res.redirect("/tool/storelist");
+      }
 
       const rolldata = await DataFind(
         "select * from tbl_roll where delet_flage = 0 ",
       );
-      console.log("rolldata", rolldata);
 
-      let paymentAccounts = [];
-      if (storedata && storedata.length > 0 && storedata[0].id) {
-        paymentAccounts = await DataFind(`SELECT id, ac_name FROM tbl_account WHERE store_ID = ${storedata[0].id} AND delet_flage != '1'`);
-      }
-
-      const masterShop = await DataFind("SELECT pos_image_size, show_pos_addon_total FROM tbl_master_shop LIMIT 1");
-      const masterPosImageSize = (masterShop && masterShop.length > 0 && masterShop[0].pos_image_size) ? masterShop[0].pos_image_size : 'medium';
-      const masterShowPosAddonTotal = (masterShop && masterShop.length > 0 && Number(masterShop[0].show_pos_addon_total) === 1) ? 1 : 0;
-
-      res.render("store_settings_bymaster", {
+      return res.render("shop_add_admin", {
+        isEdit: true,
+        storeData: storedata[0],
         rolldata,
-        storedata,
+        existingStores: [],
         accessdata,
-        paymentAccounts,
-        masterPosImageSize,
-        masterShowPosAddonTotal,
         language: req.language_data,
         language_name: req.language_name,
       });
@@ -1282,6 +1280,8 @@ router.get("/approvedshop/:id", auth, async (req, res) => {
     }
   } catch (error) {
     console.log(error);
+    req.flash("error", "Unable to load store details.");
+    return res.redirect("/tool/storelist");
   }
 });
 
@@ -1312,7 +1312,11 @@ router.post(
                                           WHERE sr.id = ${roll}
                                         `);
       if (rolldetail[0].rollType === "master") {
-        var dataid = req.params.id;
+        const dataid = parseInt(req.params.id, 10);
+        if (!dataid || isNaN(dataid)) {
+          req.flash("error", "Invalid store ID.");
+          return res.redirect("/tool/storelist");
+        }
 
         const {
           name,
@@ -1320,7 +1324,6 @@ router.post(
           store_email,
           state,
           city,
-          tax_number,
           username,
           password,
           commission,
@@ -1337,81 +1340,75 @@ router.post(
           contact_email,
         } = req.body;
 
-        console.log("req.body", req.body);
-
-        console.log(req.file);
-        let storefind = await DataFind(
-          `SELECT * FROM tbl_store WHERE id=${dataid}`,
+        const storefind = await DataFind(
+          `SELECT * FROM tbl_store WHERE id=${dataid} LIMIT 1`,
         );
-        let imgFiled = storefind[0].logo;
-        if (req.file) {
+        if (!storefind || storefind.length === 0) {
+          req.flash("error", "Store not found.");
+          return res.redirect("/tool/storelist");
+        }
+        const existingStore = storefind[0];
+
+        const safeName = (name || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeNumber = (number || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeStoreEmail = (store_email || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeUsername = (username || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeCountry = ((country || "").trim() || "United State").slice(0, 45).replace(/'/g, "\\'");
+        const safeState = (state || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeCity = (city || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeZip = (zip_code || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeAddress = (address || "").trim().slice(0, 255).replace(/'/g, "\\'");
+        const safeDistrict = (district !== undefined ? district : existingStore.district || "").trim().slice(0, 45).replace(/'/g, "\\'");
+        const safeCommission = !isNaN(parseFloat(commission)) ? parseFloat(commission) : (parseFloat(existingStore.shop_commission) || 0);
+        const safeTaxPercent = !isNaN(parseFloat(taxpercent)) ? parseFloat(taxpercent) : (parseFloat(existingStore.tax_percent) || 0);
+        const rawOverrideRate2 = parseFloat(req.body.override_rate_percent);
+        const safeOverrideRate2 = (!isNaN(rawOverrideRate2) && rawOverrideRate2 >= 0) ? rawOverrideRate2 : (parseFloat(existingStore.override_rate_percent) || 10);
+        const safeStatus = String(status) === "1" ? 1 : (String(status) === "2" ? 2 : 0);
+        const safeRollId = parseInt(roll, 10) || parseInt(existingStore.roll_ID, 10) || 13;
+
+        // Uniqueness guards excluding current store
+        const dupName = await DataFind(`SELECT id FROM tbl_store WHERE name='${safeName}' AND id != ${dataid} AND (delete_flage = 0 OR delete_flage IS NULL) LIMIT 1`);
+        if (dupName.length > 0) {
+          req.flash("error", "This Store Name is already registered.");
+          return res.redirect(req.get("Referrer") || `/tool/approvedshop/${dataid}`);
+        }
+        const dupNumber = await DataFind(`SELECT id FROM tbl_store WHERE mobile_number='${safeNumber}' AND id != ${dataid} AND (delete_flage = 0 OR delete_flage IS NULL) LIMIT 1`);
+        if (dupNumber.length > 0) {
+          req.flash("error", "This Phone Number is already registered.");
+          return res.redirect(req.get("Referrer") || `/tool/approvedshop/${dataid}`);
+        }
+        const dupUsername = await DataFind(`SELECT id FROM tbl_store WHERE username='${safeUsername}' AND id != ${dataid} AND (delete_flage = 0 OR delete_flage IS NULL) LIMIT 1`);
+        if (dupUsername.length > 0) {
+          req.flash("error", "This Manager Username is already registered.");
+          return res.redirect(req.get("Referrer") || `/tool/approvedshop/${dataid}`);
+        }
+        const dupEmail = await DataFind(`SELECT id FROM tbl_store WHERE store_email='${safeStoreEmail}' AND id != ${dataid} AND (delete_flage = 0 OR delete_flage IS NULL) LIMIT 1`);
+        if (dupEmail.length > 0) {
+          req.flash("error", "This Store Email is already registered.");
+          return res.redirect(req.get("Referrer") || `/tool/approvedshop/${dataid}`);
+        }
+
+        let imgFiled = existingStore.logo || "";
+        if (req.file && req.file.filename) {
           imgFiled = req.file.filename;
         }
 
-        let OldData = await DataFind(
-          `SELECT * FROM tbl_store   WHERE id=${dataid}`,
-        );
-        let haspass = "";
-        if (password.length > 0) {
+        let haspass = existingStore.password || "";
+        if (password && String(password).length > 0) {
           const salt = bcrypt.genSaltSync(10);
           haspass = bcrypt.hashSync(password, salt);
-        } else {
-          haspass = OldData[0].password;
         }
-        // const dataupdate =
-        //   await DataFind(`UPDATE tbl_store SET name='${name}',mobile_number='${number}',username='${username}',
-        //    password='${haspass}',shop_commission=${commission},tax_percent=${taxpercent},country='${country}',state='${state}',
-        //    city='${city}',district='${district}',zipcode='${zip_code}',store_email='${store_email}',store_tax_number='${tax_number}',
-        //    address='${address}', status=${status}, roll_ID=${roll},logo='${imgFiled}' WHERE id=${dataid}`);
-
-        const hasOverride = req.body.override_ready_schedule == "1" || req.body.override_ready_schedule === "on" || req.body.override_ready_schedule === 1;
-        let leadDaysSQL = "NULL";
-        let cutoffSQL = "NULL";
-        let readyTimeSQL = "NULL";
-        let wDaysSQL = "NULL";
-
-        if (hasOverride) {
-          let leadDays = parseInt(req.body.ready_lead_days);
-          leadDaysSQL = (!isNaN(leadDays) && leadDays >= 0) ? leadDays : 2;
-          cutoffSQL = `'${(req.body.ready_cutoff_time || "13:00").trim().replace(/'/g, "\\'")}'`;
-          readyTimeSQL = `'${(req.body.ready_time || "16:00").trim().replace(/'/g, "\\'")}'`;
-          let wDays = req.body.ready_working_days;
-          let workingDaysStr = Array.isArray(wDays) ? wDays.join(",") : (wDays ? String(wDays).trim() : "1,2,3,4,5,6");
-          wDaysSQL = `'${workingDaysStr.replace(/'/g, "\\'")}'`;
-        }
-
-        const onesignalAppId = (req.body.onesignal_app_id || "").trim().replace(/'/g, "\\'");
-        const onesignalApiKey = (req.body.onesignal_api_key || "").trim().replace(/'/g, "\\'");
-        const twilioSid = (req.body.twilio_sid || "").trim().replace(/'/g, "\\'");
-        const twilioAuthToken = (req.body.twilio_auth_token || "").trim().replace(/'/g, "\\'");
-        const twilioPhoneNo = (req.body.twilio_phone_no || "").trim().replace(/'/g, "\\'");
 
         const safeContactFName = (contact_first_name || "").trim().replace(/'/g, "\\'");
         const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
         const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
         const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
-        const safeDistrict = (district || "").trim().replace(/'/g, "\\'");
-        const safeServiceZipcodes2 = normalizeServiceZipcodes(req.body.service_zipcodes, zip_code).replace(/'/g, "\\'");
-        const safeOrderPrefix = (req.body.order_prefix || "A").trim().toUpperCase().slice(0, 4).replace(/'/g, "\\'") || "A";
+        const safeServiceZipcodes2 = normalizeServiceZipcodes(req.body.service_zipcodes, safeZip).replace(/'/g, "\\'");
 
-        const rawOverrideRate2 = parseFloat(req.body.override_rate_percent);
-        const safeOverrideRate2 = (!isNaN(rawOverrideRate2) && rawOverrideRate2 >= 0) ? rawOverrideRate2 : 10;
-        const defaultPaymentType = req.body.default_payment_type ? req.body.default_payment_type.trim().replace(/'/g, "\\'") : 'Cash';
-
-        let storePosImageSizeSQL2 = "NULL";
-        if (req.body.pos_image_size && ["small", "medium", "large"].includes(String(req.body.pos_image_size).trim().toLowerCase())) {
-          storePosImageSizeSQL2 = `'${String(req.body.pos_image_size).trim().toLowerCase()}'`;
-        }
-        let storeShowAddonTotalSQL2 = "NULL";
-        if (req.body.show_pos_addon_total === "1" || req.body.show_pos_addon_total === 1) {
-          storeShowAddonTotalSQL2 = "1";
-        } else if (req.body.show_pos_addon_total === "0" || req.body.show_pos_addon_total === 0) {
-          storeShowAddonTotalSQL2 = "0";
-        }
-
+        // Update only fields managed by the unified form; preserve order_prefix, ready_*, pos_*, and gateway configs intact
         const storeUpdate = await DataUpdate(
           "tbl_store",
-          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate2}, pos_image_size=${storePosImageSizeSQL2}, show_pos_addon_total=${storeShowAddonTotalSQL2}, country='${country}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes2}', store_email='${store_email}', store_tax_number='${tax_number}', address='${address}', status=${status}, roll_ID=${roll}, logo='${imgFiled}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
+          `name='${safeName}', mobile_number='${safeNumber}', username='${safeUsername}', password='${haspass}', shop_commission=${safeCommission}, tax_percent=${safeTaxPercent}, override_rate_percent=${safeOverrideRate2}, country='${safeCountry}', state='${safeState}', city='${safeCity}', district='${safeDistrict}', zipcode='${safeZip}', service_zipcodes='${safeServiceZipcodes2}', store_email='${safeStoreEmail}', address='${safeAddress}', status=${safeStatus}, roll_ID=${safeRollId}, logo='${imgFiled}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
           `id=${dataid}`,
           req.hostname,
           req.protocol,
@@ -1425,35 +1422,23 @@ router.post(
           "SELECT admin_id FROM tbl_store WHERE id=" + dataid + "",
         );
 
-        // const adminupdate =
-        //   await DataFind(`UPDATE tbl_admin SET name='${name}',number='${number}',
-        //    username='${username}',password='${haspass}',email='${store_email}' WHERE id=${adminid[0].admin_id}`);
+        if (adminid && adminid.length > 0 && adminid[0].admin_id) {
+          const adminUpdate = await DataUpdate(
+            "tbl_admin",
+            `name='${safeName}', number='${safeNumber}', username='${safeUsername}', password='${haspass}', email='${safeStoreEmail}', img='${imgFiled}'`,
+            `id=${adminid[0].admin_id}`,
+            req.hostname,
+            req.protocol,
+          );
 
-        const adminUpdate = await DataUpdate(
-          "tbl_admin",
-          `name='${name}', number='${number}', username='${username}', password='${haspass}', email='${store_email}'`,
-          `id=${adminid[0].admin_id}`,
-          req.hostname,
-          req.protocol,
-        );
-
-        if (adminUpdate === -1) {
-          req.flash("error", "Action failed, please check input and try again");
-          return res.redirect("back");
+          if (adminUpdate === -1) {
+            req.flash("error", "Action failed, please check input and try again");
+            return res.redirect("back");
+          }
         }
 
-        if (status == 1) {
-          // const admndata = await DataFind(
-          //   "UPDATE tbl_admin SET store_ID=" +
-          //     dataid +
-          //     " ,roll_id=" +
-          //     roll +
-          //     ",approved= 1 WHERE id=" +
-          //     adminid[0].admin_id +
-          //     ""
-          // );
-
-          let finalRollId = roll;
+        if (safeStatus == 1) {
+          let finalRollId = safeRollId;
           const existingStaffRoll = await DataFind(
             `SELECT id FROM tbl_staff_roll WHERE staff_id = '${adminid[0].admin_id}'`,
           );
@@ -1461,7 +1446,7 @@ router.post(
             finalRollId = existingStaffRoll[0].id;
           } else {
             const RollFind = await DataFind(
-              `SELECT * FROM tbl_roll WHERE id='${roll}'`,
+              `SELECT * FROM tbl_roll WHERE id='${safeRollId}'`,
             );
             if (RollFind.length > 0) {
               const rc = buildRoleCopyFields(RollFind[0], {
@@ -1514,20 +1499,10 @@ router.post(
             );
             return res.redirect("back");
           }
-        } else if (status == 2) {
-          // const admndata = await DataFind(
-          //   "UPDATE tbl_admin SET store_ID=" +
-          //     dataid +
-          //     " , approved= 2 WHERE id=" +
-          //     adminid[0].admin_id +
-          //     " OR store_ID=" +
-          //     dataid +
-          //     " "
-          // );
-
+        } else {
           const adminDataUpdate2 = await DataUpdate(
             "tbl_admin",
-            `store_ID=${dataid}, approved=2`,
+            `store_ID=${dataid}, approved=${safeStatus}`,
             `id=${adminid[0].admin_id} OR store_ID=${dataid}`,
             req.hostname,
             req.protocol,
@@ -1543,13 +1518,15 @@ router.post(
         }
 
         req.flash("success", "Store Details Updated!");
-        res.redirect("/tool/storelist");
+        return res.redirect("/tool/storelist");
       } else {
         req.flash("error", "Your Are Not Authorized For this");
         return res.redirect(req.get("Referrer") || "/");
       }
     } catch (error) {
       console.log(error);
+      req.flash("error", "An error occurred while updating store details.");
+      return res.redirect("/tool/storelist");
     }
   },
 );
@@ -1580,6 +1557,8 @@ router.get("/addshop", auth, async (req, res) => {
         "SELECT id, name FROM tbl_store WHERE delete_flage = 0 ORDER BY name ASC",
       );
       return res.render("shop_add_admin", {
+        isEdit: false,
+        storeData: {},
         rolldata,
         existingStores: existingStores || [],
         accessdata,
@@ -1654,7 +1633,6 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         store_email,
         state,
         city,
-        tax_number,
         username,
         password,
         commission,
@@ -1723,10 +1701,24 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
       //     "')"
       // );
 
+      const safeName = (name || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeNumber = (number || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeStoreEmail = (store_email || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeUsername = (username || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeCountry = ((country || "").trim() || "United State").slice(0, 45).replace(/'/g, "\\'");
+      const safeState = (state || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeCity = (city || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeZip = (zip_code || "").trim().slice(0, 45).replace(/'/g, "\\'");
+      const safeAddress = (address || "").trim().slice(0, 255).replace(/'/g, "\\'");
+      const safeCommission = !isNaN(parseFloat(commission)) ? parseFloat(commission) : 0;
+      const safeTaxPercent = !isNaN(parseFloat(taxpercent)) ? parseFloat(taxpercent) : 0;
+      const safeStatus = parseInt(status, 10) || 1;
+      const safeRollId = parseInt(rollid, 10) || 13;
+
       const admindata = await DataInsert(
         `tbl_admin`,
         `name,number,email,username,password,img`,
-        `'${name}','${number}','${store_email}','${username}','${hashpass}','${logo}'`,
+        `'${safeName}','${safeNumber}','${safeStoreEmail}','${safeUsername}','${hashpass}','${logo}'`,
         req.hostname,
         req.protocol,
       );
@@ -1738,17 +1730,11 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
 
       var newid = admindata.insertId;
 
-      // const qury = `INSERT INTO tbl_store (name,logo,mobile_number,username,password,shop_commission,tax_percent,country,state,city,district,zipcode,store_email,store_tax_number,address,admin_id,status,roll_ID)
-      //                   VALUE ('${name}','${logo}','${number}','${username}','${hashpass}',${commission},${taxpercent},'${country} ','${state}','${city}',' ${district}','${zip_code}','${store_email}',
-      //                   '${tax_number}','${address} ',${newid},${status},${rollid})`;
-
-      // const newstore = await DataFind(qury);
-
       const safeContactFName = (contact_first_name || "").trim().replace(/'/g, "\\'");
       const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
       const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
       const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
-      const safeDistrict = (district || "").trim().replace(/'/g, "\\'");
+      const safeDistrict = (district || "").trim().slice(0, 45).replace(/'/g, "\\'");
 
       let safeOrderPrefix = (req.body.order_prefix || "").trim().toUpperCase().slice(0, 4).replace(/'/g, "\\'");
       if (!safeOrderPrefix) {
@@ -1770,14 +1756,15 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
 
       const newstore = await DataInsert(
         `tbl_store`,
-        `name,order_prefix,logo,mobile_number,username,password,shop_commission,tax_percent,override_rate_percent,country,state,city,district,zipcode,service_zipcodes,store_email,store_tax_number,address,admin_id,status,roll_ID,contact_first_name,contact_last_name,contact_phone,contact_email`,
-        `'${name}','${safeOrderPrefix}','${logo}','${number}','${username}','${hashpass}',${commission},${taxpercent},${safeOverrideRate3},'${country} ','${state}','${city}','${safeDistrict}','${zip_code}','${safeServiceZipcodes3}','${store_email}',
-        '${tax_number}','${address} ',${newid},${status},${rollid},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
+        `name,order_prefix,logo,mobile_number,username,password,shop_commission,tax_percent,override_rate_percent,country,state,city,district,zipcode,service_zipcodes,store_email,address,admin_id,status,roll_ID,contact_first_name,contact_last_name,contact_phone,contact_email`,
+        `'${safeName}','${safeOrderPrefix}','${logo}','${safeNumber}','${safeUsername}','${hashpass}',${safeCommission},${safeTaxPercent},${safeOverrideRate3},'${safeCountry}','${safeState}','${safeCity}','${safeDistrict}','${safeZip}','${safeServiceZipcodes3}','${safeStoreEmail}',
+        '${safeAddress}',${newid},${safeStatus},${safeRollId},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
         req.hostname,
         req.protocol,
       );
 
       if (newstore == -1) {
+        await DataDelete("tbl_admin", `id=${newid}`, req.hostname, req.protocol);
         req.flash("error", "Action failed, please check input and try again");
         return res.redirect("back");
       }

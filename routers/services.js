@@ -14,6 +14,7 @@ var {
   DataInsert,
   DataFind,
 } = require("../middelwer/databaseQurey");
+const { conn, mySqlQury } = require("../middelwer/db");
 var mysql = require("mysql2");
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
 const { getEffectivePosImageSize, resolvePosServiceImageUrl } = require("../middelwer/posImageHelper");
@@ -348,12 +349,19 @@ router.get("/list/data", auth, async (req, res) => {
       filterConditions.push(`tbl_services.store_ID = '${cleanStore}'`);
     }
 
+    const canWrite = Boolean(
+      accessdata &&
+      accessdata.roll &&
+      accessdata.roll.service &&
+      accessdata.roll.service.includes("write"),
+    );
     const canEdit = Boolean(
       accessdata &&
       accessdata.roll &&
       accessdata.roll.service &&
       accessdata.roll.service.includes("edit"),
     );
+    const canPrice = Boolean(canEdit || canWrite);
     const canDelete = Boolean(
       accessdata &&
       accessdata.roll &&
@@ -397,21 +405,191 @@ router.get("/list/data", auth, async (req, res) => {
         7: "tbl_services.status",
       },
       postProcess: async (rows) => {
-        return rows.map((s) => ({
-          id: s.id,
-          sequence_no: s.sequence_no !== undefined ? s.sequence_no : 0,
-          name: s.name || "",
-          category_name: s.category_name || "Uncategorized",
-          subcategory_name: s.subcategory_name || "—",
-          no_of_items: parseInt(s.no_of_items) > 0 ? parseInt(s.no_of_items) : 1,
-          image: s.image || "",
-          image_url: resolvePosServiceImageUrl(s.image, "small"),
-          serviceType: s.serviceType || "",
-          store: s.store || "",
-          status: parseInt(s.status) || 0,
-          canEdit,
-          canDelete,
-        }));
+        if (!rows || rows.length === 0) return [];
+
+        const serviceIds = [...new Set(rows.map((r) => parseInt(r.id, 10)).filter((n) => n > 0))];
+        const storeIds = [...new Set(rows.map((r) => parseInt(r.store_ID, 10)).filter((n) => n > 0))];
+
+        const jobTypeById = new Map();
+        const pricesByService = new Map();
+        const legacyTypeByStoreAndId = new Map();
+
+        if (storeIds.length > 0 && serviceIds.length > 0) {
+          const [jtRows, jipRows] = await Promise.all([
+            mySqlQury(
+              `SELECT id, store_id, parent_id, name, status
+               FROM tbl_job_types
+               WHERE store_id IN (${storeIds.map(() => "?").join(",")})
+               ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+              storeIds,
+            ),
+            mySqlQury(
+              `SELECT jip.service_id, jip.store_id, jip.job_type_id, jip.price
+               FROM tbl_job_item_prices jip
+               JOIN tbl_job_types jt ON jt.id = jip.job_type_id
+               WHERE jip.service_id IN (${serviceIds.map(() => "?").join(",")})
+                 AND LOWER(TRIM(COALESCE(jt.status, 'active'))) = 'active'
+               ORDER BY COALESCE(jt.parent_id, 0) ASC, jt.name ASC, jt.id ASC`,
+              serviceIds,
+            ),
+          ]);
+
+          for (const jt of jtRows || []) {
+            jobTypeById.set(Number(jt.id), jt);
+          }
+          for (const p of jipRows || []) {
+            const sid = Number(p.service_id);
+            if (!pricesByService.has(sid)) pricesByService.set(sid, []);
+            pricesByService.get(sid).push(p);
+          }
+
+          const needsLegacy = rows.some(
+            (r) =>
+              !pricesByService.has(Number(r.id)) &&
+              r.services_type_id &&
+              String(r.services_type_id).trim() !== "",
+          );
+          if (needsLegacy) {
+            const legacyRows = await mySqlQury(
+              `SELECT id, store_ID, services_type
+               FROM tbl_services_type
+               WHERE store_ID IN (${storeIds.map(() => "?").join(",")})`,
+              storeIds.map(String),
+            );
+            for (const lt of legacyRows || []) {
+              legacyTypeByStoreAndId.set(`${Number(lt.store_ID)}:${Number(lt.id)}`, lt.services_type);
+            }
+          }
+        }
+
+        const findRootJobType = (jtId) => {
+          let curr = jobTypeById.get(Number(jtId));
+          const visited = new Set();
+          while (curr && curr.parent_id && Number(curr.parent_id) > 0 && !visited.has(Number(curr.id))) {
+            visited.add(Number(curr.id));
+            const parent = jobTypeById.get(Number(curr.parent_id));
+            if (!parent) break;
+            curr = parent;
+          }
+          return curr || null;
+        };
+
+        const buildJobMapsForService = (s) => {
+          const sid = Number(s.id);
+          const stid = Number(s.store_ID);
+          const jipList = pricesByService.get(sid) || [];
+
+          if (jipList.length > 0) {
+            const groupsByRootId = new Map();
+
+            for (const entry of jipList) {
+              const jt = jobTypeById.get(Number(entry.job_type_id));
+              if (!jt) continue;
+              const root = findRootJobType(jt.id);
+              if (!root) continue;
+              if (String(root.status || "active").trim().toLowerCase() !== "active") continue;
+
+              const rootId = Number(root.id);
+              if (!groupsByRootId.has(rootId)) {
+                groupsByRootId.set(rootId, {
+                  parentId: rootId,
+                  parentName: String(root.name || "").trim(),
+                  parentPrice: null,
+                  subTypes: [],
+                });
+              }
+
+              const group = groupsByRootId.get(rootId);
+              const rawPrice = Number(entry.price);
+              const positivePrice = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : null;
+
+              if (Number(jt.id) === rootId) {
+                group.parentPrice = positivePrice;
+              } else {
+                const subName = String(jt.name || "").trim();
+                const existingSub = group.subTypes.find((sub) => sub.id === Number(jt.id));
+                if (!existingSub) {
+                  group.subTypes.push({
+                    id: Number(jt.id),
+                    name: subName,
+                    price: positivePrice,
+                  });
+                } else if (positivePrice !== null) {
+                  existingSub.price = positivePrice;
+                }
+              }
+            }
+
+            const groups = Array.from(groupsByRootId.values());
+            groups.sort((a, b) => a.parentName.localeCompare(b.parentName));
+            for (const g of groups) {
+              g.subTypes.sort((a, b) => a.name.localeCompare(b.name));
+            }
+            return groups;
+          }
+
+          // Fallback for untouched legacy services that have not migrated to tbl_job_item_prices
+          const rawIds = String(s.services_type_id || "")
+            .split(",")
+            .map((v) => v.trim())
+            .filter(Boolean);
+          if (rawIds.length === 0) return [];
+
+          const rawPrices = String(s.services_type_price || "")
+            .split(",")
+            .map((v) => v.trim());
+
+          const legacyGroups = [];
+          const seen = new Set();
+          rawIds.forEach((rawId, idx) => {
+            const numId = parseInt(rawId, 10);
+            if (!numId || seen.has(numId)) return;
+            seen.add(numId);
+
+            const jt = jobTypeById.get(numId);
+            let name = "";
+            if (jt && Number(jt.store_id) === stid && (!jt.parent_id || Number(jt.parent_id) === 0)) {
+              name = String(jt.name || "").trim();
+            } else {
+              name = String(legacyTypeByStoreAndId.get(`${stid}:${numId}`) || "").trim();
+            }
+            if (!name) return;
+
+            const parsedPrice = parseFloat(rawPrices[idx]);
+            const positivePrice = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : null;
+            legacyGroups.push({
+              parentId: numId,
+              parentName: name,
+              parentPrice: positivePrice,
+              subTypes: [],
+            });
+          });
+
+          return legacyGroups;
+        };
+
+        return rows.map((s) => {
+          const jipEntries = pricesByService.get(Number(s.id)) || [];
+          const hasPricedJobTypes = jipEntries.some((p) => Number(p.price) > 0);
+          return {
+            id: s.id,
+            sequence_no: s.sequence_no !== undefined ? s.sequence_no : 0,
+            name: s.name || "",
+            category_name: s.category_name || "Uncategorized",
+            subcategory_name: s.subcategory_name || "—",
+            no_of_items: parseInt(s.no_of_items) > 0 ? parseInt(s.no_of_items) : 1,
+            image: s.image || "",
+            image_url: resolvePosServiceImageUrl(s.image, "small"),
+            serviceType: s.serviceType || "",
+            jobMaps: buildJobMapsForService(s),
+            hasPricedJobTypes,
+            store: s.store || "",
+            status: parseInt(s.status) || 0,
+            canPrice,
+            canEdit,
+            canDelete,
+          };
+        });
       },
     });
 
@@ -419,6 +597,376 @@ router.get("/list/data", auth, async (req, res) => {
   } catch (error) {
     console.error("Services list data error:", error);
     return res.status(500).json({ error: error.message, data: [] });
+  }
+});
+
+// =====================================================================
+// Helpers for /services/:id/prices (Active Job Type Tree + Price Map)
+// =====================================================================
+function buildActiveJobTypeTreeWithPrices(rows, priceByJobTypeId) {
+  const byId = new Map();
+
+  for (const r of rows || []) {
+    const status = String(r.status || "active").trim().toLowerCase();
+    if (status !== "active") continue;
+    const jtId = Number(r.id);
+    const savedPrice = priceByJobTypeId.has(jtId) ? priceByJobTypeId.get(jtId) : 0;
+    const isPriced = savedPrice > 0;
+
+    byId.set(jtId, {
+      id: jtId,
+      store_id: Number(r.store_id) || 0,
+      parent_id: r.parent_id !== null && r.parent_id !== undefined && Number(r.parent_id) > 0 ? Number(r.parent_id) : null,
+      name: r.name || "",
+      description: r.description || "",
+      image_url: r.image ? `/uploads/job-types/${encodeURIComponent(path.basename(r.image))}` : "",
+      price: isPriced ? savedPrice.toFixed(2) : "0.00",
+      isPriced,
+      children: [],
+      depth: 0,
+      childCount: 0,
+    });
+  }
+
+  // Only attach active nodes reachable from active root parents
+  const roots = [];
+  for (const node of byId.values()) {
+    if (node.parent_id === null) {
+      roots.push(node);
+    } else {
+      const parent = byId.get(node.parent_id);
+      if (parent && parent.id !== node.id) {
+        parent.children.push(node);
+      }
+      // If parent is inactive / missing, skip node so inactive subtrees stay hidden
+    }
+  }
+
+  let totalCount = 0;
+  let pricedCount = 0;
+  const reachableIds = new Set();
+
+  function walk(nodes, depth) {
+    nodes.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    for (const node of nodes) {
+      node.depth = depth;
+      node.childCount = node.children.length;
+      reachableIds.add(node.id);
+      totalCount++;
+      if (node.isPriced) pricedCount++;
+      if (node.children.length > 0) {
+        walk(node.children, depth + 1);
+      }
+    }
+  }
+
+  walk(roots, 0);
+
+  return {
+    roots,
+    reachableIds,
+    stats: {
+      total: totalCount,
+      priced: pricedCount,
+      unpriced: Math.max(0, totalCount - pricedCount),
+    },
+  };
+}
+
+function parseServiceJobPriceEntries(body, validJobTypeIdSet, storeId, serviceId) {
+  let rawMap = {};
+  if (
+    body &&
+    body.prices_payload !== undefined &&
+    body.prices_payload !== null &&
+    String(body.prices_payload).trim() !== ""
+  ) {
+    if (typeof body.prices_payload === "string") {
+      try {
+        const parsed = JSON.parse(body.prices_payload);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          rawMap = parsed;
+        }
+      } catch (err) {
+        rawMap = {};
+      }
+    } else if (typeof body.prices_payload === "object" && !Array.isArray(body.prices_payload)) {
+      rawMap = body.prices_payload;
+    }
+  } else if (body && body.prices && typeof body.prices === "object" && !Array.isArray(body.prices)) {
+    rawMap = body.prices;
+  }
+
+  const positiveRows = [];
+  const zeroedJobTypeIds = [];
+
+  for (const [rawKey, rawVal] of Object.entries(rawMap)) {
+    const jtId = Number(rawKey);
+    if (!Number.isInteger(jtId) || jtId <= 0) continue;
+    if (!validJobTypeIdSet.has(jtId)) continue;
+
+    const strVal = rawVal === undefined || rawVal === null ? "" : String(rawVal).trim();
+    if (strVal === "") {
+      zeroedJobTypeIds.push(jtId);
+      continue;
+    }
+
+    const numeric = Number(strVal);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      zeroedJobTypeIds.push(jtId);
+      continue;
+    }
+
+    const rounded = Math.round(numeric * 100) / 100;
+    if (rounded > 0) {
+      positiveRows.push([Number(storeId), jtId, Number(serviceId), rounded]);
+    } else {
+      zeroedJobTypeIds.push(jtId);
+    }
+  }
+
+  return { positiveRows, zeroedJobTypeIds };
+}
+
+// =====================================================================
+// GET /services/:id/prices — Set Job Type & Sub-Type Prices for a Service
+// =====================================================================
+router.get("/:id/prices", auth, async (req, res) => {
+  try {
+    const serviceId = Number(req.params.id);
+    if (!Number.isInteger(serviceId) || serviceId <= 0) {
+      req.flash("error", "Invalid service item ID.");
+      return res.redirect("/services/list");
+    }
+
+    const { roll, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    if (loginas == 0 || accessdata?.logas === "custmor") {
+      req.flash("error", "You are not authorized for this action.");
+      return res.redirect("/");
+    }
+
+    const rolldetail = await mySqlQury(
+      `SELECT sr.*, r.roll_status, r.rollType
+       FROM tbl_staff_roll sr
+       JOIN tbl_roll r ON sr.main_roll_id = r.id
+       WHERE sr.id = ? LIMIT 1`,
+      [roll],
+    );
+    const r0 = rolldetail && rolldetail.length > 0 ? rolldetail[0] : null;
+    const servicePerms = String(r0?.service || "");
+    const isMaster = r0 && r0.rollType === "master";
+    const canRead = Boolean(r0 && servicePerms.includes("read"));
+    const canSave = Boolean(r0 && (servicePerms.includes("edit") || servicePerms.includes("write")));
+
+    if (!canRead && !canSave) {
+      req.flash("error", "You are not authorized to view service prices.");
+      return res.redirect("/services/list");
+    }
+
+    const serviceRows = await mySqlQury(
+      `SELECT s.*, COALESCE(st.name, '') AS store_name
+       FROM tbl_services s
+       LEFT JOIN tbl_store st ON st.id = s.store_ID
+       WHERE s.id = ? LIMIT 1`,
+      [serviceId],
+    );
+    if (!serviceRows || serviceRows.length === 0) {
+      req.flash("error", "Service item not found.");
+      return res.redirect("/services/list");
+    }
+
+    const svc = serviceRows[0];
+    const targetStoreId = Number(svc.store_ID) || 0;
+    if (!isMaster && String(targetStoreId) !== String(store)) {
+      req.flash("error", "You are not authorized to manage prices for another store's service.");
+      return res.redirect("/services/list");
+    }
+
+    const [jobTypeRows, savedPriceRows, masterShop] = await Promise.all([
+      mySqlQury(
+        `SELECT id, store_id, parent_id, name, description, image, status
+         FROM tbl_job_types
+         WHERE store_id = ?
+           AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'
+         ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+        [targetStoreId],
+      ),
+      mySqlQury(
+        `SELECT job_type_id, price
+         FROM tbl_job_item_prices
+         WHERE store_id = ? AND service_id = ?`,
+        [targetStoreId, serviceId],
+      ),
+      mySqlQury("SELECT currency_symbol, currency_placement FROM tbl_master_shop LIMIT 1"),
+    ]);
+
+    const priceByJobTypeId = new Map();
+    for (const row of savedPriceRows || []) {
+      const amt = Number(row.price);
+      if (Number.isFinite(amt) && amt > 0) {
+        priceByJobTypeId.set(Number(row.job_type_id), amt);
+      }
+    }
+
+    const { roots: tree, stats } = buildActiveJobTypeTreeWithPrices(jobTypeRows, priceByJobTypeId);
+    const m0 = masterShop && masterShop.length > 0 ? masterShop[0] : {};
+    const currencySymbol = m0.currency_symbol ? String(m0.currency_symbol) : "$";
+    const currencyPlacement = Number(m0.currency_placement) || 0;
+
+    return res.render("service_prices", {
+      accessdata,
+      language: req.language_data,
+      language_name: req.language_name,
+      service: {
+        id: Number(svc.id),
+        store_id: targetStoreId,
+        store_name: svc.store_name || "",
+        name: svc.name || "",
+        item_code: svc.item_code || "",
+        no_of_items: parseInt(svc.no_of_items, 10) > 0 ? parseInt(svc.no_of_items, 10) : 1,
+        image_url: resolvePosServiceImageUrl(svc.image, "small"),
+        status: parseInt(svc.status, 10) || 0,
+      },
+      tree,
+      stats,
+      currencySymbol,
+      currencyPlacement,
+      canSave,
+      backUrl: "/services/list",
+    });
+  } catch (error) {
+    console.error("Error in GET /services/:id/prices:", error);
+    req.flash("error", "Failed to load service price setup page.");
+    return res.redirect("/services/list");
+  }
+});
+
+// =====================================================================
+// POST /services/:id/prices — Save Positive Prices & Remove Zeroes
+// =====================================================================
+router.post("/:id/prices", auth, async (req, res) => {
+  let poolConn = null;
+  try {
+    const serviceId = Number(req.params.id);
+    if (!Number.isInteger(serviceId) || serviceId <= 0) {
+      req.flash("error", "Invalid service item ID.");
+      return res.redirect("/services/list");
+    }
+
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      req.flash("error", "For demo purpose we disabled crud operations!!");
+      return res.redirect(`/services/${serviceId}/prices`);
+    }
+
+    const { roll, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    if (loginas == 0 || accessdata?.logas === "custmor") {
+      req.flash("error", "You are not authorized for this action.");
+      return res.redirect("/");
+    }
+
+    const rolldetail = await mySqlQury(
+      `SELECT sr.*, r.roll_status, r.rollType
+       FROM tbl_staff_roll sr
+       JOIN tbl_roll r ON sr.main_roll_id = r.id
+       WHERE sr.id = ? LIMIT 1`,
+      [roll],
+    );
+    const r0 = rolldetail && rolldetail.length > 0 ? rolldetail[0] : null;
+    const servicePerms = String(r0?.service || "");
+    const isMaster = r0 && r0.rollType === "master";
+    const canSave = Boolean(r0 && (servicePerms.includes("edit") || servicePerms.includes("write")));
+
+    if (!canSave) {
+      req.flash("error", "You are not authorized to update service prices.");
+      return res.redirect("/services/list");
+    }
+
+    const serviceRows = await mySqlQury(
+      "SELECT id, store_ID, name FROM tbl_services WHERE id = ? LIMIT 1",
+      [serviceId],
+    );
+    if (!serviceRows || serviceRows.length === 0) {
+      req.flash("error", "Service item not found.");
+      return res.redirect("/services/list");
+    }
+
+    const svc = serviceRows[0];
+    const targetStoreId = Number(svc.store_ID) || 0;
+    if (!isMaster && String(targetStoreId) !== String(store)) {
+      req.flash("error", "You are not authorized to update prices for another store's service.");
+      return res.redirect("/services/list");
+    }
+
+    const activeJobTypeRows = await mySqlQury(
+      `SELECT id, store_id, parent_id, name, status
+       FROM tbl_job_types
+       WHERE store_id = ?
+         AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'`,
+      [targetStoreId],
+    );
+    const { reachableIds } = buildActiveJobTypeTreeWithPrices(activeJobTypeRows, new Map());
+
+    const { positiveRows, zeroedJobTypeIds } = parseServiceJobPriceEntries(
+      req.body,
+      reachableIds,
+      targetStoreId,
+      serviceId,
+    );
+
+    poolConn = await conn.promise().getConnection();
+    await poolConn.beginTransaction();
+
+    let deletedCount = 0;
+    if (zeroedJobTypeIds.length > 0) {
+      const [delResult] = await poolConn.query(
+        "DELETE FROM tbl_job_item_prices WHERE store_id = ? AND service_id = ? AND job_type_id IN (?)",
+        [targetStoreId, serviceId, zeroedJobTypeIds],
+      );
+      deletedCount = delResult && delResult.affectedRows ? Number(delResult.affectedRows) : 0;
+    }
+
+    if (positiveRows.length > 0) {
+      await poolConn.query(
+        `INSERT INTO tbl_job_item_prices (store_id, job_type_id, service_id, price)
+         VALUES ?
+         ON DUPLICATE KEY UPDATE
+           store_id = VALUES(store_id),
+           price = VALUES(price),
+           updated_at = CURRENT_TIMESTAMP`,
+        [positiveRows],
+      );
+    }
+
+    await poolConn.commit();
+
+    const savedCount = positiveRows.length;
+    let msg = `Saved ${savedCount} job type ${savedCount === 1 ? "price" : "prices"} for "${svc.name}".`;
+    if (deletedCount > 0) {
+      msg += ` Removed ${deletedCount} zero-priced ${deletedCount === 1 ? "mapping" : "mappings"}.`;
+    }
+
+    req.flash("success", msg);
+    return res.redirect("/services/list");
+  } catch (error) {
+    if (poolConn) {
+      try {
+        await poolConn.rollback();
+      } catch (rbErr) {
+        console.error("Rollback error in POST /services/:id/prices:", rbErr);
+      }
+    }
+    console.error("Error in POST /services/:id/prices:", error);
+    req.flash("error", "Failed to save service prices.");
+    const fallbackId = Number(req.params.id);
+    return res.redirect(
+      Number.isInteger(fallbackId) && fallbackId > 0 ? `/services/${fallbackId}/prices` : "/services/list",
+    );
+  } finally {
+    if (poolConn) {
+      poolConn.release();
+    }
   }
 });
 
@@ -534,7 +1082,11 @@ router.get("/addservice", auth, async (req, res) => {
       return res.redirect(req.get("Referrer") || "/");
     }
 
-    return res.render("add_service", {
+    return res.render("service_form", {
+      mode: "create",
+      services: {},
+      serviceImageUrl: "",
+      storeName: "",
       ismulty,
       storeList,
       accessdata,
@@ -640,7 +1192,17 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
         service_type_items,
         service_type_ready_time,
       );
-      active = active ? "0" : "1";
+      // In tbl_services: status '0' = Active, status '1' = Inactive
+      // Supports both radio ('0' Active / '1' Inactive) and legacy checkbox ('0' checked / undefined unchecked)
+      active =
+        active === undefined ||
+        active === null ||
+        String(active).trim() === "" ||
+        String(active).trim() === "1" ||
+        String(active).trim().toLowerCase() === "inactive"
+          ? "1"
+          : "0";
+      const safeName = String(name || "").trim().replace(/'/g, "\\'");
       const cleanNoOfItems = parseInt(no_of_items) > 0 ? parseInt(no_of_items) : 1;
 
       // Automatically assign the next sequence number (last number in store)
@@ -652,7 +1214,7 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
       const newservtype = await DataInsert(
         `tbl_services`,
         `name,image,sequence_no,sequance_no,no_of_items,services_type_sequence,services_type_id,services_type_price,services_type_items,services_type_ready_time,store_ID,status,category_id,subcategory_id`,
-        `'${name}', '${img}', '${cleanSeqNo}', '${cleanSeqNo}', '${cleanNoOfItems}', '${normalized.services_type_sequence}', '${normalized.services_type_id}', '${normalized.services_type_price}', '${normalized.services_type_items}', '${normalized.services_type_ready_time}', '${storeid}', '${active}', ${catSql}, ${subcatSql}`,
+        `'${safeName}', '${img}', '${cleanSeqNo}', '${cleanSeqNo}', '${cleanNoOfItems}', '${normalized.services_type_sequence}', '${normalized.services_type_id}', '${normalized.services_type_price}', '${normalized.services_type_items}', '${normalized.services_type_ready_time}', '${storeid}', '${active}', ${catSql}, ${subcatSql}`,
         req.hostname,
         req.protocol,
       );
@@ -662,7 +1224,7 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
         return res.redirect("back");
       }
 
-      if (newservtype && newservtype.insertId) {
+      if (newservtype && newservtype.insertId && normalized.tiers.length > 0) {
         await syncParentJobTypePrices(storeid, newservtype.insertId, normalized.tiers);
       }
 
@@ -822,73 +1384,23 @@ router.get("/updateService/:id", auth, async (req, res) => {
         }
       }
 
-      const servicestypedata = await fetchParentJobTypes(servicesdata[0].store_ID);
-      const validParentIds = new Set((servicestypedata || []).map((jt) => String(jt.id)));
-
-      const typeID = servicesdata[0].services_type_id
-        ? servicesdata[0].services_type_id.split(",").map((v) => v.trim()).filter(Boolean)
-        : [];
-      const price = servicesdata[0].services_type_price
-        ? servicesdata[0].services_type_price.split(",")
-        : [];
-      const seqList = servicesdata[0].services_type_sequence
-        ? servicesdata[0].services_type_sequence.split(",")
-        : [];
-      const itemsList = servicesdata[0].services_type_items
-        ? servicesdata[0].services_type_items.split(",")
-        : [];
-      const readyList = servicesdata[0].services_type_ready_time
-        ? servicesdata[0].services_type_ready_time.split(",")
-        : [];
-
-      const allMatchParentJobTypes =
-        typeID.length > 0 && typeID.every((tId) => validParentIds.has(tId));
-
-      let tiers = [];
-      if (allMatchParentJobTypes) {
-        for (let i = 0; i < typeID.length; i++) {
-          const tId = typeID[i];
-          if (!tId) continue;
-          tiers.push({
-            id: tId,
-            price: price[i] !== undefined && price[i].trim() !== "" ? price[i].trim() : "0",
-            sequence: seqList[i] !== undefined && seqList[i].trim() !== "" ? parseInt(seqList[i]) : (i + 1),
-            items: itemsList[i] !== undefined && itemsList[i].trim() !== "" ? parseInt(itemsList[i]) : 1,
-            ready_time: readyList[i] !== undefined && readyList[i].trim() !== "" ? parseInt(readyList[i]) : 1440,
-          });
-        }
-        tiers.sort((a, b) => a.sequence - b.sequence);
-      } else {
-        // Legacy service still storing old tbl_services_type IDs: pre-fill from existing parent tbl_job_item_prices if available
-        const parentPriceRows = await DataFind(
-          `SELECT jp.job_type_id, jp.price
-           FROM tbl_job_item_prices jp
-           INNER JOIN tbl_job_types jt ON jt.id = jp.job_type_id
-           WHERE jp.store_id = ?
-             AND jp.service_id = ?
-             AND jp.price > 0
-             AND (jt.parent_id IS NULL OR jt.parent_id = 0)
-             AND LOWER(TRIM(jt.status)) = 'active'
-           ORDER BY jt.name ASC, jt.id ASC`,
-          [parseInt(servicesdata[0].store_ID, 10) || 0, parseInt(servicesdata[0].id, 10) || 0],
+      let storeName = "";
+      if (servicesdata[0].store_ID) {
+        const stRow = await DataFind(
+          "SELECT name FROM tbl_store WHERE id = ? LIMIT 1",
+          [parseInt(servicesdata[0].store_ID, 10) || 0],
         );
-        const defaultItems = parseInt(servicesdata[0].no_of_items, 10) > 0 ? parseInt(servicesdata[0].no_of_items, 10) : 1;
-        tiers = (parentPriceRows || []).map((row, idx) => ({
-          id: String(row.job_type_id),
-          price: Number(row.price).toFixed(2),
-          sequence: idx + 1,
-          items: defaultItems,
-          ready_time: 1440,
-        }));
+        if (stRow && stRow.length > 0) storeName = stRow[0].name || "";
       }
 
-      return res.render("edit_service", {
+      return res.render("service_form", {
+        mode: "edit",
         services: servicesdata[0],
         serviceImageUrl: resolvePosServiceImageUrl(servicesdata[0].image, "medium"),
-        typedata: servicestypedata,
-        type: tiers.map((t) => t.id),
-        price: tiers.map((t) => t.price),
-        tiers: tiers,
+        storeName,
+        ismulty: false,
+        storeList: [],
+        assigned_store_id: String(servicesdata[0].store_ID || ""),
         accessdata,
         language: req.language_data,
         language_name: req.language_name,
@@ -1009,27 +1521,43 @@ router.post(
           active_update,
         } = req.body;
 
-        const normalized = normalizeParallelTiers(
-          service_type_seq,
-          service_type,
-          service_price,
-          service_type_items,
-          service_type_ready_time,
-        );
-        active_update = active_update ? 0 : 1;
-        const cleanSeqNo = parseInt(sequence_no_update) || 0;
+        // In tbl_services: status '0' = Active, status '1' = Inactive
+        active_update =
+          active_update === undefined ||
+          active_update === null ||
+          String(active_update).trim() === "" ||
+          String(active_update).trim() === "1" ||
+          String(active_update).trim().toLowerCase() === "inactive"
+            ? 1
+            : 0;
+        const safeNameUpdate = String(name_update || "").trim().replace(/'/g, "\\'");
         const cleanNoOfItems = parseInt(no_of_items_update) > 0 ? parseInt(no_of_items_update) : 1;
 
         const updateFields = [
-          `name = '${name_update}'`,
+          `name = '${safeNameUpdate}'`,
           `no_of_items = '${cleanNoOfItems}'`,
-          `services_type_sequence = '${normalized.services_type_sequence}'`,
-          `services_type_id = '${normalized.services_type_id}'`,
-          `services_type_price = '${normalized.services_type_price}'`,
-          `services_type_items = '${normalized.services_type_items}'`,
-          `services_type_ready_time = '${normalized.services_type_ready_time}'`,
           `status = '${active_update}'`,
         ];
+
+        // Preserve existing pricing tiers & tbl_job_item_prices unless service_type was explicitly submitted
+        const hasSubmittedTiers = service_type !== undefined;
+        let normalized = null;
+        if (hasSubmittedTiers) {
+          normalized = normalizeParallelTiers(
+            service_type_seq,
+            service_type,
+            service_price,
+            service_type_items,
+            service_type_ready_time,
+          );
+          updateFields.push(
+            `services_type_sequence = '${normalized.services_type_sequence}'`,
+            `services_type_id = '${normalized.services_type_id}'`,
+            `services_type_price = '${normalized.services_type_price}'`,
+            `services_type_items = '${normalized.services_type_items}'`,
+            `services_type_ready_time = '${normalized.services_type_ready_time}'`,
+          );
+        }
 
         if (category_id_update !== undefined || req.body.category_id !== undefined) {
           const parsedCatId = parseInt(category_id_update || req.body.category_id, 10);
@@ -1053,11 +1581,13 @@ router.post(
           return res.redirect("back");
         }
 
-        await syncParentJobTypePrices(
-          serviceCheck[0].store_ID,
-          parseInt(req.params.id, 10),
-          normalized.tiers,
-        );
+        if (hasSubmittedTiers && normalized) {
+          await syncParentJobTypePrices(
+            serviceCheck[0].store_ID,
+            parseInt(req.params.id, 10),
+            normalized.tiers,
+          );
+        }
 
         req.flash("success", "Services Updated");
         return res.redirect("/services/list");
@@ -1225,12 +1755,19 @@ router.get("/type/data", auth, async (req, res) => {
       filterConditions.push(`tbl_services_type.store_ID = '${cleanStore}'`);
     }
 
+    const canWrite = Boolean(
+      accessdata &&
+      accessdata.roll &&
+      accessdata.roll.service &&
+      accessdata.roll.service.includes("write"),
+    );
     const canEdit = Boolean(
       accessdata &&
       accessdata.roll &&
       accessdata.roll.service &&
       accessdata.roll.service.includes("edit"),
     );
+    const canPrice = Boolean(canEdit || canWrite);
     const canDelete = Boolean(
       accessdata &&
       accessdata.roll &&
@@ -1672,12 +2209,19 @@ router.get("/category/data", auth, async (req, res) => {
       filterConditions.push(`tbl_service_category.store_ID = '${cleanStore}'`);
     }
 
+    const canWrite = Boolean(
+      accessdata &&
+      accessdata.roll &&
+      accessdata.roll.service &&
+      accessdata.roll.service.includes("write"),
+    );
     const canEdit = Boolean(
       accessdata &&
       accessdata.roll &&
       accessdata.roll.service &&
       accessdata.roll.service.includes("edit"),
     );
+    const canPrice = Boolean(canEdit || canWrite);
     const canDelete = Boolean(
       accessdata &&
       accessdata.roll &&
@@ -2081,12 +2625,19 @@ router.get("/subcategory/data", auth, async (req, res) => {
       filterConditions.push(`tbl_service_subcategory.store_ID = '${cleanStore}'`);
     }
 
+    const canWrite = Boolean(
+      accessdata &&
+      accessdata.roll &&
+      accessdata.roll.service &&
+      accessdata.roll.service.includes("write"),
+    );
     const canEdit = Boolean(
       accessdata &&
       accessdata.roll &&
       accessdata.roll.service &&
       accessdata.roll.service.includes("edit"),
     );
+    const canPrice = Boolean(canEdit || canWrite);
     const canDelete = Boolean(
       accessdata &&
       accessdata.roll &&
@@ -2675,12 +3226,19 @@ router.get("/addon/data", auth, async (req, res) => {
       filterConditions.push(`tbl_addons.store_ID = '${cleanStore}'`);
     }
 
+    const canWrite = Boolean(
+      accessdata &&
+      accessdata.roll &&
+      accessdata.roll.service &&
+      accessdata.roll.service.includes("write"),
+    );
     const canEdit = Boolean(
       accessdata &&
       accessdata.roll &&
       accessdata.roll.service &&
       accessdata.roll.service.includes("edit"),
     );
+    const canPrice = Boolean(canEdit || canWrite);
     const canDelete = Boolean(
       accessdata &&
       accessdata.roll &&

@@ -25,7 +25,7 @@
     <div class="content-body">
         <div class="container-fluid min-vh-100">
             <div class="row justify-content-center">
-                <div class="col-12 col-xl-10">
+                <div class="col-12">
                     <!-- Top Header Card -->
                     <div class="card border-0 shadow-sm rounded-3 mb-4">
                         <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -49,7 +49,7 @@
                             </div>
                             <a href="/job-types" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center">
                                 <i class="fa fa-arrow-left me-2"></i>
-                                <span>Back to Tree List</span>
+                                <span>Back</span>
                             </a>
                         </div>
 
@@ -86,7 +86,7 @@
                                             <div class="col-12">
                                                 <label class="form-label fw-bold" for="jtParentId">
                                                     <i class="fa fa-sitemap text-primary me-1"></i>
-                                                    Job Map
+                                                    Job Type
                                                     <span class="text-muted fw-normal small">(Optional)</span>
                                                 </label>
                                                 <select class="form-select" name="parent_id" id="jtParentId">
@@ -107,7 +107,7 @@
                                             <!-- Job Type Name -->
                                             <div class="col-12">
                                                 <label class="form-label fw-bold" for="jtName">
-                                                    Sub Job Map <span class="text-danger">*</span>
+                                                    Job Type / Sub Job <span class="text-danger">*</span>
                                                 </label>
                                                 <input type="text"
                                                        class="form-control"
@@ -139,36 +139,40 @@
                                                 </label>
                                                 <div class="row g-2">
                                                     <div class="col-12 col-sm-6">
-                                                        <label class="jt-status-option-card d-flex align-items-center gap-2 w-100 mb-0" for="jtStatusActive">
-                                                            <input class="form-check-input mt-0"
-                                                                   type="radio"
-                                                                   name="status"
-                                                                   id="jtStatusActive"
-                                                                   value="active"
-                                                                   <%= (safeJt.status !== 'inactive') ? 'checked' : '' %>>
-                                                            <div>
-                                                                <div class="fw-bold d-flex align-items-center gap-1">
-                                                                    <i class="fas fa-check-circle text-success"></i>
-                                                                    <span>Active</span>
+                                                        <label class="jt-status-option-card w-100 mb-0" for="jtStatusActive">
+                                                            <div class="d-flex flex-row align-items-center gap-3 w-100">
+                                                                <input class="form-check-input mt-0 flex-shrink-0"
+                                                                       type="radio"
+                                                                       name="status"
+                                                                       id="jtStatusActive"
+                                                                       value="active"
+                                                                       <%= (safeJt.status !== 'inactive') ? 'checked' : '' %>>
+                                                                <div class="flex-grow-1">
+                                                                    <div class="fw-bold d-flex align-items-center gap-1">
+                                                                        <i class="fas fa-check-circle text-success"></i>
+                                                                        <span>Active</span>
+                                                                    </div>
+                                                                    <small class="text-muted d-block">Visible and available for selection</small>
                                                                 </div>
-                                                                <small class="text-muted">Visible and available for selection</small>
                                                             </div>
                                                         </label>
                                                     </div>
                                                     <div class="col-12 col-sm-6">
-                                                        <label class="jt-status-option-card d-flex align-items-center gap-2 w-100 mb-0" for="jtStatusInactive">
-                                                            <input class="form-check-input mt-0"
-                                                                   type="radio"
-                                                                   name="status"
-                                                                   id="jtStatusInactive"
-                                                                   value="inactive"
-                                                                   <%= (safeJt.status === 'inactive') ? 'checked' : '' %>>
-                                                            <div>
-                                                                <div class="fw-bold d-flex align-items-center gap-1">
-                                                                    <i class="fas fa-pause-circle text-danger"></i>
-                                                                    <span>Inactive</span>
+                                                        <label class="jt-status-option-card w-100 mb-0" for="jtStatusInactive">
+                                                            <div class="d-flex flex-row align-items-center gap-3 w-100">
+                                                                <input class="form-check-input mt-0 flex-shrink-0"
+                                                                       type="radio"
+                                                                       name="status"
+                                                                       id="jtStatusInactive"
+                                                                       value="inactive"
+                                                                       <%= (safeJt.status === 'inactive') ? 'checked' : '' %>>
+                                                                <div class="flex-grow-1">
+                                                                    <div class="fw-bold d-flex align-items-center gap-1">
+                                                                        <i class="fas fa-pause-circle text-danger"></i>
+                                                                        <span>Inactive</span>
+                                                                    </div>
+                                                                    <small class="text-muted d-block">Hidden from active workflows</small>
                                                                 </div>
-                                                                <small class="text-muted">Hidden from active workflows</small>
                                                             </div>
                                                         </label>
                                                     </div>

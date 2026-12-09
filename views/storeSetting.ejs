@@ -204,24 +204,13 @@
                             <div class="card-body p-4">
                                 <div class="row g-3">
                                     <!-- Store Email -->
-                                    <div class="col-md-6">
+                                    <div class="col-12">
                                         <label class="form-label fw-semibold">
                                             <%= language.Store_Email || 'Store Official Email' %> <span class="text-danger">*</span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
                                             <input type="email" class="form-control" name="store_email" value="<%= data.store_email %>" placeholder="e.g. branch@icleaners.com" <%= update ? 'required' : 'readonly' %>>
-                                        </div>
-                                    </div>
-
-                                    <!-- Store Tax / VAT Number -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Store_Tax_Number || 'Tax / VAT Registration No.' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-receipt"></i></span>
-                                            <input type="text" class="form-control" name="tax_number" value="<%= data.store_tax_number %>" placeholder="e.g. TAX-90210-4" <%= update ? 'required' : 'readonly' %>>
                                         </div>
                                     </div>
 
@@ -232,7 +221,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-globe"></i></span>
-                                            <input type="text" class="form-control" name="country" value="<%= data.country %>" placeholder="Enter Country Name" <%= update ? 'required' : 'readonly' %>>
+                                            <input type="text" class="form-control" name="country" value="<%= (data.country || '').trim() || 'United State' %>" placeholder="Enter Country Name" <%= update ? 'required' : 'readonly' %>>
                                         </div>
                                     </div>
 

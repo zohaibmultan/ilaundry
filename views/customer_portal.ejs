@@ -586,12 +586,6 @@
             <div class="col-12">
               <label for="new_pickup_address" class="form-label fw-semibold">Pick-up Address <span class="text-danger">*</span></label>
               <textarea class="form-control" id="new_pickup_address" name="pickup_address" rows="2" maxlength="250" required placeholder="Street address, Apt/Suite, City, Zip"><%= defAddress %></textarea>
-              <div class="form-check mt-2">
-                <input class="form-check-input" type="checkbox" id="new_save_address" name="save_address" value="1">
-                <label class="form-check-label fs-12 text-muted" for="new_save_address">
-                  Update my default profile address if changed
-                </label>
-              </div>
             </div>
 
             <div class="col-12">
@@ -662,12 +656,6 @@
             <div class="col-12">
               <label for="edit_pickup_address" class="form-label fw-semibold">Pick-up Address <span class="text-danger">*</span></label>
               <textarea class="form-control" id="edit_pickup_address" name="pickup_address" rows="2" maxlength="250" required></textarea>
-              <div class="form-check mt-2">
-                <input class="form-check-input" type="checkbox" id="edit_save_address" name="save_address" value="1">
-                <label class="form-check-label fs-12 text-muted" for="edit_save_address">
-                  Update my default profile address if changed
-                </label>
-              </div>
             </div>
 
             <div class="col-12">
@@ -803,7 +791,6 @@
         var pickupTime = $('#new_pickup_time').val();
         var orderType = $('input[name="order_type"]:checked', '#newPickupRequestForm').val() || 'Route • Route';
         var pickupAddress = ($('#new_pickup_address').val() || '').trim();
-        var saveAddress = $('#new_save_address').is(':checked');
         var note = ($('#new_pickup_note').val() || '').trim();
 
         if (!pickupDate || !pickupTime) {
@@ -828,7 +815,6 @@
             pickup_time: pickupTime,
             order_type: orderType,
             pickup_address: pickupAddress,
-            save_address: saveAddress,
             note: note
           }),
           success: function (res) {
@@ -860,7 +846,6 @@
         $('#edit_pickup_date').val(ord.pickupDateIso || '');
         $('#edit_pickup_time').val(ord.pickupTimeIso || '10:00');
         $('#edit_pickup_address').val(ord.pickup_address || '');
-        $('#edit_save_address').prop('checked', false);
         $('#edit_pickup_note').val(ord.note || '');
 
         var isCounterReturn = String(ord.canonicalOrderType || '').indexOf('Counter') !== -1 &&
@@ -893,7 +878,6 @@
         var pickupTime = $('#edit_pickup_time').val();
         var orderType = $('input[name="order_type"]:checked', '#editPickupRequestForm').val() || 'Route • Route';
         var pickupAddress = ($('#edit_pickup_address').val() || '').trim();
-        var saveAddress = $('#edit_save_address').is(':checked');
         var note = ($('#edit_pickup_note').val() || '').trim();
 
         if (!pickupDate || !pickupTime || !pickupAddress) {
@@ -913,7 +897,6 @@
             pickup_time: pickupTime,
             order_type: orderType,
             pickup_address: pickupAddress,
-            save_address: saveAddress,
             note: note
           }),
           success: function (res) {

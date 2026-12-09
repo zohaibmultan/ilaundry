@@ -7,7 +7,7 @@
     <meta name="author" content="iCleaners">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>
-        <%= data?.app_name || '' %> - Sign In
+        <%= data?.app_name || '' %> - Log In
     </title>
 
     <!-- Early Theme Loader (Prevents FOUC) -->
@@ -149,103 +149,17 @@
             </button>
         </div>
 
-        <!-- Left Canvas: Branding & Feature Highlights -->
-        <div class="auth-hero-canvas">
-            <div class="auth-hero-glow-1"></div>
-            <div class="auth-hero-glow-2"></div>
-
-            <div class="auth-hero-brand">
-                <img src="/uploads/<%= data?.app_logo || '' %>" class="auth-hero-brand-logo"
-                    alt="<%= data?.app_name || '' %> Logo">
-            </div>
-
-            <div class="auth-hero-content">
-                <h1 class="auth-hero-heading">
-                    Streamline your cleaning operations and POS billing.
-                </h1>
-                <p class="auth-hero-lead">
-                    Multi-store control, high-speed POS, garment tracking, and financial analytics—engineered into one centralized executive command center.
-                </p>
-
-                <% if (typeof show_demo_accounts !== 'undefined' && show_demo_accounts && typeof demo_users !== 'undefined' && demo_users.length > 0) { %>
-                <!-- Dynamic Quick Demo Accounts Panel -->
-                <div class="auth-demo-section mt-3">
-                    <div class="d-flex align-items-center justify-content-between mb-2 pb-1 border-bottom border-light-subtle">
-                        <span class="fs-12 fw-bold text-uppercase text-primary">
-                            <i class="fas fa-bolt text-warning me-1"></i> Quick Demo Logins
-                        </span>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-11 px-2 py-1">
-                            Password: <code class="fw-bold text-primary">123456</code>
-                        </span>
-                    </div>
-
-                    <div class="auth-hero-pills">
-                        <% demo_users.forEach(function(user) { 
-                            let roleTitle = 'Staff';
-                            let roleBadgeClass = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle';
-                            let iconClass = 'fas fa-user-tie';
-
-                            if (String(user.id) === '1' || user.role_name === 'Master' || (!user.store_ID && String(user.is_staff) !== '1')) {
-                                roleTitle = 'Super Admin';
-                                roleBadgeClass = 'badge bg-warning-subtle text-warning border border-warning-subtle';
-                                iconClass = 'fas fa-crown text-warning';
-                            } else if (user.store_name) {
-                                roleTitle = user.store_name;
-                                roleBadgeClass = 'badge bg-info-subtle text-info border border-info-subtle';
-                                iconClass = 'fas fa-store text-info';
-                            } else if (String(user.is_staff) === '1') {
-                                roleTitle = user.role_name || 'Staff';
-                                roleBadgeClass = 'badge bg-success-subtle text-success border border-success-subtle';
-                                iconClass = 'fas fa-user-shield text-success';
-                            }
-                        %>
-                            <button type="button" 
-                                    class="auth-hero-pill demo-account-pill border-0 w-100" 
-                                    data-username="<%= user.username %>" 
-                                    data-role="<%= roleTitle %>"
-                                    title="Click to fill credentials for <%= user.name || user.username %>">
-                                <div class="auth-pill-icon">
-                                    <i class="<%= iconClass %>"></i>
-                                </div>
-                                <div class="auth-pill-text flex-grow-1 overflow-hidden">
-                                    <div class="d-flex align-items-center justify-content-between gap-1">
-                                        <span class="text-truncate fw-bold text-dark"><%= user.name || user.username %></span>
-                                    </div>
-                                    <div class="d-flex align-items-center justify-content-between gap-1 mt-1">
-                                        <small class="text-muted fs-11">@<%= user.username %></small>
-                                        <span class="<%= roleBadgeClass %> fs-10 px-1 py-0 text-truncate" style="max-width: 110px;"><%= roleTitle %></span>
-                                    </div>
-                                </div>
-                            </button>
-                        <% }); %>
-                    </div>
-
-                    <p class="fs-11 text-muted mt-2 mb-0">
-                        <i class="fas fa-hand-pointer text-primary opacity-75 me-1"></i>
-                        Click any account above to auto-populate credentials.
-                    </p>
-                </div>
-                <% } %>
-            </div>
-
-            <div class="auth-hero-footer">
-                <span>
-                    Copyright &copy; 2026 <%= data?.app_name || '' %> All rights reserved.
-                </span>
-            </div>
-        </div>
-
-        <!-- Right Canvas: Auth Form -->
-        <div class="auth-form-canvas">
-            <div class="auth-glass-card">
+        <!-- Centered Auth Form Canvas (Scrollable) -->
+        <div class="auth-form-canvas w-100 pt-5 mt-3 pb-5">
+            <div class="auth-glass-card my-auto">
                 <div class="auth-card-header">
                     <a href="/">
                         <img src="/uploads/<%= data?.app_logo || '' %>" class="auth-card-logo"
                             alt="<%= data?.app_name || '' %>">
                     </a>
-                    <h3 class="auth-card-title"><%= language.Sign_In_Account || 'Sign In to Your Account' %></h3>
+                    <h3 class="auth-card-title"><%= language.Sign_In_Account || 'Log In to Your Account' %></h3>
                     <p class="auth-card-subtitle">
-                        <%= language.Welcome_back || 'Welcome back' %>!
+                        Log in to your account Schedule Pickup
                     </p>
                 </div>
 
@@ -295,16 +209,63 @@
 
                     <!-- Sign In Submit -->
                     <button type="submit" class="auth-submit-btn" id="login_submit_btn">
-                        <i class="fas fa-sign-in-alt me-1"></i> <%= language.Sign_In || 'Sign In' %>
+                        <i class="fas fa-sign-in-alt me-1"></i> Log In
                     </button>
                 </form>
 
-                <% if (typeof show_demo_accounts !== 'undefined' && show_demo_accounts) { %>
-                <!-- Demo Helper Bar -->
-                <div class="auth-demo-bar text-center">
-                    <div class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-3 bg-light-subtle border border-light-subtle text-muted fs-12 w-100 justify-content-center">
-                        <i class="fas fa-arrow-left text-primary"></i>
-                        <span>Click any demo account on the <strong>left panel</strong> to auto-fill (Password: <code>123456</code>)</span>
+                <% if (typeof show_demo_accounts !== 'undefined' && show_demo_accounts && typeof demo_users !== 'undefined' && demo_users.length > 0) { %>
+                <!-- Quick Auto-Login Accounts List -->
+                <div class="auth-demo-bar">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fs-12 fw-bold text-uppercase text-primary d-inline-flex align-items-center gap-1">
+                            <i class="fas fa-bolt text-warning"></i>
+                            <span>Quick Auto-Login</span>
+                        </span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-11 px-2 py-1">
+                            Password: <code class="fw-bold text-primary">123456</code>
+                        </span>
+                    </div>
+
+                    <div class="list-group list-group-flush border rounded-3 overflow-hidden">
+                        <% demo_users.forEach(function(user) {
+                            let roleTitle = 'Staff';
+                            let roleBadgeClass = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle';
+                            let iconClass = 'fas fa-user-tie text-secondary';
+
+                            if (String(user.id) === '1' || user.role_name === 'Master' || (!user.store_ID && String(user.is_staff) !== '1')) {
+                                roleTitle = 'Super Admin';
+                                roleBadgeClass = 'badge bg-warning-subtle text-warning border border-warning-subtle';
+                                iconClass = 'fas fa-crown text-warning';
+                            } else if (String(user.is_staff) === '1') {
+                                roleTitle = user.store_name ? ('Staff • ' + user.store_name) : (user.role_name || 'Staff');
+                                roleBadgeClass = 'badge bg-success-subtle text-success border border-success-subtle';
+                                iconClass = 'fas fa-user-shield text-success';
+                            } else if (user.store_name) {
+                                roleTitle = 'Store';
+                                roleBadgeClass = 'badge bg-info-subtle text-info border border-info-subtle';
+                                iconClass = 'fas fa-store text-info';
+                            }
+                        %>
+                        <button type="button"
+                                class="list-group-item list-group-item-action bg-transparent d-flex align-items-center justify-content-between gap-2 py-2 px-3 demo-account-pill"
+                                data-username="<%= user.username %>"
+                                data-role="<%= roleTitle %>"
+                                title="Click to auto-login as <%= user.name || user.username %>">
+                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light-subtle border flex-shrink-0" style="width: 30px; height: 30px;">
+                                    <i class="<%= iconClass %> fs-12"></i>
+                                </span>
+                                <div class="min-w-0 text-start">
+                                    <div class="fw-semibold text-dark-emphasis fs-13 text-truncate"><%= user.name || user.username %></div>
+                                    <div class="text-muted fs-11 text-truncate">@<%= user.username %></div>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                <span class="<%= roleBadgeClass %> fs-10 px-2 py-1 text-truncate" style="max-width: 130px;"><%= roleTitle %></span>
+                                <i class="fas fa-arrow-right text-primary fs-11 demo-login-arrow"></i>
+                            </div>
+                        </button>
+                        <% }); %>
                     </div>
                 </div>
                 <% } %>
@@ -320,22 +281,30 @@
                     let showcustomer = customer && customer.roll_status == 'active';
                     %>
 
+                    <%
+                        const canShowCustomerSignup = (typeof enable_customer_signup === 'undefined' || enable_customer_signup);
+                        const canShowStoreSignup = (data?.type == '1' && (typeof enable_store_signup === 'undefined' || enable_store_signup));
+                    %>
+                    <% if (canShowCustomerSignup || canShowStoreSignup) { %>
                     <div class="text-center mt-4 pt-2 border-top">
                         <p class="fs-14 text-muted mb-2">
                             Don't have an account yet?
                         </p>
                         <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap">
-                            <a href="/register" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-2 fs-14">
-                                <i class="fas fa-user-plus me-1"></i> Customer Sign Up
-                            </a>
-                            <% if (data?.type=='1' && (typeof enable_store_signup === 'undefined' || enable_store_signup)) { %>
+                            <% if (canShowCustomerSignup) { %>
+                                <a href="/register" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-2 fs-14">
+                                    <i class="fas fa-user-plus me-1"></i> Customer Sign Up
+                                </a>
+                            <% } %>
+                            <% if (canShowStoreSignup) { %>
                                 <a href="/shopregister"
                                     class="btn btn-sm btn-outline-secondary fw-semibold px-3 py-2 fs-14">
                                     <i class="fas fa-store me-1"></i> Store Sign Up
                                 </a>
-                                <% } %>
+                            <% } %>
                         </div>
                     </div>
+                    <% } %>
             </div>
         </div>
     </div>
@@ -421,27 +390,27 @@
                 applyAuthTheme(newTheme);
             });
 
-            <% if (typeof show_demo_accounts !== 'undefined' && show_demo_accounts) { %>
-            // One-click demo account selector from left hero canvas
+            <% if (typeof show_demo_accounts !== 'undefined' && show_demo_accounts && typeof demo_users !== 'undefined' && demo_users.length > 0) { %>
+            // One-click demo account auto-login
             $(document).on('click', '.demo-account-pill', function (e) {
                 e.preventDefault();
-                var username = $(this).attr('data-username');
-                var role = $(this).attr('data-role') || 'Account';
+                var $btn = $(this);
+                var username = $btn.attr('data-username');
+                if (!username) return;
 
-                $('input[name=username]').val(username).focus();
+                $('.demo-account-pill').prop('disabled', true);
+                $btn.find('.demo-login-arrow').attr('class', 'fas fa-spinner fa-spin text-primary fs-11 demo-login-arrow');
+
+                $('input[name=username]').val(username);
                 $('#login_password').val('123456');
 
-                if (typeof toastr !== 'undefined') {
-                    toastr.info('Loaded credentials for <b>' + username + '</b> (' + role + ')', {
-                        timeOut: 2500,
-                        closeButton: true,
-                        progressBar: true,
-                        positionClass: 'toast-bottom-right',
-                        escapeHtml: false
-                    });
+                var loginForm = document.getElementById('login_form');
+                if (loginForm) {
+                    loginForm.submit();
                 }
             });
             <% } %>
+
             // Language selector click handler
             $(document).on('click', '.lang', function () {
                 var lang = $(this).attr('data-value');

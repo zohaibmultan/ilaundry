@@ -84,6 +84,9 @@ router.get("/", async (req, res) => {
     const enable_store_signup = process.env.enable_store_signup !== undefined
       ? String(process.env.enable_store_signup).trim().toLowerCase() === "true"
       : true;
+    const enable_customer_signup = process.env.enable_customer_signup !== undefined
+      ? String(process.env.enable_customer_signup).trim().toLowerCase() === "true"
+      : true;
 
     let demo_users = [];
     if (show_demo_accounts) {
@@ -109,15 +112,23 @@ router.get("/", async (req, res) => {
       rollverify: rollverify || [],
       show_demo_accounts,
       enable_store_signup,
+      enable_customer_signup,
       demo_users,
     });
   } catch (err) {
     console.error("Root / route error:", err);
+    const fallbackStoreSignup = process.env.enable_store_signup !== undefined
+      ? String(process.env.enable_store_signup).trim().toLowerCase() === "true"
+      : true;
+    const fallbackCustomerSignup = process.env.enable_customer_signup !== undefined
+      ? String(process.env.enable_customer_signup).trim().toLowerCase() === "true"
+      : true;
     res.render("login", {
       data: {},
       rollverify: [],
       show_demo_accounts: true,
-      enable_store_signup: true,
+      enable_store_signup: fallbackStoreSignup,
+      enable_customer_signup: fallbackCustomerSignup,
       demo_users: [],
     });
   }
@@ -447,13 +458,15 @@ router.post("/login", async (req, res) => {
       return res.redirect(req.get("Referrer") || "/");
     }
 
-    if (data[0].password.length > 0) {
-      let isValidPass = bcrypt.compareSync(password, data[0].password);
+    if (!data[0].password || String(data[0].password).trim().length === 0) {
+      req.flash("error", "Your account credentials have not been activated yet. Please wait for store approval.");
+      return res.redirect(req.get("Referrer") || "/");
+    }
 
-      if (!isValidPass) {
-        req.flash("error", "Wrong Password!!!!");
-        return res.redirect(req.get("Referrer") || "/");
-      }
+    let isValidPass = bcrypt.compareSync(password, data[0].password);
+    if (!isValidPass) {
+      req.flash("error", "Wrong Password!!!!");
+      return res.redirect(req.get("Referrer") || "/");
     }
     if (loginas == 0) {
       rollFind = await DataFind(
@@ -516,6 +529,13 @@ router.post("/login", async (req, res) => {
 
 // customer register render router
 router.get("/register", async (req, res) => {
+  const isCustomerSignupEnabled = process.env.enable_customer_signup !== undefined
+    ? String(process.env.enable_customer_signup).trim().toLowerCase() === "true"
+    : true;
+  if (!isCustomerSignupEnabled) {
+    return res.redirect("/");
+  }
+
   const isStoreSignupEnabled = process.env.enable_store_signup !== undefined
     ? String(process.env.enable_store_signup).trim().toLowerCase() === "true"
     : true;
@@ -660,6 +680,31 @@ router.get("/shopregister", async (req, res) => {
 
 // customer register post router
 router.post("/register", async (req, res) => {
+  const wantsJson = Boolean(
+    req.xhr ||
+    (req.headers.accept && String(req.headers.accept).toLowerCase().includes("application/json"))
+  );
+  const isCustomerSignupEnabled = process.env.enable_customer_signup !== undefined
+    ? String(process.env.enable_customer_signup).trim().toLowerCase() === "true"
+    : true;
+  if (!isCustomerSignupEnabled) {
+    if (wantsJson) {
+      return res.status(403).json({
+        success: false,
+        message: "Customer signup is currently disabled.",
+      });
+    }
+    req.flash("error", "Customer signup is currently disabled.");
+    return res.redirect("/");
+  }
+  const respondError = (statusCode, msg) => {
+    if (wantsJson) {
+      return res.status(statusCode).json({ success: false, message: msg });
+    }
+    req.flash("error", msg);
+    return res.redirect("/register");
+  };
+
   try {
     const {
       first_name,
@@ -674,8 +719,6 @@ router.post("/register", async (req, res) => {
       city,
       state,
       zipcode,
-      username,
-      password,
       store,
     } = req.body;
 
@@ -702,12 +745,8 @@ router.post("/register", async (req, res) => {
     const safeDobSQL = cleanDob ? `'${cleanDob}'` : 'NULL';
     const rawNumber = (number || '').trim();
     if (!rawNumber) {
-      req.flash("error", "Phone Number is required.");
-      return res.redirect(req.get("Referrer") || "/register");
+      return respondError(400, "Phone Number is required.");
     }
-
-    const cleanUsername = (username && String(username).trim() !== '') ? String(username).trim() : rawNumber;
-    const cleanPassword = (password && String(password).trim() !== '') ? String(password).trim() : rawNumber;
 
     const safeNumber = rawNumber.replace(/'/g, "\\'");
     const safeEmail = (email || '').trim().replace(/'/g, "\\'");
@@ -716,20 +755,16 @@ router.post("/register", async (req, res) => {
     const safeState = (state || '').trim().replace(/'/g, "\\'");
     const safeZipcode = (zipcode || req.body.zip_code || '').trim().replace(/'/g, "\\'");
     const safeTaxNumber = (taxnumber || '').trim().replace(/'/g, "\\'");
-    const safeCustomerType = (customer_type || 'Route • Route').trim().replace(/'/g, "\\'");
-    const safeUsername = cleanUsername.replace(/'/g, "\\'");
-
-    const hasCustomPwInput = Boolean(
-      (password && String(password).trim() !== '') ||
-      (req.body.confirm_password && String(req.body.confirm_password).trim() !== '')
-    );
-    if (hasCustomPwInput && req.body.confirm_password !== undefined && String(password || '') !== String(req.body.confirm_password || '')) {
-      req.flash("error", "Password and Confirm Password do not match.");
-      return res.redirect(req.get("Referrer") || "/register");
-    }
+    // Preferences and store assignment are left blank on self-signup when omitted
+    // so admin / store staff can configure them during approval.
+    const safeCustomerType = (customer_type !== undefined && customer_type !== null && String(customer_type).trim() !== '')
+      ? String(customer_type).trim().replace(/'/g, "\\'")
+      : '';
 
     let commPrefId = null;
-    const rawCommPref = (req.body.communication_preference || 'Email').trim();
+    const rawCommPref = (req.body.communication_preference !== undefined && req.body.communication_preference !== null)
+      ? String(req.body.communication_preference).trim()
+      : '';
     if (rawCommPref) {
       const cleanPref = rawCommPref.replace(/'/g, "\\'");
       const prefRows = await DataFind(
@@ -747,19 +782,7 @@ router.post("/register", async (req, res) => {
     );
 
     if (check_number.length > 0) {
-      req.flash("error", "This Mobile Number Alredy Register!!!!");
-      return res.redirect(req.get("Referrer") || "/");
-    }
-
-    if (safeUsername) {
-      const check_username = await DataFind(
-        "SELECT * FROM tbl_customer WHERE username='" + safeUsername + "' AND delet_flage = 0",
-      );
-
-      if (check_username.length > 0) {
-        req.flash("error", "This UserName Alredy Register!!!!");
-        return res.redirect(req.get("Referrer") || "/");
-      }
+      return respondError(409, "This mobile number is already registered.");
     }
 
     if (safeEmail) {
@@ -768,72 +791,58 @@ router.post("/register", async (req, res) => {
       );
 
       if (check_email.length > 0) {
-        req.flash("error", "This Email Alredy Register!!!!");
-        return res.redirect(req.get("Referrer") || "/");
+        return respondError(409, "This email address is already registered.");
       }
     }
 
-    const autoApproval = await DataFind(
-      "SELECT customer_autoapprove FROM tbl_master_shop where id=1",
-    );
-
-    if (autoApproval[0].customer_autoapprove == 1) {
-      var approved = 1;
-    } else {
-      var approved = 0;
-    }
+    // Customer self-signups always start as Pending (approved = 0) with blank credentials;
+    // admin or store staff approves the customer, sets preferences, and creates username & password.
+    const approved = 0;
+    const safeUsername = "";
+    const hashpass = "";
 
     let customerId = await DataFind(
       `SELECT * FROM tbl_roll WHERE rollType='customer'`,
     );
 
-    const salt = bcrypt.genSaltSync(10);
-    const hashpass = bcrypt.hashSync(cleanPassword, salt);
-
-    if (store) {
-      const customerInsert = await DataInsert(
-        `tbl_customer`,
-        `name,first_name,last_name,dob,number,email,address,city,state,zipcode,customer_type,communication_preference_id,sms_opt_in,taxnumber,username,password,main_roll_id,approved,store_ID`,
-        `'${safeName}','${safeFirstName}','${safeLastName}',${safeDobSQL},'${safeNumber}','${safeEmail}','${safeAddress}','${safeCity}','${safeState}','${safeZipcode}','${safeCustomerType}',${safeCommPrefSQL},${safeSmsOptIn},'${safeTaxNumber}','${safeUsername}','${hashpass}','${customerId[0].id}',${approved},'${store}'`,
-        req.hostname,
-        req.protocol,
-      );
-
-      if (customerInsert == -1) {
-        req.flash(
-          "error",
-          "Registration failed, please check input and try again",
-        );
-        return res.redirect("back");
-      }
-    } else {
-      const customerInsert = await DataInsert(
-        `tbl_customer`,
-        `name,first_name,last_name,dob,number,email,address,city,state,zipcode,customer_type,communication_preference_id,sms_opt_in,taxnumber,username,password,main_roll_id,approved`,
-        `'${safeName}','${safeFirstName}','${safeLastName}',${safeDobSQL},'${safeNumber}','${safeEmail}','${safeAddress}','${safeCity}','${safeState}','${safeZipcode}','${safeCustomerType}',${safeCommPrefSQL},${safeSmsOptIn},'${safeTaxNumber}','${safeUsername}','${hashpass}','${customerId[0].id}',${approved}`,
-        req.hostname,
-        req.protocol,
-      );
-
-      if (customerInsert == -1) {
-        req.flash(
-          "error",
-          "Registration failed, please check input and try again",
-        );
-        return res.redirect("back");
+    let resolvedStoreId = (store !== undefined && store !== null) ? String(store).trim().replace(/'/g, "\\'") : "";
+    if (!resolvedStoreId) {
+      // In single-store mode, attach the default store automatically; in multi-store mode keep unassigned for approval
+      const shopCfg = await DataFind("SELECT type, fromStore FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+      if (shopCfg && shopCfg.length > 0 && String(shopCfg[0].type) !== "1" && shopCfg[0].fromStore) {
+        resolvedStoreId = String(shopCfg[0].fromStore).trim().replace(/'/g, "\\'");
       }
     }
 
-    // const data = await DataFind(qury);
-    req.flash(
-      "success",
-      "Your information will be sent to the administration for approval.!",
+    const customerInsert = await DataInsert(
+      `tbl_customer`,
+      `name,first_name,last_name,dob,number,email,address,city,state,zipcode,customer_type,communication_preference_id,sms_opt_in,taxnumber,username,password,main_roll_id,approved,store_ID`,
+      `'${safeName}','${safeFirstName}','${safeLastName}',${safeDobSQL},'${safeNumber}','${safeEmail}','${safeAddress}','${safeCity}','${safeState}','${safeZipcode}','${safeCustomerType}',${safeCommPrefSQL},${safeSmsOptIn},'${safeTaxNumber}','${safeUsername}','${hashpass}','${customerId[0].id}',${approved},'${resolvedStoreId}'`,
+      req.hostname,
+      req.protocol,
     );
-    return res.redirect("/");
+
+    if (customerInsert == -1) {
+      return respondError(500, "Registration failed, please check your input and try again.");
+    }
+
+    const successMsg =
+      "Your registration has been submitted! An administrator will approve your account and activate your login credentials.";
+
+    if (wantsJson) {
+      return res.status(200).json({
+        success: true,
+        message: successMsg,
+        customerName: combinedName,
+        phone: rawNumber,
+      });
+    }
+
+    req.flash("success", successMsg);
+    return res.redirect("/register");
   } catch (error) {
     console.log(error);
-    req.flash("error", "An error occurred during registration. Please try again.");
-    return res.redirect("back");
+    return respondError(500, "An error occurred during registration. Please try again.");
   }
 });
 
@@ -853,7 +862,6 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
       store_email,
       state,
       city,
-      tax_number,
       username,
       password,
       commission,
@@ -943,12 +951,13 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
     const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
     const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
     const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
+    const safeStoreCountry = ((country || "").trim() || "United State").slice(0, 45).replace(/'/g, "\\'");
     const safeSelfServiceZips = String(req.body.service_zipcodes || zip_code || "").trim().replace(/'/g, "\\'");
 
     const storedata = await DataInsert(
       `tbl_store`,
-      `name,logo,mobile_number,username,password,shop_commission,tax_percent,country,state,city,district,zipcode,service_zipcodes,store_email,store_tax_number,address,admin_id,status,roll_id,contact_first_name,contact_last_name,contact_phone,contact_email`,
-      `'${name}','${logo}','${number}','${username}','${hashpass}',0,0,'${country || " "}','${state || " "}','${city || " "}','${district || " "}','${zip_code || " "}','${safeSelfServiceZips}','${store_email}','${tax_number || " "}','${address || " "}',${newid},${approvedStatus},${targetRollId},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
+      `name,logo,mobile_number,username,password,shop_commission,tax_percent,country,state,city,district,zipcode,service_zipcodes,store_email,address,admin_id,status,roll_id,contact_first_name,contact_last_name,contact_phone,contact_email`,
+      `'${name}','${logo}','${number}','${username}','${hashpass}',0,0,'${safeStoreCountry}','${state || " "}','${city || " "}','${district || " "}','${zip_code || " "}','${safeSelfServiceZips}','${store_email}','${address || " "}',${newid},${approvedStatus},${targetRollId},'${safeContactFName}','${safeContactLName}','${safeContactPhone}','${safeContactEmail}'`,
       req.hostname,
       req.protocol,
     );
@@ -1855,17 +1864,7 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
       }
     }
 
-    // Validate preferred service type (customer_type)
-    let cleanCustomerType = String(req.body.customer_type || oldCust.customer_type || "Counter • Counter").trim();
-    if (req.body.customer_type) {
-      const validTypes = await mySqlQury(
-        "SELECT name FROM tbl_customer_type WHERE status = 1 AND name = ? LIMIT 1",
-        [cleanCustomerType],
-      );
-      if (!validTypes || validTypes.length === 0) {
-        cleanCustomerType = oldCust.customer_type || "Counter • Counter";
-      }
-    }
+    // Preferred service type (customer_type) is immutable for customers; only admin/store staff may change it.
 
     // Validate communication preference ID
     let commPrefId = null;
@@ -1907,7 +1906,6 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
            city = ?,
            state = ?,
            zipcode = ?,
-           customer_type = ?,
            communication_preference_id = ?,
            sms_opt_in = ?,
            memo = ?,
@@ -1925,7 +1923,6 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
         cleanCity.slice(0, 100),
         cleanState.slice(0, 100),
         cleanZipcode.slice(0, 50),
-        cleanCustomerType.slice(0, 100),
         commPrefId,
         cleanSmsOptIn,
         cleanMemo,

@@ -142,7 +142,7 @@ router.get("/list", auth, async (req, res) => {
   const accessdata = await access(req.user);
 
   const storeList = await DataFind(
-    "SELECT id,name FROM tbl_store WHERE status=1 AND delete_flage=0"
+    "SELECT id, name, zipcode, service_zipcodes FROM tbl_store WHERE status=1 AND delete_flage=0"
   );
   const multiy = await DataFind(
     "SELECT type , customer_selection FROM tbl_master_shop"
@@ -244,7 +244,9 @@ router.get("/list/data", auth, async (req, res) => {
       scopeConditions.push(`tbl_customer.store_ID = '${scope.storeId}'`);
       scopeConditions.push(`tbl_customer.id = ${scope.selfCustomerId}`);
     } else if (scope.forceStoreScope && scope.storeId) {
-      scopeConditions.push(`tbl_customer.store_ID = '${scope.storeId}'`);
+      scopeConditions.push(
+        `(tbl_customer.store_ID = '${scope.storeId}' OR (tbl_customer.approved = 0 AND (tbl_customer.store_ID IS NULL OR TRIM(tbl_customer.store_ID) = '' OR TRIM(tbl_customer.store_ID) = '0')))`
+      );
     }
 
     const filterConditions = [];
@@ -329,11 +331,15 @@ router.get("/list/data", auth, async (req, res) => {
       postProcess: async (rows) => {
         return rows.map((cust) => {
           const displayName = formatCustomerDisplayName(cust);
-          const { typeName, typeCode, typeDesc } = normalizeCustomerTypeMeta(
-            cust.customer_type,
-            cust.customer_type_code,
-            cust.customer_type_description
-          );
+          const rawCustomerType = String(cust.customer_type || '').trim();
+          const isUnconfiguredPending = Number(cust.approved) !== 1 && rawCustomerType === '';
+          const { typeName, typeCode, typeDesc } = isUnconfiguredPending
+            ? { typeName: '', typeCode: 'Not Set', typeDesc: 'Will be configured on approval' }
+            : normalizeCustomerTypeMeta(
+                cust.customer_type,
+                cust.customer_type_code,
+                cust.customer_type_description
+              );
 
           return {
             id: cust.id,
@@ -351,11 +357,14 @@ router.get("/list/data", auth, async (req, res) => {
             zipcode: cust.zipcode || '',
             memo: cust.memo || '',
             store: cust.store || '',
+            store_id: String(cust.store_ID || '').trim(),
             taxnumber: cust.taxnumber || '',
             roll_id: cust.roll_id || '',
-            approved: cust.approved === 1 ? 1 : 0,
+            approved: Number(cust.approved) === 1 ? 1 : 0,
+            has_credentials: Boolean(cust.username && String(cust.username).trim() !== ''),
             delet_flage: cust.delet_flage,
             transiction: parseInt(cust.transiction) || 0,
+            raw_customer_type: rawCustomerType,
             customer_type: typeName,
             customer_type_code: typeCode,
             customer_type_description: typeDesc,
@@ -592,6 +601,51 @@ router.post("/update/:id", async (req, res) => {
       }
     }
 
+    let autoCredGenerated = null;
+    if (approved === 1) {
+      const existingRows = await mySqlQury(
+        "SELECT id, number, username, password FROM tbl_customer WHERE id = ? LIMIT 1",
+        [id]
+      );
+      if (existingRows && existingRows.length > 0) {
+        const cur = existingRows[0];
+        const hasUsername = Boolean(cur.username && String(cur.username).trim() !== "");
+        const hasPassword = Boolean(cur.password && String(cur.password).trim() !== "");
+        if (!hasUsername || !hasPassword) {
+          const effectivePhone = (number || cur.number || "").trim();
+          const digitsOnlyPhone = effectivePhone.replace(/\D/g, "");
+          const defaultCred = digitsOnlyPhone || effectivePhone;
+          if (!defaultCred) {
+            req.flash("error", "Phone number is required to generate customer credentials on approval.");
+            return res.redirect("back");
+          }
+
+          if (!hasUsername) {
+            const dupCust = await mySqlQury(
+              "SELECT id FROM tbl_customer WHERE username = ? AND id != ? AND delet_flage = 0 LIMIT 1",
+              [defaultCred, id]
+            );
+            const dupAdm = await mySqlQury(
+              "SELECT id FROM tbl_admin WHERE username = ? AND delet_flage = 0 LIMIT 1",
+              [defaultCred]
+            );
+            if ((dupCust && dupCust.length > 0) || (dupAdm && dupAdm.length > 0)) {
+              req.flash("error", `Cannot auto-approve: username "${defaultCred}" is already in use.`);
+              return res.redirect("back");
+            }
+            updateFields += `, username='${defaultCred.replace(/'/g, "\\'")}'`;
+          }
+
+          if (!hasPassword) {
+            const salt = bcrypt.genSaltSync(10);
+            const hashpass = bcrypt.hashSync(defaultCred, salt);
+            updateFields += `, password='${hashpass.replace(/'/g, "\\'")}'`;
+          }
+          autoCredGenerated = defaultCred;
+        }
+      }
+    }
+
     const data = await DataUpdate(
       `tbl_customer`,
       updateFields,
@@ -605,7 +659,12 @@ router.post("/update/:id", async (req, res) => {
       return res.redirect("back");
     }
 
-    req.flash("success", "Your Data is UPDATE Success Fully");
+    req.flash(
+      "success",
+      autoCredGenerated
+        ? `Customer updated and approved. Default username & initial password set to ${autoCredGenerated}.`
+        : "Your Data is UPDATE Success Fully"
+    );
     return res.redirect("/coustomer/list");
   } catch (error) {
     console.log("Customer update error:", error);
@@ -636,6 +695,201 @@ router.post("/update-memo", auth, async (req, res) => {
   } catch (error) {
     console.error("Error updating customer memo:", error);
     return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Approve Pending Customer & Create Account Credentials (AJAX JSON endpoint)
+router.post("/approve/:id", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    const { store, loginas } = req.user;
+    const accessdata = await access(req.user);
+
+    const canApprove = Boolean(
+      loginas != 0 &&
+      accessdata &&
+      accessdata.roll &&
+      (
+        (accessdata.roll.customers && (accessdata.roll.customers.includes("edit") || accessdata.roll.customers.includes("write"))) ||
+        (accessdata.roll.customer_credentials && accessdata.roll.customer_credentials.includes("edit"))
+      )
+    );
+
+    if (!canApprove) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to approve customers.",
+      });
+    }
+
+    const customerId = Number(req.params.id);
+    if (!Number.isInteger(customerId) || customerId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid customer ID provided.",
+      });
+    }
+
+    const existingCustomers = await mySqlQury(
+      "SELECT id, store_ID, name, number, username, password, approved, customer_type, communication_preference_id FROM tbl_customer WHERE id = ? AND delet_flage = 0 LIMIT 1",
+      [customerId]
+    );
+
+    if (!existingCustomers || existingCustomers.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer record not found.",
+      });
+    }
+
+    const targetCustomer = existingCustomers[0];
+    const existingStoreId = String(targetCustomer.store_ID || "").trim();
+    const isUnassignedPending = Number(targetCustomer.approved) !== 1 && (existingStoreId === "" || existingStoreId === "0");
+
+    // Enforce branch/store scoping for non-master roles (store staff may claim unassigned pending signups)
+    let finalStoreId = existingStoreId;
+    if (accessdata.logas !== "master") {
+      const callerStoreId = String(accessdata?.topbardata?.store_ID || store || "").trim();
+      if (!isUnassignedPending && existingStoreId !== callerStoreId) {
+        return res.status(403).json({
+          success: false,
+          message: "Unauthorized: you can only approve customers in your assigned store.",
+        });
+      }
+      finalStoreId = callerStoreId || existingStoreId;
+    } else {
+      const submittedStoreId = String(req.body.store_id || req.body.storeid || "").trim();
+      if (submittedStoreId) {
+        finalStoreId = submittedStoreId;
+      }
+      if (!finalStoreId || finalStoreId === "0") {
+        const fallbackStoreRows = await mySqlQury(
+          "SELECT id FROM tbl_store WHERE status = 1 AND (delete_flage = 0 OR delete_flage IS NULL) ORDER BY id ASC LIMIT 1"
+        );
+        if (accessdata.mutibranch) {
+          return res.status(400).json({
+            success: false,
+            message: "Please select an assigned store for this customer.",
+          });
+        }
+        if (fallbackStoreRows && fallbackStoreRows.length > 0) {
+          finalStoreId = String(fallbackStoreRows[0].id);
+        }
+      }
+    }
+
+    const submittedCustomerType = String(req.body.customer_type || "").trim();
+    const finalCustomerType = submittedCustomerType || String(targetCustomer.customer_type || "").trim() || "Route • Route";
+
+    let finalCommPrefId = targetCustomer.communication_preference_id || null;
+    const rawCommPref = req.body.communication_preference_id !== undefined
+      ? req.body.communication_preference_id
+      : req.body.communication_preference;
+    if (rawCommPref !== undefined) {
+      const cleanCommPref = String(rawCommPref || "").trim();
+      if (!cleanCommPref || cleanCommPref === "0" || cleanCommPref.toLowerCase() === "null") {
+        finalCommPrefId = null;
+      } else if (/^\d+$/.test(cleanCommPref)) {
+        finalCommPrefId = Number(cleanCommPref);
+      } else {
+        const prefRows = await mySqlQury(
+          "SELECT id FROM tbl_communication_preferences WHERE (LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?)) AND status = 1 LIMIT 1",
+          [cleanCommPref, cleanCommPref]
+        );
+        if (prefRows && prefRows.length > 0) {
+          finalCommPrefId = Number(prefRows[0].id);
+        }
+      }
+    }
+
+    const rawPhone = String(targetCustomer.number || "").trim();
+    const digitsOnlyPhone = rawPhone.replace(/\D/g, "");
+    const defaultPhoneCred = digitsOnlyPhone || rawPhone;
+
+    const existingUsername = String(targetCustomer.username || "").trim();
+    const finalUsername = existingUsername || defaultPhoneCred;
+
+    if (!finalUsername) {
+      return res.status(400).json({
+        success: false,
+        message: "Customer phone number is required to generate their username.",
+      });
+    }
+
+    // Ensure username uniqueness across active customers and admin/staff
+    const dupCustomer = await mySqlQury(
+      "SELECT id FROM tbl_customer WHERE username = ? AND id != ? AND delet_flage = 0 LIMIT 1",
+      [finalUsername, customerId]
+    );
+    if (dupCustomer && dupCustomer.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Username "${finalUsername}" is already registered to another customer.`,
+      });
+    }
+
+    const dupAdmin = await mySqlQury(
+      "SELECT id FROM tbl_admin WHERE username = ? AND delet_flage = 0 LIMIT 1",
+      [finalUsername]
+    );
+    if (dupAdmin && dupAdmin.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Username "${finalUsername}" is already in use by an admin or staff account.`,
+      });
+    }
+
+    const submittedPassword =
+      req.body.initial_password !== undefined && req.body.initial_password !== null
+        ? String(req.body.initial_password).trim()
+        : "";
+    const existingPassword = String(targetCustomer.password || "").trim();
+
+    let finalPasswordHash = existingPassword;
+    let passwordSource = "existing";
+
+    if (submittedPassword.length > 0) {
+      const salt = bcrypt.genSaltSync(10);
+      finalPasswordHash = bcrypt.hashSync(submittedPassword, salt);
+      passwordSource = submittedPassword === defaultPhoneCred ? "phone_default" : "custom";
+    } else if (!existingPassword) {
+      if (!defaultPhoneCred) {
+        return res.status(400).json({
+          success: false,
+          message: "Initial password is required to activate this account.",
+        });
+      }
+      const salt = bcrypt.genSaltSync(10);
+      finalPasswordHash = bcrypt.hashSync(defaultPhoneCred, salt);
+      passwordSource = "phone_default";
+    }
+
+    await mySqlQury(
+      "UPDATE tbl_customer SET approved = 1, store_ID = ?, customer_type = ?, communication_preference_id = ?, username = ?, password = ? WHERE id = ?",
+      [finalStoreId, finalCustomerType, finalCommPrefId, finalUsername, finalPasswordHash, customerId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: `Customer approved and account activated. Username: ${finalUsername}`,
+      username: finalUsername,
+      store_id: finalStoreId,
+      customer_type: finalCustomerType,
+      communication_preference_id: finalCommPrefId,
+      passwordSource,
+    });
+  } catch (error) {
+    console.error("Error approving customer:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to approve customer. Please try again.",
+    });
   }
 });
 
@@ -820,12 +1074,14 @@ router.post("/register", auth, async (req, res) => {
       }
 
       const rawNumber = (number ? String(number).trim() : '');
-      const safeNumber = rawNumber.replace(/'/g, "\'");
-      let cleanUsername = (username && String(username).trim() !== '') ? String(username).trim() : rawNumber;
-      let cleanPassword = (password && String(password).trim() !== '') ? String(password).trim() : rawNumber;
-      const safeUsername = cleanUsername.replace(/'/g, "\'");
+      const digitsOnlyPhone = rawNumber.replace(/\D/g, '');
+      const safeNumber = rawNumber.replace(/'/g, "\\'");
+      // Username and initial password are always the digits-only mobile number (without symbols); customer can change password later
+      let cleanUsername = digitsOnlyPhone || rawNumber;
+      let cleanPassword = digitsOnlyPhone || rawNumber;
+      const safeUsername = cleanUsername.replace(/'/g, "\\'");
       const cleanEmail = (email ? String(email).trim() : '');
-      const safeEmail = cleanEmail.replace(/'/g, "\'");
+      const safeEmail = cleanEmail.replace(/'/g, "\\'");
 
       if (safeNumber) {
         const check_number = await DataFind(

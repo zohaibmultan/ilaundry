@@ -3841,15 +3841,6 @@ router.post("/customer/pickup-request", auth, async (req, res) => {
       return res.status(400).json({ success: false, message: "Please provide a pick-up address." });
     }
 
-    const saveAddress =
-      req.body.save_address === true ||
-      req.body.save_address === "true" ||
-      req.body.save_address === "1" ||
-      req.body.save_address === "on";
-    if (saveAddress && rawAddress && rawAddress !== String(customer.address || "").trim()) {
-      await DataFind(`UPDATE tbl_customer SET address = ? WHERE id = ?`, [rawAddress, customer.id]);
-    }
-
     const note = truncateText(req.body.note, 255);
     const orderCode = await idfororder(store.id);
     const readySchedule = await getEffectiveReadySchedule(store.id);
@@ -3969,15 +3960,6 @@ router.post("/customer/pickup-request/:id/update", auth, async (req, res) => {
       truncateText(formatCustomerProfileAddress(customer), 255);
     if (!pickupAddress) {
       return res.status(400).json({ success: false, message: "Please provide a pick-up address." });
-    }
-
-    const saveAddress =
-      req.body.save_address === true ||
-      req.body.save_address === "true" ||
-      req.body.save_address === "1" ||
-      req.body.save_address === "on";
-    if (saveAddress && rawAddress && customer && rawAddress !== String(customer.address || "").trim()) {
-      await DataFind(`UPDATE tbl_customer SET address = ? WHERE id = ?`, [rawAddress, customer.id]);
     }
 
     const note = req.body.note !== undefined ? truncateText(req.body.note, 255) : truncateText(existing.note, 255);

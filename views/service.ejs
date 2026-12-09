@@ -94,7 +94,7 @@
                                                 <th class="text-center">Job Maps</th>
                                                 <th class="<%= ismulty ? '' : 'd-none' %>"><%= language.Store_Name %></th>
                                                 <th style="width: 110px;"><%= language.Status %></th>
-                                                <th class="text-center" style="width: 110px;"><%= language.Action %></th>
+                                                <th class="text-center" style="width: 140px;"><%= language.Action %></th>
                                             </tr>
                                         </thead>
                                         <tbody></tbody>
@@ -164,6 +164,15 @@
 
             $(document).ready(function() {
                 const isMultistore = <%= ismulty ? 'true' : 'false' %>;
+                const currencySymbol = <%- JSON.stringify((accessdata && accessdata.symbol) ? String(accessdata.symbol) : '$') %>;
+                const currencyPlacement = Number(<%- JSON.stringify((accessdata && accessdata.plac !== undefined) ? accessdata.plac : 0) %>) || 0;
+
+                function formatJobMapPrice(price) {
+                    const num = Number(price);
+                    if (!Number.isFinite(num) || num <= 0) return '';
+                    const formatted = num.toFixed(2);
+                    return currencyPlacement === 1 ? `${formatted}${currencySymbol}` : `${currencySymbol}${formatted}`;
+                }
 
                 const columns = [
                     {
@@ -227,12 +236,56 @@
                         }
                     },
                     {
-                        data: 'serviceType',
+                        data: 'jobMaps',
                         className: 'text-center',
-                        render: function(data) {
-                            if (!data) return '<span class="text-muted">—</span>';
-                            const types = String(data).split(',');
-                            return types.map(t => `<span class="badge bg-light text-dark border m-1">${escapeHtml(t.trim())}</span>`).join('');
+                        orderable: false,
+                        render: function(data, type, row) {
+                            const maps = Array.isArray(data) ? data : [];
+                            if (maps.length > 0) {
+                                const badgesHtml = maps.map(function(group) {
+                                    const parentName = escapeHtml(group.parentName || '');
+                                    const parentPriceStr = formatJobMapPrice(group.parentPrice);
+                                    const subTypes = Array.isArray(group.subTypes) ? group.subTypes : [];
+
+                                    const parts = [];
+                                    if (parentName) {
+                                        if (parentPriceStr) {
+                                            parts.push(`<span class="fw-semibold">${parentName}: <span class="fw-bold">${escapeHtml(parentPriceStr)}</span></span>`);
+                                        } else {
+                                            parts.push(`<span class="fw-semibold">${parentName}</span>`);
+                                        }
+                                    }
+
+                                    subTypes.forEach(function(sub) {
+                                        const subName = escapeHtml(sub.name || '');
+                                        const subPriceStr = formatJobMapPrice(sub.price);
+                                        if (!subName) return;
+                                        if (subPriceStr) {
+                                            parts.push(`<span class="fw-normal">${subName}: <span class="fw-bold">${escapeHtml(subPriceStr)}</span></span>`);
+                                        } else {
+                                            parts.push(`<span class="fw-normal">${subName}</span>`);
+                                        }
+                                    });
+
+                                    if (parts.length === 0) return '';
+                                    const sep = '<span class="opacity-50 mx-1">|</span>';
+                                    return `<span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center flex-wrap text-wrap text-start">${parts.join(sep)}</span>`;
+                                }).filter(Boolean).join('');
+
+                                return badgesHtml
+                                    ? `<div class="d-flex flex-wrap justify-content-center gap-1">${badgesHtml}</div>`
+                                    : '<span class="text-muted">—</span>';
+                            }
+
+                            if (!row.serviceType) return '<span class="text-muted">—</span>';
+                            const types = String(row.serviceType).split(',');
+                            const fallbackHtml = types.map(function(t) {
+                                const label = t.trim();
+                                return label ? `<span class="badge bg-primary-subtle text-primary border border-primary-subtle">${escapeHtml(label)}</span>` : '';
+                            }).filter(Boolean).join('');
+                            return fallbackHtml
+                                ? `<div class="d-flex flex-wrap justify-content-center gap-1">${fallbackHtml}</div>`
+                                : '<span class="text-muted">—</span>';
                         }
                     }
                 ];
@@ -263,6 +316,13 @@
                     className: 'text-center',
                     render: function(data, type, row) {
                         let html = '<div class="tbl-action-group justify-content-center">';
+                        if (row.canPrice) {
+                            html += `
+                                <a href="/services/${row.id}/prices" class="btn-dt-action btn-jt-price ${row.hasPricedJobTypes ? 'has-prices' : ''}" title="Set Job Type Prices">
+                                    <i class="fa fa-dollar-sign"></i>
+                                </a>
+                            `;
+                        }
                         if (row.canEdit) {
                             html += `
                                 <a href="/services/updateService/${row.id}" class="btn-dt-action btn-edit" title="<%= language.Edit || 'Edit' %>">

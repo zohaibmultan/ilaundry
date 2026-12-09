@@ -16,11 +16,12 @@
 
     <div class="container-fluid" style="min-height: 100vh;">
       <%
+                    const isCustomer = (accessdata?.logas === 'custmor' || (accessdata?.roll && accessdata.roll.rollType === 'customer'));
                     const isMaster = (accessdata?.logas === 'master' || (accessdata?.roll && accessdata.roll.rollType === 'master'));
-                    const canEditOrder = accessdata?.logas != 'custmor' && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('edit')));
-                    const canDeleteOrder = accessdata?.logas != 'custmor' && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('delete')));
-                    const canManageRacks = accessdata?.logas != 'custmor' && (isMaster || canEditOrder || Boolean(accessdata?.roll?.racks && accessdata.roll.racks.includes('edit')));
-                    const canCollectPayment = accessdata?.logas != 'custmor' && (isMaster || Boolean(accessdata?.roll?.order_payment_collect && accessdata.roll.order_payment_collect.includes('write')));
+                    const canEditOrder = !isCustomer && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('edit')));
+                    const canDeleteOrder = !isCustomer && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('delete')));
+                    const canManageRacks = !isCustomer && (isMaster || canEditOrder || Boolean(accessdata?.roll?.racks && accessdata.roll.racks.includes('edit')));
+                    const canCollectPayment = !isCustomer && (isMaster || Boolean(accessdata?.roll?.order_payment_collect && accessdata.roll.order_payment_collect.includes('write')));
 
                     const getColorHex = (name) => {
                       if (!name) return '#000000';
@@ -198,11 +199,6 @@
                 <p class="mb-0 text-break w-100">
                   <%= language.Address %> : <span>
                     <%=storedata.address %>
-                  </span>
-                </p>
-                <p class="mb-0">
-                  <%= language.TAX %> : <span>
-                    <%= storedata.store_tax_number.toUpperCase() %>
                   </span>
                 </p>
               </div>
@@ -499,108 +495,126 @@
                 </table>
               </div>
 
-              <div class="card-header">
-
-                <div>
-                  <% if (typeof customer !== 'undefined' && customer && customer.name) { %>
-                  <h4 class="mb-0">
-                    <%= language.Invoice_To %> :
-                  </h4>
-                  <p class="mb-0">
-                    <%= language.Name %> : <span>
-                      <%= customer.name || '' %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <%= language.Phone_No %> : <span>
-                      <%= customer.number || '' %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <%= language.Email %> : <span>
-                      <%= customer.email || '' %>
-                    </span>
-                  </p>
-                  <p class="mb-0 text-break w-100">
-                    <%= language.Address %> : <span>
-                      <%= [customer.address, customer.city, customer.state, customer.zipcode].filter(Boolean).join(', ') %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <%= language.TAX %> : <span>
-                      <%= customer.taxnumber || '' %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <%= language.Communication_Preference || 'Communication' %> : 
-                    <span class="badge bg-light text-dark border">
-                      <i class="fa fa-paper-plane text-primary me-1"></i><%= (typeof customerPreference !== 'undefined' && customerPreference && customerPreference.preferenceName) ? customerPreference.preferenceName : 'Not Set' %>
-                    </span>
-                  </p>
-                  <% if (customer.memo && customer.memo.trim()) { %>
-                  <p class="mb-0 text-break mt-1">
-                    <strong class="text-warning"><i class="fa fa-sticky-note me-1"></i><%= language.Customer_Memo || 'Customer Memo' %> :</strong>
-                    <span class="text-dark fw-semibold">
-                      <%= customer.memo.trim() %>
-                    </span>
-                  </p>
-                  <% } %>
-                  <% } %>
+              <%
+                const subTotalVal = Number(order.sub_total || 0);
+                const addonVal = Number(order.addon_price || 0);
+                const extraDiscVal = Number(order.extra_discount || 0);
+                const couponDiscVal = Number(order.coupon_discount || 0);
+                const totalDiscountVal = Number((extraDiscVal + couponDiscVal).toFixed(2));
+                const grossTotalVal = Number(order.gross_total || 0);
+                const paidAmountVal = Number(order.paid_amount || 0);
+                const balanceAmountVal = Number(order.balance_amount || 0);
+                const paymentBadgeCls = (grossTotalVal > 0 && balanceAmountVal <= 0)
+                  ? 'bg-success-subtle text-success border border-success-subtle'
+                  : (paidAmountVal > 0 && balanceAmountVal > 0)
+                    ? 'bg-warning-subtle text-warning border border-warning-subtle'
+                    : 'bg-danger-subtle text-danger border border-danger-subtle';
+                const paymentBadgeText = (grossTotalVal > 0 && balanceAmountVal <= 0)
+                  ? (language.Paid || 'Paid')
+                  : (paidAmountVal > 0 && balanceAmountVal > 0)
+                    ? (language.Partial || 'Partial')
+                    : (language.Unpaid || 'Unpaid');
+                const discountHint = (extraDiscVal > 0 && couponDiscVal > 0)
+                  ? '(Extra + Coupon)'
+                  : (couponDiscVal > 0 ? '(Coupon)' : '');
+              %>
+              <div class="row g-3 mt-3 pt-3 border-top">
+                <!-- Left: Invoice To -->
+                <div class="col-12 col-md-6">
+                  <div class="card border shadow-none rounded-3 h-100 mb-0">
+                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                      <i class="fa fa-user text-primary"></i>
+                      <h6 class="mb-0 fw-bold text-dark-emphasis"><%= language.Invoice_To || 'Invoice To' %></h6>
+                    </div>
+                    <div class="card-body p-3">
+                      <% if (typeof customer !== 'undefined' && customer && customer.name) { %>
+                      <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                          <span class="text-muted"><i class="fa fa-id-card me-1 opacity-75"></i><%= language.Name || 'Name' %></span>
+                          <span class="fw-bold text-dark-emphasis text-end"><%= customer.name || '' %></span>
+                        </div>
+                        <% if (customer.number) { %>
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                          <span class="text-muted"><i class="fa fa-phone me-1 opacity-75"></i><%= language.Phone_No || 'Phone' %></span>
+                          <span class="fw-semibold text-dark-emphasis text-end"><%= customer.number %></span>
+                        </div>
+                        <% } %>
+                        <% if (customer.email) { %>
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                          <span class="text-muted"><i class="fa fa-envelope me-1 opacity-75"></i><%= language.Email || 'Email' %></span>
+                          <span class="fw-semibold text-dark-emphasis text-end text-break"><%= customer.email %></span>
+                        </div>
+                        <% } %>
+                        <% const formattedCustomerAddr = [customer.address, customer.city, customer.state, customer.zipcode].filter(Boolean).join(', '); %>
+                        <% if (formattedCustomerAddr) { %>
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                          <span class="text-muted flex-shrink-0"><i class="fa fa-map-marker-alt me-1 opacity-75"></i><%= language.Address || 'Address' %></span>
+                          <span class="fw-semibold text-dark-emphasis text-end text-break"><%= formattedCustomerAddr %></span>
+                        </div>
+                        <% } %>
+                        <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top mt-1">
+                          <span class="text-muted"><i class="fa fa-paper-plane me-1 opacity-75"></i><%= language.Communication_Preference || 'Communication' %></span>
+                          <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 fw-semibold">
+                            <%= (typeof customerPreference !== 'undefined' && customerPreference && customerPreference.preferenceName) ? customerPreference.preferenceName : 'Not Set' %>
+                          </span>
+                        </div>
+                      </div>
+                      <% } else { %>
+                      <p class="text-muted small mb-0">No customer details available.</p>
+                      <% } %>
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <h4>
-                    <%= language.Payment_Details %> :
-                  </h4>
-                  <p class="mb-0">
-                    <span>
-                      <%= language.Sub_Total %> :
-                    </span>
-                    <span class="symbol">
-                      <%=order.sub_total.toFixed(2) %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <span>
-                      <%= language.Addon %> :
-                    </span>
-                    <span class="symbol">
-                      <%=order.addon_price.toFixed(2) %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <span>
-                      <%= language.Discount %> :
-                    </span>
-                    <span class="symbol">
-                      <%=order.extra_discount.toFixed(2) %>
-                    </span>
-                  </p>
-                  <p class="mb-0">
-                    <span>
-                      <%= language.Coupon_Discount %> :
-                    </span>
-                    <span class="symbol">
-                      <%=order.coupon_discount.toFixed(2) %>
-                    </span>
-                  </p>
-                  <p class="mb-2">
-                    <span>
-                      <%= language.TAX %> (<%=order.tax %> %) :
-                    </span>
-                    <span class="symbol">
-                      <%=order.tax_amount.toFixed(2) %>
-                    </span>
-                  </p>
-                  <p>
-                    <span><b>
-                        <%= language.Gross_Total %> :
-                      </b></span>
-                    <span><b class="symbol">
-                        <%=order.gross_total.toFixed(2) %>
-                      </b></span>
-                  </p>
+                <!-- Right: Payment Details -->
+                <div class="col-12 col-md-6">
+                  <div class="card border shadow-none rounded-3 h-100 mb-0">
+                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center justify-content-between gap-2">
+                      <span class="d-flex align-items-center gap-2">
+                        <i class="fa fa-receipt text-primary"></i>
+                        <h6 class="mb-0 fw-bold text-dark-emphasis"><%= language.Payment_Details || 'Payment Details' %></h6>
+                      </span>
+                      <span class="badge <%= paymentBadgeCls %> rounded-pill px-2 py-1 fw-semibold">
+                        <%= paymentBadgeText %>
+                      </span>
+                    </div>
+                    <div class="card-body p-3 d-flex flex-column justify-content-between">
+                      <div class="d-flex flex-column gap-2 small">
+                        <div class="d-flex justify-content-between align-items-center">
+                          <span class="text-muted"><%= language.Sub_Total || 'Sub Total' %></span>
+                          <span class="fw-semibold text-dark-emphasis symbol"><%= subTotalVal.toFixed(2) %></span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                          <span class="text-muted"><%= language.Addon || 'Addons' %></span>
+                          <span class="fw-semibold text-dark-emphasis symbol"><%= addonVal.toFixed(2) %></span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                          <span class="text-muted">
+                            <%= language.Discount || 'Discount' %>
+                            <% if (discountHint) { %><span class="text-muted ms-1"><%= discountHint %></span><% } %>
+                          </span>
+                          <span class="fw-semibold <%= totalDiscountVal > 0 ? 'text-success' : 'text-dark-emphasis' %>">
+                            <% if (totalDiscountVal > 0) { %>-<% } %><span class="symbol"><%= totalDiscountVal.toFixed(2) %></span>
+                          </span>
+                        </div>
+                      </div>
 
+                      <div class="rounded-3 bg-light-subtle border p-2 px-3 mt-3">
+                        <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                          <span class="fw-bold text-dark-emphasis"><%= language.Gross_Total || 'Gross Total' %></span>
+                          <span class="fw-bold fs-5 text-primary symbol"><%= grossTotalVal.toFixed(2) %></span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small mb-1">
+                          <span class="text-muted"><i class="fa fa-check-circle text-success me-1"></i><%= language.Paid_Amount || 'Paid Amount' %></span>
+                          <span class="fw-semibold text-success symbol"><%= paidAmountVal.toFixed(2) %></span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center small">
+                          <span class="text-muted"><i class="fa fa-wallet me-1 <%= balanceAmountVal > 0 ? 'text-danger' : 'text-success' %>"></i><%= language.Balance || 'Balance Due' %></span>
+                          <span class="fw-bold <%= balanceAmountVal > 0 ? 'text-danger' : 'text-success' %> symbol"><%= balanceAmountVal.toFixed(2) %></span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -833,6 +847,7 @@
                           <i class="fa fa-print me-2"></i> <%= language.Print_Invoice %>
                         </a>
                       </div>
+                      <% if (!isCustomer) { %>
                       <div class="col-12">
                         <a href="/admin/posprint?id=<%= order.id %>&mode=tags" target="_blank" class="btn btn-info mb-2 w-100">
                           <i class="fa fa-tags me-2"></i> <%= language.Print_Cloth_Tag || language.Print_Barcode || 'Print Cloth Tag' %>
@@ -859,6 +874,7 @@
                           <% if (prefCode === 'chat') { %><span class="badge bg-success ms-1">Preferred</span><% } %>
                         </button>
                       </div>
+                      <% } %>
                       <% if (canDeleteOrder) { %>
                       <div class="col-12">
                         <button type="button" class="btn btn-danger w-100" data-bs-toggle="modal" data-bs-target="#deleteOrderModal" data-id="<%= order.id %>" data-orderid="<%= order.order_id %>">

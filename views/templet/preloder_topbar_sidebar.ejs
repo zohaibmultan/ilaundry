@@ -68,7 +68,7 @@
             </li>
             <% } else if (accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
             <li class="nav-item me-2 d-flex align-items-center">
-              <a href="/admin/pos" class="header-pos-btn" title="Point of Sale / New Order">
+              <a href="/pos-2" class="header-pos-btn" title="Point of Sale / New Order">
                 <i class="fa fa-shopping-bag"></i>
                 <span class="d-none d-sm-inline">+ <%= language.POS || 'New Order / POS' %></span>
               </a>
@@ -360,15 +360,6 @@
         <% } %>
 
         <% if (accessdata?.logas !== 'custmor' && accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
-        <%# <li> %>
-        <%# <a href="/admin/pos" class="has-arrow ai-icon" aria-expanded="false"> %>
-        <%# <i class="fa fa-cash-register"></i> %>
-        <%# <span class="nav-text"> %>
-        <%#= language.POS %>
-        <%# </span> %>
-        <%# </a> %>
-        <%# </li> %>
-
         <li>
           <a href="/pos-2" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-bolt"></i>
@@ -406,9 +397,9 @@
           <a href="/order/pickup-requests" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-truck-loading"></i>
             <span class="nav-text">
-              <%= language.Pickup_Requests || 'Route' %>
+              Pickups
               <% const pendingPickupCnt = Number(accessdata?.submitted_pickup_count || 0); %>
-              <span id="sidebar_pickup_requests_badge" class="badge bg-warning text-dark rounded-pill ms-1 <%= pendingPickupCnt > 0 ? '' : 'd-none' %>"><%= pendingPickupCnt %></span>
+              <span id="sidebar_pickup_requests_badge" class="badge bg-primary text-white rounded-pill ms-2 sidebar-nav-badge <%= pendingPickupCnt > 0 ? '' : 'd-none' %>"><%= pendingPickupCnt %></span>
             </span>
           </a>
         </li>
@@ -442,6 +433,10 @@
             <i class="fa fa-users"></i>
             <span class="nav-text">
               <%= language.Customers %>
+              <% if (accessdata?.logas !== 'custmor') { %>
+              <% const pendingCustomerCnt = Number(accessdata?.pending_customer_count || 0); %>
+              <span id="sidebar_pending_customers_badge" class="badge bg-primary text-white rounded-pill ms-2 sidebar-nav-badge <%= pendingCustomerCnt > 0 ? '' : 'd-none' %>"><%= pendingCustomerCnt %></span>
+              <% } %>
             </span>
           </a>
         </li>
@@ -563,7 +558,7 @@
         <a href="/tool/storelist" class="has-arrow ai-icon" aria-expanded="false">
           <i class="fa fa-store"></i>
           <span class="nav-text">
-            <%= language.Branch %> /<%= language.Store %>
+            Stores
           </span>
         </a>
       </li>

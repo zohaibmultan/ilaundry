@@ -81,6 +81,9 @@ app.use((req, res, next) => {
   res.locals.enable_store_signup = process.env.enable_store_signup !== undefined
     ? String(process.env.enable_store_signup).trim().toLowerCase() === "true"
     : true;
+  res.locals.enable_customer_signup = process.env.enable_customer_signup !== undefined
+    ? String(process.env.enable_customer_signup).trim().toLowerCase() === "true"
+    : true;
   res.locals.devReload = (process.env.NODE_ENV !== "production" || process.env.ENABLE_DEV_RELOAD === "true");
   next();
 });

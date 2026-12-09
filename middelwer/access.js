@@ -169,17 +169,38 @@ verifyData.forEach((key) => {
 // console.log("topbardata[0].id",topbardata[0].id);
 
     let submitted_pickup_count = 0;
+    let pending_customer_count = 0;
     if (logas === "master" && (mutibranch || !topbardata[0]?.store_ID || topbardata[0].store_ID === "0")) {
-      const cntRows = await mySqlQury(
-        `SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9`
-      );
+      const [cntRows, custCntRows] = await Promise.all([
+        mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9`),
+        mySqlQury(
+          `SELECT COUNT(*) AS cnt
+           FROM tbl_customer
+           WHERE delet_flage = 0
+             AND approved = 0
+             AND name != 'Walk in customer'
+             AND (username != '' OR number != '' OR email != '')`
+        ),
+      ]);
       submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+      pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
     } else if (logas !== "custmor" && topbardata[0]?.store_ID) {
-      const safeStoreId = String(topbardata[0].store_ID).replace(/'/g, "\\'");
-      const cntRows = await mySqlQury(
-        `SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9 AND store_id = '${safeStoreId}'`
-      );
+      const safeStoreId = String(topbardata[0].store_ID).trim();
+      const [cntRows, custCntRows] = await Promise.all([
+        mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9 AND store_id = ?`, [safeStoreId]),
+        mySqlQury(
+          `SELECT COUNT(*) AS cnt
+           FROM tbl_customer
+           WHERE delet_flage = 0
+             AND approved = 0
+             AND (store_ID = ? OR store_ID IS NULL OR TRIM(store_ID) = '' OR TRIM(store_ID) = '0')
+             AND name != 'Walk in customer'
+             AND (username != '' OR number != '' OR email != '')`,
+          [safeStoreId]
+        ),
+      ]);
       submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+      pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
     }
 
     return {
@@ -194,6 +215,7 @@ verifyData.forEach((key) => {
       masterstore: masterstore[0],
       notification_data,
       submitted_pickup_count,
+      pending_customer_count,
     };
   }catch(error){
     console.log(error);

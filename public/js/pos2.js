@@ -4,6 +4,8 @@
   if ($("#is_pos2").val() !== "1") return;
 
   const bootstrapData = window.POS2_BOOTSTRAP || {};
+  const isEditOrderMode = Boolean(bootstrapData.isEdit && bootstrapData.orderId);
+  const editOrderId = isEditOrderMode ? Number(bootstrapData.orderId) : null;
   let jobTypeTree = Array.isArray(bootstrapData.jobTypeTree) ? bootstrapData.jobTypeTree : [];
   let activeJobType = bootstrapData.activeJobType || null;
   let activeBreadcrumb = Array.isArray(bootstrapData.activeJobTypeBreadcrumb)
@@ -168,9 +170,9 @@
     const $icon = $("#pos2ModalSelectedIcon");
 
     const node = pendingSelectedJtId ? findJobTypeNodeById(jobTypeTree, pendingSelectedJtId) : null;
-    if (node && Number(node.pricedCount) > 0) {
+    if (node) {
       const label = formatBreadcrumbText(node.breadcrumb, node.name);
-      $preview.text(`${label} (${node.pricedCount} ${node.pricedCount === 1 ? "item" : "items"})`);
+      $preview.text(`${label} (${Number(node.pricedCount) || 0} ${Number(node.pricedCount) === 1 ? "item" : "items"})`);
       $icon.removeClass("d-none");
       $confirmBtn.prop("disabled", false);
     } else if (activeParentJtId) {
@@ -249,14 +251,12 @@
     const htmlParts = [];
     for (const root of jobTypeTree) {
       const hasDirectPrices = Number(root.pricedCount) > 0;
-      const isClickable = hasDirectPrices;
       const isCurrentActive = Boolean(activeJobType && Number(activeJobType.id) === Number(root.id));
 
       const classes = [
         "pos2-jt-tile",
         "pos2-jt-parent-tile",
         isCurrentActive ? "is-selected" : "",
-        isClickable ? "" : "is-disabled",
       ]
         .filter(Boolean)
         .join(" ");
@@ -265,8 +265,7 @@
         `<button type="button" class="${classes}" role="option" ` +
           `aria-selected="${isCurrentActive ? "true" : "false"}" ` +
           `data-jt-id="${root.id}" ` +
-          `data-has-prices="${hasDirectPrices ? "1" : "0"}" ` +
-          `${isClickable ? "" : 'disabled aria-disabled="true" title="No priced items configured"'}>` +
+          `data-has-prices="${hasDirectPrices ? "1" : "0"}">` +
           buildTileInnerHtml(root, false, "") +
         `</button>`
       );
@@ -335,7 +334,29 @@
     }
   }
 
-  function renderPricedServicesGrid(services, posImageSize) {
+  function renderSubTypeFilterPills(subTypeFilters, hasSubTypeItems, totalCount) {
+    window.selectedPos2JobTypeFilter = "all";
+    const $bar = $("#pos2_subtype_filter_bar");
+    if (!$bar.length) return;
+
+    const list = Array.isArray(subTypeFilters) ? subTypeFilters : [];
+    if (!hasSubTypeItems || list.length === 0) {
+      $bar.html("").addClass("d-none");
+      return;
+    }
+
+    const parts = [
+      `<button type="button" class="btn btn-xs btn-primary rounded-pill fw-semibold pos2-subtype-filter-pill active" data-jt-filter="all">All (${Number(totalCount) || 0})</button>`,
+    ];
+    for (const flt of list) {
+      parts.push(
+        `<button type="button" class="btn btn-xs btn-outline-secondary rounded-pill pos2-subtype-filter-pill" data-jt-filter="${Number(flt.id)}">${escapeHtml(flt.name)} (${Number(flt.count) || 0})</button>`
+      );
+    }
+    $bar.html(parts.join("")).removeClass("d-none");
+  }
+
+  function renderPricedServicesGrid(services, posImageSize, subTypeFilters, hasSubTypeItems) {
     const $grid = $("#pos_service");
     const activeSize = posImageSize || $("#pos_image_size").val() || "medium";
     $("#pos_image_size").val(activeSize);
@@ -344,23 +365,43 @@
       .addClass("pos-img-size-" + activeSize)
       .html("");
 
+    renderSubTypeFilterPills(subTypeFilters, hasSubTypeItems, Array.isArray(services) ? services.length : 0);
+
     if (!Array.isArray(services) || services.length === 0) {
+      const jtName = activeJobType && activeJobType.name ? escapeHtml(activeJobType.name) : "this service";
+      const jtId = activeJobType && activeJobType.id ? Number(activeJobType.id) : 0;
+      const configPriceBtn = jtId > 0
+        ? `<a href="/job-types/${jtId}/prices" class="btn btn-sm btn-primary rounded-pill px-3"><i class="fa fa-dollar-sign me-1"></i>Configure Item Prices</a>`
+        : "";
       $grid.html(
-        '<div class="p-4 text-center w-100 text-muted">' +
+        '<div class="p-4 text-center w-100 text-muted" style="grid-column: 1 / -1;">' +
           '<i class="fa fa-box-open fa-2x opacity-50 mb-2 d-block"></i>' +
-          '<div class="fw-semibold">No priced service items available for this Job Type.</div>' +
+          `<div class="fw-semibold mb-1">No priced service items available for ${jtName}</div>` +
+          '<small class="d-block text-muted mb-3">Set item prices for this service or choose another service to continue.</small>' +
+          '<div class="d-flex align-items-center justify-content-center flex-wrap gap-2">' +
+            configPriceBtn +
+            '<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" id="btn_pos2_empty_change_jt"><i class="fa fa-exchange-alt me-1"></i>Change Service</button>' +
+          '</div>' +
         "</div>"
       );
       return;
     }
 
     const fragment = [];
+    const fallbackJtId = activeJobType && activeJobType.id ? Number(activeJobType.id) : 0;
     for (const svc of services) {
       const priceNum = Number(svc.job_item_price || 0);
       const priceLabel = formatCurrency(priceNum);
+      const itemJtId = Number(svc.item_job_type_id || fallbackJtId);
+      const itemJtName = String(svc.item_job_type_name || "").trim();
+      const isSubTypeItem = Boolean(svc.is_sub_type);
       const pcsBadge =
         svc.no_of_items && parseInt(svc.no_of_items, 10) > 1
           ? `<span class="position-absolute top-0 end-0 badge bg-primary text-white m-1 rounded-pill shadow-sm" style="z-index: 2; font-size: 0.7rem;">${parseInt(svc.no_of_items, 10)} Pcs</span>`
+          : "";
+      const subTypeTagHtml =
+        isSubTypeItem && itemJtName
+          ? `<span class="badge bg-info-subtle text-info rounded-pill pos2-subtype-tag text-truncate" title="${escapeHtml(itemJtName)}">${escapeHtml(itemJtName)}</span>`
           : "";
       const imgUrl =
         svc.pos_image_url || `/uploads/${encodeURIComponent(activeSize)}/${encodeURIComponent(svc.image || "")}`;
@@ -369,6 +410,9 @@
         `<a href="javascript:void(0)" class="pos-service-item pos2-direct-service text-decoration-none" ` +
           `data-name="${escapeHtml((svc.name || "").toLowerCase())}" ` +
           `data-id="${svc.id}" ` +
+          `data-job-type-id="${itemJtId}" ` +
+          `data-job-type-name="${escapeHtml(itemJtName.toLowerCase())}" ` +
+          `data-is-subtype="${isSubTypeItem ? "1" : "0"}" ` +
           `data-job-price="${priceNum.toFixed(2)}">` +
           `<div class="card h-100 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">` +
           pcsBadge +
@@ -377,8 +421,9 @@
           `<img src="${escapeHtml(imgUrl)}" class="card-img-top w-100 h-100 pos-service-img" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');" alt="${escapeHtml(svc.name)}">` +
           `<div class="pos-service-fallback-icon position-absolute top-0 start-0 w-100 h-100 align-items-center justify-content-center text-primary fs-3 d-none"><i class="fa fa-tshirt"></i></div>` +
           `</div>` +
-          `<div class="card-body d-flex align-items-center justify-content-center">` +
+          `<div class="card-body d-flex flex-column align-items-center justify-content-center gap-1">` +
           `<h6 class="card-title m-0 fw-bold fs-7 pos-service-name" title="${escapeHtml(svc.name)}">${escapeHtml(svc.name)}</h6>` +
+          subTypeTagHtml +
           `</div>` +
           `</div>` +
         `</a>`
@@ -401,6 +446,10 @@
     $("#POS_addon_total").html((Number(cart.addon_price) || 0).toFixed(2));
     $("#POS_coupon_total").html((Number(cart.coupon_discount) || 0).toFixed(2));
     $("#POS_tax_total").html((Number(cart.tax_amount) || 0).toFixed(2));
+    if ($("#POS_balance").length) {
+      const bal = cart.balance !== undefined ? cart.balance : cart.balance_amount;
+      $("#POS_balance").html((Number(bal) || 0).toFixed(2));
+    }
 
     const list = Array.isArray(cartservice) ? cartservice : [];
     const $tbody = $("#POS_service_added_list");
@@ -411,7 +460,7 @@
       $("#pos_empty_cart_indicator").addClass("d-none");
       $.each(list, function (index, value) {
         if (typeof window.renderPosCartRowHTML === "function") {
-          $tbody.append(window.renderPosCartRowHTML(value, false, null, loginas));
+          $tbody.append(window.renderPosCartRowHTML(value, isEditOrderMode, editOrderId, loginas));
         }
       });
       if (loginas == 0 || $("#can_override_pos_price_discount").val() === "0") {
@@ -441,19 +490,24 @@
       $clickedTile.addClass("is-selected");
     }
 
+    const selectPayload = {
+      job_type_id: pendingSelectedJtId,
+      clear_cart: isEditOrderMode ? false : Boolean(clearCartFlag),
+    };
+    if (isEditOrderMode && editOrderId) {
+      selectPayload.order_id = editOrderId;
+    }
+
     $.ajax({
       type: "POST",
       url: baseUrl + "/pos-2/select-job-type",
       contentType: "application/json",
-      data: JSON.stringify({
-        job_type_id: pendingSelectedJtId,
-        clear_cart: Boolean(clearCartFlag),
-      }),
+      data: JSON.stringify(selectPayload),
       dataType: "json",
       success: function (res) {
         if (res && res.success) {
           updateActiveJobTypeUI(res.activeJobType, res.breadcrumb);
-          renderPricedServicesGrid(res.service_list, res.pos_image_size);
+          renderPricedServicesGrid(res.service_list, res.pos_image_size, res.subTypeFilters, res.hasSubTypeItems);
           if (res.cartCleared && res.cart) {
             syncCartDisplay(res.cart, res.cartservice || [], res.loginas);
             if (typeof window.syncPosAddonsUI === "function") {
@@ -619,6 +673,7 @@
           success: function (res) {
             jobTypeTree = res && Array.isArray(res.jobTypeTree) ? res.jobTypeTree : [];
             updateActiveJobTypeUI(null, []);
+            renderSubTypeFilterPills([], false, 0);
             $("#pos_service").html(
               '<div class="p-4 text-center w-100 text-muted">' +
                 '<i class="fa fa-sitemap fa-2x opacity-50 mb-2 d-block"></i>' +
@@ -658,9 +713,9 @@
   });
 
   // Change / Select Service Button on POS-2 Screen
-  $(document).on("click", "#btn_pos2_change_job_type, #pos2_cart_job_type_pill", function () {
+  $(document).on("click", "#btn_pos2_change_job_type, #pos2_cart_job_type_pill, #btn_pos2_empty_change_jt", function () {
     const hasItems = getActiveCartRowCount() > 0;
-    if (hasItems && activeJobType) {
+    if (!isEditOrderMode && hasItems && activeJobType) {
       $("#pos2SwitchCurrentJtName").text(formatBreadcrumbText(activeBreadcrumb, activeJobType.name));
       const confirmEl = document.getElementById("pos2SwitchJobTypeConfirmModal");
       if (confirmEl) {
@@ -725,6 +780,24 @@
     loadStoreContextForPos2(val);
   });
 
+  // Sub-Type Quick Filter Pill Click
+  $(document).on("click", ".pos2-subtype-filter-pill", function (e) {
+    e.preventDefault();
+    const filterVal = String($(this).attr("data-jt-filter") || "all");
+    window.selectedPos2JobTypeFilter = filterVal;
+
+    $(".pos2-subtype-filter-pill")
+      .removeClass("btn-primary active fw-semibold")
+      .addClass("btn-outline-secondary");
+    $(this)
+      .removeClass("btn-outline-secondary")
+      .addClass("btn-primary active fw-semibold");
+
+    if (typeof window.filterPosServices === "function") {
+      window.filterPosServices();
+    }
+  });
+
   // Direct Single-Click Add to Cart (bypasses Service Type popup completely)
   $(document).on("click", "#pos_service .pos2-direct-service, #pos_service .pos-service-item", function (e) {
     e.preventDefault();
@@ -734,7 +807,10 @@
     const serviceId = Number($card.attr("data-id"));
     if (!serviceId) return;
 
-    const currentJtId = Number($("#pos2_active_job_type_id").val() || (activeJobType && activeJobType.id) || 0);
+    const cardJtId = Number($card.attr("data-job-type-id")) || 0;
+    const currentJtId = cardJtId > 0
+      ? cardJtId
+      : Number($("#pos2_active_job_type_id").val() || (activeJobType && activeJobType.id) || 0);
     if (!currentJtId) {
       openJobTypeModal(false);
       return;
@@ -745,14 +821,19 @@
     ensureBeepAudioContext();
     $card.addClass("pos2-service-adding");
 
+    const addPayload = {
+      service_id: serviceId,
+      job_type_id: currentJtId,
+    };
+    if (isEditOrderMode && editOrderId) {
+      addPayload.order_id = editOrderId;
+    }
+
     $.ajax({
       type: "POST",
       url: baseUrl + "/pos-2/direct-add",
       contentType: "application/json",
-      data: JSON.stringify({
-        service_id: serviceId,
-        job_type_id: currentJtId,
-      }),
+      data: JSON.stringify(addPayload),
       dataType: "json",
       success: function (res) {
         if (res && res.success) {

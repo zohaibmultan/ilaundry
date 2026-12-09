@@ -12,6 +12,13 @@
     <!--********** Content body start **********-->
     <div class="content-body">
         <div class="container-fluid" style="min-height: 100vh;">
+            <%
+              const editMode = (typeof isEdit !== 'undefined' && isEdit === true);
+              const s = (typeof storeData !== 'undefined' && storeData) ? storeData : {};
+              const hasExistingLogo = Boolean(editMode && s.logo && String(s.logo).trim() !== '');
+              const isStoreActive = editMode ? (String(s.status) === '1') : true;
+              const overrideRateVal = (s.override_rate_percent !== undefined && s.override_rate_percent !== null && String(s.override_rate_percent).trim() !== '') ? s.override_rate_percent : '10';
+            %>
             
             <!-- Page Header Card -->
             <div class="row mb-2">
@@ -20,10 +27,10 @@
                         <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
                             <div>
                                 <h3 class="mb-1 fw-bold text-dark d-flex align-items-center">
-                                    <i class="fa fa-store-alt text-primary me-2"></i><%= language.Add_New_Shop || 'Add New Store' %>
+                                    <i class="fa fa-store-alt text-primary me-2"></i> <%= editMode ? (language.Edit_Store || 'Edit Store') : 'Add New Store' %>
                                 </h3>
                                 <p class="text-muted mb-0 fs-13">
-                                    <%= language.Add_New_Shop_Subtitle || 'Register a new branch store, manager credentials, and operational location' %>
+                                    <%= editMode ? 'Update store details, manager credentials, contact person, and activation status' : (language.Add_New_Shop_Subtitle || 'Register a new branch store, manager credentials, and operational location') %>
                                 </p>
                             </div>
                             <div class="d-flex align-items-center gap-2">
@@ -37,161 +44,56 @@
             </div>
 
             <!-- Form Container -->
-            <form action="/tool/shopregister" method="POST" enctype="multipart/form-data" onsubmit="return validateForm()" class="need-validation" novalidate>
+            <form action="<%= editMode ? ('/tool/branchdata/' + s.id) : '/tool/shopregister' %>" method="POST" enctype="multipart/form-data" onsubmit="return validateForm()" class="need-validation" novalidate>
                 <% let storeRole = (typeof rolldata !== 'undefined' && rolldata) ? rolldata.find(val => val.rollType === 'store') : null; %>
-                <input type="hidden" name="roll" value="<%= storeRole ? storeRole.id : '13' %>">
+                <input type="hidden" name="roll" value="<%= (editMode && s.roll_ID) ? s.roll_ID : (storeRole ? storeRole.id : '13') %>">
 
                 <div class="row g-4">
                     <!-- Left Column: Core Form Details (8 Columns) -->
                     <div class="col-lg-8">
                         
-                        <!-- Section 1: General & Manager Credentials -->
+                        <!-- Section 1: Store Details & Location -->
                         <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
-                            <div class="card-header border-bottom py-3 px-4">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
-                                    <i class="fa fa-id-card text-primary me-2"></i><%= language.APPLICATION_DETAILS || 'Store & Manager Credentials' %>
-                                </h5>
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-store text-primary me-2"></i><%= language.APPLICATION_DETAILS || 'Store Details' %>
+                                    </h5>
+                                    <small class="text-muted">Store name, contact info, physical address, and service zip codes.</small>
+                                </div>
                             </div>
                             <div class="card-body p-4">
                                 <div class="row g-3">
                                     <!-- Store Name -->
-                                    <div class="col-md-6">
+                                    <div class="col-md-4">
                                         <label class="form-label fw-semibold">
                                             <%= language.Application_Name || 'Store Name' %> <span class="text-danger">*</span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-store"></i></span>
-                                            <input type="text" class="form-control" name="name" placeholder="e.g. Downtown Central Branch" required autofocus>
+                                            <input type="text" class="form-control" name="name" value="<%= s.name || '' %>" required autofocus>
                                         </div>
                                     </div>
 
                                     <!-- Phone Number -->
-                                    <div class="col-md-6">
+                                    <div class="col-md-4">
                                         <label class="form-label fw-semibold">
                                             <%= language.Phone_Number || 'Contact Phone Number' %> <span class="text-danger">*</span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-phone"></i></span>
-                                            <input type="tel" class="form-control" name="number" placeholder="e.g. +1 555-0199" required>
+                                            <input type="tel" class="form-control" name="number" value="<%= s.mobile_number || '' %>" required>
                                         </div>
                                     </div>
 
-                                    <!-- Username -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Username || 'Manager Username' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
-                                            <input type="text" class="form-control" name="username" placeholder="e.g. store_manager" required autocomplete="off">
-                                        </div>
-                                    </div>
-
-                                    <!-- Password with Toggle -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Password || 'Manager Password' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-lock"></i></span>
-                                            <input type="password" class="form-control" id="store_password" name="password" placeholder="Create strong password" required autocomplete="new-password">
-                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('store_password', this)" title="Toggle visibility">
-                                                <i class="fa fa-eye"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Section 2: Contact Person Details -->
-                        <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
-                            <div class="card-header border-bottom py-3 px-4">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
-                                    <i class="fa fa-user-tie text-primary me-2"></i><%= language.Contact_Person_Details || 'Contact Person Details' %>
-                                </h5>
-                            </div>
-                            <div class="card-body p-4">
-                                <p class="text-muted fs-13 mb-3">
-                                    Primary representative or branch manager point of contact for administrative and emergency communications.
-                                </p>
-                                <div class="row g-3">
-                                    <!-- First Name -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.First_Name || 'Contact First Name' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
-                                            <input type="text" class="form-control" name="contact_first_name" placeholder="e.g. John" required>
-                                        </div>
-                                    </div>
-
-                                    <!-- Last Name -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Last_Name || 'Contact Last Name' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
-                                            <input type="text" class="form-control" name="contact_last_name" placeholder="e.g. Doe" required>
-                                        </div>
-                                    </div>
-
-                                    <!-- Phone Number -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Phone_Number || 'Contact Phone Number' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-phone"></i></span>
-                                            <input type="tel" class="form-control" name="contact_phone" placeholder="e.g. +1 555-0199" required>
-                                        </div>
-                                    </div>
-
-                                    <!-- Email -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Email || 'Contact Email' %>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
-                                            <input type="email" class="form-control" name="contact_email" placeholder="e.g. john.doe@example.com">
-                                        </div>
-                                        <small class="text-muted fs-12">Optional direct email address for the store contact person.</small>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Section 3: Physical Location & Address -->
-                        <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
-                            <div class="card-header border-bottom py-3 px-4">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
-                                    <i class="fa fa-map-marked-alt text-info me-2"></i><%= language.FIRM_ADDRESS || 'Location & Tax Information' %>
-                                </h5>
-                            </div>
-                            <div class="card-body p-4">
-                                <div class="row g-3">
                                     <!-- Store Email -->
-                                    <div class="col-md-6">
+                                    <div class="col-md-4">
                                         <label class="form-label fw-semibold">
                                             <%= language.Store_Email || 'Store Official Email' %> <span class="text-danger">*</span>
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
-                                            <input type="email" class="form-control" name="store_email" placeholder="e.g. branch@laundry.com" required>
-                                        </div>
-                                    </div>
-
-                                    <!-- Store Tax / VAT Number -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold">
-                                            <%= language.Store_Tax_Number || 'Tax / VAT Registration No.' %> <span class="text-danger">*</span>
-                                        </label>
-                                        <div class="input-group">
-                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-receipt"></i></span>
-                                            <input type="text" class="form-control" name="tax_number" placeholder="e.g. TAX-90210-4" required>
+                                            <input type="email" class="form-control" name="store_email" value="<%= s.store_email || '' %>" required>
                                         </div>
                                     </div>
 
@@ -202,7 +104,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-map-pin"></i></span>
-                                            <input type="text" class="form-control" name="address" placeholder="e.g. 450 Rodeo Luxury Suites, Suite 101" required>
+                                            <input type="text" class="form-control" name="address" value="<%= (s.address || '').trim() %>" required>
                                         </div>
                                     </div>
                                     
@@ -213,7 +115,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-city"></i></span>
-                                            <input type="text" class="form-control" name="city" placeholder="e.g. Los Angeles" required>
+                                            <input type="text" class="form-control" name="city" value="<%= (s.city || '').trim() %>" required>
                                         </div>
                                     </div>
                                     
@@ -224,7 +126,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-map"></i></span>
-                                            <input type="text" class="form-control" name="state" placeholder="e.g. California" required>
+                                            <input type="text" class="form-control" name="state" value="<%= (s.state || '').trim() %>" required>
                                         </div>
                                     </div>
 
@@ -235,7 +137,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-mail-bulk"></i></span>
-                                            <input type="text" class="form-control" name="zip_code" placeholder="e.g. 90210" required>
+                                            <input type="text" class="form-control" name="zip_code" value="<%= (s.zipcode || '').trim() %>" required>
                                         </div>
                                     </div>
 
@@ -246,7 +148,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-globe"></i></span>
-                                            <input type="text" class="form-control" name="country" placeholder="e.g. United States" required>
+                                            <input type="text" class="form-control" name="country" value="<%= (s.country || '').trim() || 'United State' %>" required>
                                         </div>
                                     </div>
 
@@ -257,7 +159,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-truck"></i></span>
-                                            <input type="text" class="form-control" name="service_zipcodes" placeholder="e.g. 90210, 90211, 90212 (comma-separated — defaults to store Zip Code if left blank)">
+                                            <input type="text" class="form-control" name="service_zipcodes" value="<%= s.service_zipcodes || s.zipcode || '' %>">
                                         </div>
                                         <small class="text-muted fs-12">Comma-separated zip codes serviced by this store (shown on the Customer Sign Up page).</small>
                                     </div>
@@ -265,12 +167,117 @@
                             </div>
                         </div>
 
+                        <!-- Section 2: Manager Login Credentials -->
+                        <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-key text-primary me-2"></i><%= language.Manager_Credentials || 'Manager Login Credentials' %>
+                                    </h5>
+                                    <small class="text-muted">Set the login username and password for the store manager account.</small>
+                                </div>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row g-3">
+                                    <!-- Username -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.Username || 'Manager Username' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
+                                            <input type="text" class="form-control" name="username" value="<%= s.username || '' %>" required autocomplete="off">
+                                        </div>
+                                    </div>
+
+                                    <!-- Password with Toggle -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.Password || 'Manager Password' %> <% if (!editMode) { %><span class="text-danger">*</span><% } %>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                            <input type="password" class="form-control" id="store_password" name="password" <%= editMode ? '' : 'required' %> autocomplete="new-password">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('store_password', this)" title="Toggle visibility">
+                                                <i class="fa fa-eye"></i>
+                                            </button>
+                                        </div>
+                                        <% if (editMode) { %>
+                                            <small class="text-muted fs-12">Leave blank to keep the current password.</small>
+                                        <% } %>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section 2: Contact Person Details -->
+                        <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-user-tie text-primary me-2"></i><%= language.Contact_Person_Details || 'Contact Person Details' %>
+                                    </h5>
+                                    <small class="text-muted">Primary contact person for store communications and support.</small>
+                                </div>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row g-3">
+                                    <!-- First Name -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.First_Name || 'Contact First Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
+                                            <input type="text" class="form-control" name="contact_first_name" value="<%= s.contact_first_name || '' %>" required>
+                                        </div>
+                                    </div>
+
+                                    <!-- Last Name -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.Last_Name || 'Contact Last Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
+                                            <input type="text" class="form-control" name="contact_last_name" value="<%= s.contact_last_name || '' %>" required>
+                                        </div>
+                                    </div>
+
+                                    <!-- Phone Number -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.Phone_Number || 'Contact Phone Number' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-phone"></i></span>
+                                            <input type="tel" class="form-control" name="contact_phone" value="<%= s.contact_phone || '' %>" required>
+                                        </div>
+                                    </div>
+
+                                    <!-- Email -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold">
+                                            <%= language.Email || 'Contact Email' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
+                                            <input type="email" class="form-control" name="contact_email" value="<%= s.contact_email || '' %>">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Section 3: Financial & Commission Rules -->
                         <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
-                            <div class="card-header border-bottom py-3 px-4">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
-                                    <i class="fa fa-percentage text-success me-2"></i><%= language.FINANCE_SETTINGS || 'Financial & Tax Parameters' %>
-                                </h5>
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-percentage text-primary me-2"></i><%= language.FINANCE_SETTINGS || 'Financial & Tax Parameters' %>
+                                    </h5>
+                                    <small class="text-muted">Set franchise commission, local sales tax, and POS value override rate.</small>
+                                </div>
                             </div>
                             <div class="card-body p-4">
                                 <div class="row g-3">
@@ -281,7 +288,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-hand-holding-usd"></i></span>
-                                            <input type="number" step="0.01" class="form-control" name="commission" placeholder="e.g. 15.00" required>
+                                            <input type="number" step="0.01" class="form-control" name="commission" value="<%= (s.shop_commission !== undefined && s.shop_commission !== null) ? s.shop_commission : '' %>" required>
                                             <span class="input-group-text bg-light fw-bold">%</span>
                                         </div>
                                         <small class="text-muted fs-12">Platform royalty or commission deducted per completed order.</small>
@@ -294,7 +301,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-file-invoice-dollar"></i></span>
-                                            <input type="number" step="0.01" class="form-control" name="taxpercent" placeholder="e.g. 9.50" required>
+                                            <input type="number" step="0.01" class="form-control" name="taxpercent" value="<%= (s.tax_percent !== undefined && s.tax_percent !== null) ? s.tax_percent : '' %>" required>
                                             <span class="input-group-text bg-light fw-bold">%</span>
                                         </div>
                                         <small class="text-muted fs-12">Applicable local tax percentage applied to customer checkout bills.</small>
@@ -307,7 +314,7 @@
                                         </label>
                                         <div class="input-group">
                                             <span class="input-group-text bg-light text-muted"><i class="fa fa-tag"></i></span>
-                                            <input type="number" step="0.01" min="0" max="100" class="form-control" name="override_rate_percent" value="10" placeholder="e.g. 10" required>
+                                            <input type="number" step="0.01" min="0" max="100" class="form-control" name="override_rate_percent" value="<%= overrideRateVal %>" required>
                                             <span class="input-group-text bg-light fw-bold">%</span>
                                         </div>
                                         <small class="text-muted fs-12">Percentage of item Value used to override service Rate in POS (default 10%).</small>
@@ -316,9 +323,9 @@
                             </div>
                         </div>
 
-                        <!-- Section 4: Quick-Start Import Catalog & Setup Data from Existing Store -->
+                        <!-- Section 4: Quick-Start Import Catalog & Setup Data from Existing Store (Create Mode Only) -->
                         <% const cloneableStores = (typeof existingStores !== 'undefined' && Array.isArray(existingStores)) ? existingStores : []; %>
-                        <% if (cloneableStores.length > 0) { %>
+                        <% if (!editMode && cloneableStores.length > 0) { %>
                         <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
                             <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <div>
@@ -487,27 +494,30 @@
 
                         <!-- Section 4: Store Logo Upload -->
                         <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
-                            <div class="card-header border-bottom py-3 px-4">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
-                                    <i class="fa fa-image text-warning me-2"></i><%= language.Store_Logo || 'Store Branding' %>
-                                </h5>
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-image text-warning me-2"></i><%= language.Store_Logo || 'Store Branding' %>
+                                    </h5>
+                                    <small class="text-muted">Upload the store logo displayed on receipts and portals.</small>
+                                </div>
                             </div>
                             <div class="card-body p-4 text-center">
                                 
                                 <!-- Logo Preview Drop Area -->
                                 <div class="p-3 mb-3 border border-2 border-dashed rounded-3 d-flex flex-column align-items-center justify-content-center" style="min-height: 190px;">
-                                    <div id="placeholder-box" class="py-3 text-center">
+                                    <div id="placeholder-box" class="py-3 text-center<%= hasExistingLogo ? ' d-none' : '' %>">
                                         <div class="d-inline-flex p-3 rounded-circle bg-white shadow-sm mb-2">
                                             <i class="fa fa-store fa-2x text-primary opacity-75"></i>
                                         </div>
                                         <div class="fw-semibold text-dark fs-14">Upload Store Logo</div>
                                         <div class="text-muted fs-12">Visual mark on receipts & portal</div>
                                     </div>
-                                    <img id="file-preview" class="d-none rounded-3 shadow-sm border mw-100" style="max-height: 160px; object-fit: contain;" alt="Store Logo Preview">
+                                    <img id="file-preview" class="<%= hasExistingLogo ? '' : 'd-none ' %>rounded-3 shadow-sm border mw-100" src="<%= hasExistingLogo ? ('/uploads/' + s.logo) : '' %>" style="max-height: 160px; object-fit: contain;" alt="Store Logo Preview">
                                 </div>
 
                                 <!-- Hidden Native Input -->
-                                <input class="d-none" type="file" id="file-1" name="logo" accept="image/*" onchange="showPreview(event)" required>
+                                <input class="d-none" type="file" id="file-1" name="logo" accept="image/*" onchange="showPreview(event)" <%= hasExistingLogo ? '' : 'required' %>>
 
                                 <!-- Button Trigger -->
                                 <div class="d-grid gap-2">
@@ -533,10 +543,13 @@
 
                         <!-- Section 5: Store Status & Publishing Actions -->
                         <div class="card border-0 shadow-sm rounded-3 mb-4" style="height: auto;">
-                            <div class="card-header border-bottom py-3 px-4">
-                                <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
-                                    <i class="fa fa-toggle-on text-primary me-2"></i><%= language.Store_Status || 'Activation Status' %>
-                                </h5>
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fa fa-toggle-on text-primary me-2"></i><%= language.Store_Status || 'Activation Status' %>
+                                    </h5>
+                                    <small class="text-muted">Choose whether this store starts active or inactive.</small>
+                                </div>
                             </div>
                             <div class="card-body p-4">
                                 
@@ -547,7 +560,7 @@
                                     <label class="border rounded-3 p-3" for="approved" style="cursor: pointer;">
                                         <div style="display: flex; flex-direction: row;">
                                             <div class="form-check me-3">
-                                                <input type="radio" class="form-check-input" id="approved" name="status" value="1" checked required>
+                                                <input type="radio" class="form-check-input" id="approved" name="status" value="1" <%= isStoreActive ? 'checked' : '' %> required>
                                             </div>
                                             <div class="flex-grow-1">
                                                 <div class="fw-bold text-success d-flex align-items-center fs-14">
@@ -563,7 +576,7 @@
                                     <label class="border rounded-3 p-3 d-flex align-items-center gap-3 cursor-pointer user-select-none" for="rejected" style="cursor: pointer;">
                                         <div style="display: flex; flex-direction: row;">
                                             <div class="form-check  me-3">
-                                                <input type="radio" class="form-check-input" id="rejected" name="status" value="0" required>
+                                                <input type="radio" class="form-check-input" id="rejected" name="status" value="0" <%= !isStoreActive ? 'checked' : '' %> required>
                                             </div>
                                             <div class="flex-grow-1">
                                                 <div class="fw-bold text-danger d-flex align-items-center fs-14">
@@ -580,7 +593,7 @@
                                 <!-- Submit & Action Buttons -->
                                 <div class="d-grid gap-2">
                                     <button type="submit" class="btn btn-primary py-2 fw-semibold shadow-sm" id="btn_submit_store">
-                                        <i class="fa fa-save me-2"></i><%= language.Save_Data || 'Create Branch Store' %>
+                                        <i class="fa fa-save me-2"></i><%= editMode ? (language.Update_Data || 'Save Store Changes') : (language.Save_Data || 'Create Branch Store') %>
                                     </button>
                                     <a href="/tool/storelist" class="btn btn-outline-secondary py-2">
                                         <i class="fa fa-times me-1"></i> Cancel
@@ -611,6 +624,9 @@
     <%- include('templet/script')-%>
 
     <script>
+        const IS_EDIT_MODE = <%- JSON.stringify(editMode) %>;
+        const EXISTING_LOGO_URL = <%- JSON.stringify(hasExistingLogo ? ('/uploads/' + s.logo) : '') %>;
+
         // Password visibility toggle helper
         function togglePasswordVisibility(fieldId, btn) {
             const input = document.getElementById(fieldId);
@@ -652,18 +668,31 @@
             const fileInput = document.getElementById('file-1');
 
             if (fileInput) fileInput.value = '';
-            if (preview) {
-                preview.src = '';
-                preview.classList.add('d-none');
+            if (IS_EDIT_MODE && EXISTING_LOGO_URL) {
+                if (preview) {
+                    preview.src = EXISTING_LOGO_URL;
+                    preview.classList.remove('d-none');
+                }
+                if (placeholder) placeholder.classList.add('d-none');
+            } else {
+                if (preview) {
+                    preview.src = '';
+                    preview.classList.add('d-none');
+                }
+                if (placeholder) placeholder.classList.remove('d-none');
             }
-            if (placeholder) placeholder.classList.remove('d-none');
             if (resetBtn) resetBtn.classList.add('d-none');
         }
 
-        // Form submission validation (ensures logo is provided)
+        // Form submission validation (ensures logo is provided in Create mode)
         function validateForm() {
             const fileInput = document.getElementById('file-1');
             const errorSpan = document.getElementById('ImgRequired');
+
+            if (IS_EDIT_MODE && EXISTING_LOGO_URL) {
+                if (errorSpan) errorSpan.classList.add('d-none');
+                return true;
+            }
 
             if (!fileInput || !fileInput.files || !fileInput.files.length) {
                 if (errorSpan) {

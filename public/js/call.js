@@ -772,7 +772,7 @@
    })
 
    $('body').on("click", "#add", function () {
-      if ($('#tblPage tr').length === 0) {
+      if ($('#tblPage').length > 0 && $('#tblPage tr').length === 0) {
          toastr.error('Please Add 1 Service Type', {
             timeOut: 500000000,
             closeButton: !0,
@@ -929,28 +929,33 @@
 
 
 
-   // POS Service Filtering System (Search + Category + Subcategory)
+   // POS Service Filtering System (Search + Category + Subcategory + POS-2 Sub-Type)
    window.selectedPosCategory = 'all';
    window.selectedPosSubcategory = 'all';
+   window.selectedPos2JobTypeFilter = 'all';
 
    window.filterPosServices = function () {
       let search_query = ($('#service_pos_search').val() || '').trim().toLowerCase();
       let catId = String(window.selectedPosCategory || 'all');
       let subcatId = String(window.selectedPosSubcategory || 'all');
+      let jtFilterId = String(window.selectedPos2JobTypeFilter || 'all');
 
       let cards = document.querySelectorAll('#pos_service .pos-service-item, #pos_service .services');
       let visibleCount = 0;
       for (var i = 0; i < cards.length; i++) {
          let card = cards[i];
          let serviceName = (card.getAttribute('data-name') || card.textContent || '').toLowerCase();
+         let jtName = (card.getAttribute('data-job-type-name') || '').toLowerCase();
+         let itemJtId = String(card.getAttribute('data-job-type-id') || '');
          let itemCatId = String(card.getAttribute('data-category-id') || '');
          let itemSubcatId = String(card.getAttribute('data-subcategory-id') || '');
 
-         let matchesSearch = !search_query || serviceName.includes(search_query);
+         let matchesSearch = !search_query || serviceName.includes(search_query) || (jtName && jtName.includes(search_query));
          let matchesCategory = (catId === 'all') || (itemCatId === catId);
          let matchesSubcategory = (subcatId === 'all') || (itemSubcatId === subcatId);
+         let matchesJobType = (jtFilterId === 'all') || (itemJtId === jtFilterId);
 
-         if (matchesSearch && matchesCategory && matchesSubcategory) {
+         if (matchesSearch && matchesCategory && matchesSubcategory && matchesJobType) {
             card.classList.remove("is-hidden");
             visibleCount++;
          } else {
@@ -1619,8 +1624,23 @@
          '</ul>' +
          '</div>';
 
-      var hideRowJobTypeBadge = ($('#is_pos2').val() === '1') || (Number($('#pos2_active_job_type_id').val() || 0) > 0);
-      var rowJobTypeBadgeHtml = hideRowJobTypeBadge ? '' : ('<span class="pos-cart-item-badge">[' + (value.service_type_name || '') + ']</span>');
+      var activePos2JtId = Number($('#pos2_active_job_type_id').val() || 0);
+      var rowServiceTypeId = Number(value.service_type_id || 0);
+      var rowServiceTypeName = String(value.service_type_name || '').trim();
+      var showRowSubTypeTag = Boolean(
+         rowServiceTypeName &&
+         activePos2JtId > 0 &&
+         rowServiceTypeId > 0 &&
+         rowServiceTypeId !== activePos2JtId
+      );
+      var escapedSubTypeName = rowServiceTypeName
+         .replace(/&/g, '&amp;')
+         .replace(/</g, '&lt;')
+         .replace(/>/g, '&gt;')
+         .replace(/"/g, '&quot;');
+      var rowJobTypeBadgeHtml = showRowSubTypeTag
+         ? ('<span class="badge bg-info-subtle text-info rounded-pill pos2-cart-subtype-badge" title="' + escapedSubTypeName + '">' + escapedSubTypeName + '</span>')
+         : '';
 
       var parsedRowAddons = [];
       try {
@@ -2609,7 +2629,7 @@
                   if (isEdit === '1') {
                      window.location.href = '/order';
                   } else {
-                     window.location.href = $('#pos_base_url').val() || '/admin/pos';
+                     window.location.href = $('#pos_base_url').val() || '/pos-2';
                   }
                }, 600);
             } else {
@@ -2630,50 +2650,119 @@
       });
    });
 
+   function showPosConfirmModal(selector) {
+      try {
+         var el = document.querySelector(selector);
+         if (el && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(el).show();
+            return;
+         }
+      } catch (err) {}
+      try {
+         $(selector).modal('show');
+      } catch (err) {}
+   }
+
+   function hidePosConfirmModal(selector) {
+      try {
+         var el = document.querySelector(selector);
+         if (el && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            var inst = bootstrap.Modal.getInstance(el) || bootstrap.Modal.getOrCreateInstance(el);
+            inst.hide();
+            return;
+         }
+      } catch (err) {}
+      try {
+         $(selector).modal('hide');
+      } catch (err) {}
+   }
+
+   var isStartingNewOrder = false;
+
    // Start New Order Button Click
-   $(document).on("click", "#btn_pos_new_order", function () {
+   $(document).on("click", "#btn_pos_new_order", function (e) {
+      e.preventDefault();
       var rowCount = $('#POS_service_added_list tr').length;
       var hasItems = rowCount > 0 && !$('#POS_service_added_list').text().includes('Your cart is empty');
       var currentOrderId = $('#pos_order_id').val() || '';
 
       if (hasItems) {
          $('#pos_new_order_active_id').text(currentOrderId);
-         $('#pos_new_order_confirm_modal').modal('show');
+         showPosConfirmModal('#pos_new_order_confirm_modal');
       } else {
-         executeStartNewOrder();
+         executeStartNewOrder($(this));
       }
    });
 
-   $(document).on("click", "#btn_pos_new_order_void_first", function () {
-      $('#pos_new_order_confirm_modal').modal('hide');
+   $(document).on("click", "#btn_pos_new_order_void_first", function (e) {
+      e.preventDefault();
+      hidePosConfirmModal('#pos_new_order_confirm_modal');
       setTimeout(function () {
          $('#btn_pos_void').trigger('click');
       }, 300);
    });
 
-   $(document).on("click", "#btn_pos_new_order_discard_fresh", function () {
-      $('#pos_new_order_confirm_modal').modal('hide');
-      executeStartNewOrder();
+   $(document).on("click", "#btn_pos_new_order_discard_fresh", function (e) {
+      e.preventDefault();
+      executeStartNewOrder($(this));
    });
 
-   function executeStartNewOrder() {
-      var targetPosUrl = $('#pos_base_url').val() || '/admin/pos';
+   function executeStartNewOrder($triggerBtn) {
+      if (isStartingNewOrder) return;
+      isStartingNewOrder = true;
+
+      var targetPosUrl = $('#pos_base_url').val() || '/pos-2';
+      var $btn = ($triggerBtn && $triggerBtn.length) ? $triggerBtn : $('#btn_pos_new_order_discard_fresh');
+      var originalHtml = $btn.length ? $btn.html() : '';
+      if ($btn.length) {
+         $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i>Starting New Order...');
+      }
+      $('#btn_pos_new_order_void_first').prop('disabled', true);
+
       $.ajax({
          type: 'POST',
          url: window.location.origin + '/admin/new_order',
+         cache: false,
          dataType: 'json',
          success: function (res) {
             if (res && res.success) {
+               hidePosConfirmModal('#pos_new_order_confirm_modal');
                if (typeof toastr !== 'undefined') {
-                  toastr.info('Started New Order #' + (res.new_order_id || ''), 'New Order');
+                  var label = res.new_order_id ? ('Started New Order #' + res.new_order_id) : 'Started New Order';
+                  toastr.info(label, 'New Order');
                }
+               var nextUrl = (res.redirect && typeof res.redirect === 'string') ? res.redirect : targetPosUrl;
                setTimeout(function () {
-                  window.location.href = targetPosUrl;
-               }, 300);
+                  window.location.replace(nextUrl);
+               }, 200);
+               return;
+            }
+            isStartingNewOrder = false;
+            if ($btn.length) {
+               $btn.prop('disabled', false).html(originalHtml);
+            }
+            $('#btn_pos_new_order_void_first').prop('disabled', false);
+            var errMsg = (res && res.message) ? res.message : 'Unable to discard current order. Please try again.';
+            if (typeof toastr !== 'undefined') {
+               toastr.error(errMsg, 'New Order Error');
+            } else {
+               alert(errMsg);
             }
          },
-         error: function () {
-            window.location.href = targetPosUrl;
+         error: function (xhr) {
+            isStartingNewOrder = false;
+            if ($btn.length) {
+               $btn.prop('disabled', false).html(originalHtml);
+            }
+            $('#btn_pos_new_order_void_first').prop('disabled', false);
+            var msg = (xhr && xhr.responseJSON && xhr.responseJSON.message)
+               ? xhr.responseJSON.message
+               : 'Failed to start new order. Please refresh and try again.';
+            if (typeof toastr !== 'undefined') {
+               toastr.error(msg, 'New Order Error');
+            } else {
+               alert(msg);
+            }
          }
       });
    }
@@ -2734,7 +2823,7 @@
                   toastr.success(res.message || ('Draft order #' + res.order_id + ' saved successfully!'));
                }
                setTimeout(function () {
-                  window.location.href = $('#pos_base_url').val() || '/admin/pos';
+                  window.location.href = $('#pos_base_url').val() || '/pos-2';
                }, 400);
             } else {
                $btn.prop('disabled', false).html('<i class="fa fa-save me-1"></i><span>Save Draft</span>');

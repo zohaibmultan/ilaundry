@@ -13,6 +13,7 @@ var {
   DataInsert,
   DataFind,
 } = require("../middelwer/databaseQurey");
+const { mySqlQury } = require("../middelwer/db");
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
 const {
   getEffectiveReadySchedule,
@@ -39,6 +40,7 @@ const {
 const {
   closeOrderRackHistory,
 } = require("../middelwer/rackHistoryHelper");
+const pos2Router = require("./pos2");
 const {
   dispatchCustomerNotification,
   isRoutePickupOrderType,
@@ -215,446 +217,9 @@ router.get("/pos-2", auth, (req, res) => {
   return res.redirect("/pos-2");
 });
 
-router.get("/pos", auth, async (req, res) => {
-  try {
-    const { id, roll, store, loginas } = req.user;
-    const accessdata = await access(req.user);
-
-    var orderid = await idfororder();
-
-    let login,
-      service_list = [],
-      storeList = [],
-      ismulty = false,
-      customerList = [],
-      cartservice = [],
-      cart,
-      addonlist = [],
-      isStaff = false,
-      staffStoreId = null,
-      staffStoreName = "",
-      targetStoreId = 0,
-      showStoreSelect = false,
-      assignedStoreName = "",
-      isMaster = false;
-
-    if (
-      accessdata.roll.rollType == "customer" &&
-      accessdata.roll.pos.includes("read")
-    ) {
-      // customer login
-      login = "customer";
-
-      // 1. Fetch customer details
-      const customerData = await DataFind(
-        `SELECT tbl_customer.id, tbl_customer.name, tbl_customer.number, tbl_customer.email, tbl_customer.store_ID, tbl_customer.reffstore, tbl_customer.customer_type,
-                tbl_customer.communication_preference_id, tbl_customer.sms_opt_in,
-                COALESCE(tbl_communication_preferences.code, 'not_set') AS communication_preference_code,
-                COALESCE(tbl_communication_preferences.name, 'Not Set') AS communication_preference_name
-         FROM tbl_customer
-         LEFT JOIN tbl_communication_preferences ON tbl_customer.communication_preference_id = tbl_communication_preferences.id
-         WHERE tbl_customer.id = ${id}`
-      );
-      customerList =
-        customerData.length > 0
-          ? customerData
-          : [{ id, name: "Customer", number: "", email: "", customer_type: "Counter & Counter" }];
-
-      // 2. Resolve store: customer's store_ID -> reffstore -> token store -> fallback to first active store
-      let resolvedStore =
-        customerData.length > 0 &&
-        customerData[0].store_ID &&
-        String(customerData[0].store_ID) !== "0" &&
-        String(customerData[0].store_ID).trim() !== ""
-          ? String(customerData[0].store_ID)
-          : customerData.length > 0 &&
-              customerData[0].reffstore &&
-              String(customerData[0].reffstore) !== "0" &&
-              String(customerData[0].reffstore).trim() !== ""
-            ? String(customerData[0].reffstore)
-            : store && String(store) !== "0" && String(store).trim() !== ""
-              ? String(store)
-              : "";
-
-      if (!resolvedStore) {
-        const defaultStore = await DataFind(
-          "SELECT id, name FROM tbl_store WHERE status=1 AND delete_flage=0 ORDER BY id ASC LIMIT 1",
-        );
-        resolvedStore =
-          defaultStore.length > 0 ? String(defaultStore[0].id) : "1";
-      }
-
-      targetStoreId = resolvedStore;
-      showStoreSelect = false;
-
-      // 3. Fetch store details (name and tax)
-      const storeDetails = await DataFind(
-        `SELECT id, name, tax_percent FROM tbl_store WHERE id = '${targetStoreId}'`,
-      );
-      if (storeDetails.length > 0) {
-        assignedStoreName = storeDetails[0].name;
-      } else {
-        assignedStoreName = "Main Store";
-      }
-
-      let taxValue =
-        storeDetails.length > 0 ? storeDetails[0].tax_percent || 0 : 0;
-      storeList = await DataFind(
-        "SELECT id, name, override_rate_percent FROM tbl_store WHERE status=1 AND delete_flage=0",
-      );
-
-      // 4. Cart management and synchronization
-      const cartdata = await DataFind(
-        "SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
-      );
-
-      if (cartdata.length > 0 && cartdata[0].order_id && String(cartdata[0].store_id) === String(targetStoreId)) {
-        orderid = cartdata[0].order_id;
-      } else {
-        orderid = await idfororder(targetStoreId);
-      }
-
-      if (cartdata.length > 0) {
-        const currentCartStore = String(cartdata[0].store_id || "0");
-        if (currentCartStore !== String(targetStoreId)) {
-          // Store mismatch: clear items belonging to different/unassigned store
-          if (
-            cartdata[0].service_list_id &&
-            cartdata[0].service_list_id !== "0"
-          ) {
-            const oldIds = cartdata[0].service_list_id
-              .split(",")
-              .filter((x) => x && x !== "0")
-              .join(",");
-            if (oldIds) {
-              await DataDelete(
-                "tbl_cart_servicelist",
-                `id IN (${oldIds})`,
-                req.hostname,
-                req.protocol,
-              );
-            }
-          }
-          await DataUpdate(
-            `tbl_cart`,
-            `order_id='${orderid}', store_id='${targetStoreId}', customer_id='${id}', tax='${taxValue}', service_list_id='0', sub_total=0, addon_id=0, addon_price=0, extra_discount=0, coupon_id=0, coupon_discount=0, tax_amount=0, gross_total=0, paid_amount=0, balance=0`,
-            `created_by='${loginas},${id}'`,
-            req.hostname,
-            req.protocol,
-          );
-        } else {
-          // Same store: update order_id, tax, and customer_id
-          await DataUpdate(
-            `tbl_cart`,
-            `order_id='${orderid}', tax='${taxValue}', store_id='${targetStoreId}', customer_id='${id}'`,
-            `created_by='${loginas},${id}'`,
-            req.hostname,
-            req.protocol,
-          );
-        }
-      } else {
-        // Fresh cart insert
-        await DataInsert(
-          `tbl_cart`,
-          `created_by, store_id, customer_id, order_id, tax`,
-          `'${loginas},${id}', '${targetStoreId}', ${id}, '${orderid}', '${taxValue}'`,
-          req.hostname,
-          req.protocol,
-        );
-      }
-
-      // Re-fetch updated cart
-      cart = await DataFind(
-        "SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
-      );
-
-      // 5. Load services & addons for customer's store
-      service_list = await DataFind(
-        "SELECT * FROM tbl_services WHERE status=0 AND store_ID=" +
-          targetStoreId +
-          " ORDER BY sequence_no ASC, id ASC",
-      );
-      addonlist = await DataFind(
-        "SELECT * FROM tbl_addons WHERE status=0 AND store_ID=" + targetStoreId,
-      );
-
-      if (
-        cart.length > 0 &&
-        cart[0].service_list_id &&
-        cart[0].service_list_id !== "0"
-      ) {
-        cartservice = await DataFind(
-          "SELECT * from tbl_cart_servicelist WHERE find_in_set(tbl_cart_servicelist.id,'" +
-            cart[0].service_list_id +
-            "')",
-        );
-      } else {
-        cartservice = [];
-      }
-    } else {
-      // admin, store user, or staff login
-      const adminData = await DataFind(
-        `SELECT store_ID, is_staff FROM tbl_admin WHERE id = ${id}`,
-      );
-      isStaff = adminData.length > 0 && adminData[0].is_staff != 0;
-      const assignedStore =
-        adminData.length > 0 &&
-        adminData[0].store_ID &&
-        String(adminData[0].store_ID) !== "0"
-          ? String(adminData[0].store_ID)
-          : store
-            ? String(store)
-            : "";
-      const rolldetail = await DataFind(`
-                                        SELECT
-                                          sr.*, 
-                                          r.roll_status, 
-                                          r.rollType 
-                                        FROM tbl_staff_roll sr
-                                        JOIN tbl_roll r ON sr.main_roll_id = r.id
-                                        WHERE sr.id = ${roll}
-                                      `);
-
-      if (
-        !rolldetail ||
-        rolldetail.length === 0 ||
-        !rolldetail[0].pos ||
-        !rolldetail[0].pos.includes("read")
-      ) {
-        req.flash("error", "You Are Not Authorized For this");
-        return res.redirect(req.get("Referrer") || "/");
-      }
-
-      isMaster =
-        rolldetail &&
-        rolldetail.length > 0 &&
-        rolldetail[0].rollType === "master" &&
-        !isStaff &&
-        (!adminData[0] ||
-          !adminData[0].store_ID ||
-          String(adminData[0].store_ID) === "0");
-
-      const multiy = await DataFind(
-        "SELECT type, customer_selection FROM tbl_master_shop",
-      );
-      ismulty = multiy[0].type == 1;
-      storeList = await DataFind(
-        "SELECT id, name, override_rate_percent FROM tbl_store WHERE status=1 AND delete_flage=0",
-      );
-
-      targetStoreId = 0;
-      showStoreSelect = false;
-      assignedStoreName = "";
-
-      if (isMaster) {
-        // Super Admin: Show store dropdown, start with unselected store ('0')
-        showStoreSelect = true;
-        login = "master";
-        targetStoreId = 0;
-        customerList = [];
-        service_list = [];
-        addonlist = [];
-        cartservice = [];
-      } else {
-        // Store default user or Store Staff with POS permission: Lock to assignedStore!
-        showStoreSelect = false;
-        login = "store";
-        targetStoreId = assignedStore;
-        staffStoreId = assignedStore;
-
-        if (assignedStore) {
-          const sName = await DataFind(
-            `SELECT name FROM tbl_store WHERE id = '${assignedStore}'`,
-          );
-          if (sName.length > 0) {
-            assignedStoreName = sName[0].name;
-            staffStoreName = sName[0].name;
-          }
-        }
-      }
-
-      let taxVal = 0;
-      if (targetStoreId && targetStoreId != 0) {
-        const taxData = await DataFind(
-          "SELECT tax_percent FROM tbl_store WHERE id=" + targetStoreId,
-        );
-        taxVal = taxData.length > 0 ? taxData[0].tax_percent : 0;
-      }
-
-      const cartdata = await DataFind(
-        "SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
-      );
-      if (cartdata.length > 0 && cartdata[0].order_id && String(cartdata[0].store_id) === String(targetStoreId)) {
-        orderid = cartdata[0].order_id;
-      } else if (targetStoreId && targetStoreId != 0) {
-        orderid = await idfororder(targetStoreId);
-      }
-      if (cartdata.length > 0) {
-        await DataUpdate(
-          `tbl_cart`,
-          `order_id='${orderid}', store_id='${targetStoreId}', tax=${taxVal}`,
-          `created_by='${loginas},${id}'`,
-          req.hostname,
-          req.protocol,
-        );
-      } else {
-        await DataInsert(
-          `tbl_cart`,
-          `created_by, order_id, store_id, tax, customer_id`,
-          `'${loginas},${id}', '${orderid}', '${targetStoreId}', ${taxVal}, '0'`,
-          req.hostname,
-          req.protocol,
-        );
-      }
-
-      cart = await DataFind(
-        "SELECT * FROM tbl_cart WHERE created_by='" + loginas + "," + id + "'",
-      );
-
-      // Never auto-assign a walk-in/default customer; clear invalid or legacy walk-in cart customer
-      if (cart && cart.length > 0 && cart[0].customer_id && Number(cart[0].customer_id) > 0) {
-        const validCartCustomer = await validateOrderCustomer(cart[0].customer_id);
-        if (!validCartCustomer) {
-          await DataUpdate(
-            `tbl_cart`,
-            `customer_id='0'`,
-            `created_by='${loginas},${id}'`,
-            req.hostname,
-            req.protocol,
-          );
-          cart[0].customer_id = 0;
-        }
-      }
-
-      if (!isMaster && targetStoreId && targetStoreId != 0) {
-        customerList = await getStoreScopedCustomers(targetStoreId);
-        service_list = await DataFind(
-          "SELECT * FROM tbl_services WHERE status=0 AND store_ID=" +
-            targetStoreId +
-            " ORDER BY sequence_no ASC, id ASC",
-        );
-        addonlist = await DataFind(
-          "SELECT * FROM tbl_addons WHERE status=0 AND store_ID=" +
-            targetStoreId,
-        );
-        cartservice = await DataFind(
-          "SELECT * from tbl_cart_servicelist WHERE find_in_set(tbl_cart_servicelist.id,'" +
-            cart[0].service_list_id +
-            "')",
-        );
-      }
-    }
-
-    if (!cart || cart.length === 0) {
-      return res.status(400).send("Cart not found");
-    }
-
-    orderid = cart[0].order_id;
-    const splite_id = orderid.split(/[A-Za-z]/).join("");
-
-    const readySchedule = await getEffectiveReadySchedule(targetStoreId);
-    let storePrinterConfig = null;
-    let overrideRatePercent = 10;
-    if (targetStoreId) {
-      const spRows = await DataFind(
-        `SELECT printing_server_url, invoice_printer_name, invoice_printer_format, tag_printer_name, tag_printer_format, silent_print_enabled, printer_auto_cut, printer_open_cash_drawer, printer_copies, override_rate_percent FROM tbl_store WHERE id = '${targetStoreId}' LIMIT 1`,
-      );
-      if (spRows.length > 0) {
-        storePrinterConfig = spRows[0];
-        if (spRows[0].override_rate_percent !== undefined && spRows[0].override_rate_percent !== null) {
-          overrideRatePercent = parseFloat(spRows[0].override_rate_percent);
-        }
-      }
-    }
-
-    let categoryList = [];
-    let subcategoryList = [];
-    if (targetStoreId) {
-      categoryList = await DataFind(`
-        SELECT id, name, sequence_no 
-        FROM tbl_service_category 
-        WHERE store_ID = '${targetStoreId}' AND delete_flage = '0' AND status = '0' 
-        ORDER BY sequence_no ASC, name ASC
-      `);
-      subcategoryList = await DataFind(`
-        SELECT id, category_id, name, sequence_no 
-        FROM tbl_service_subcategory 
-        WHERE store_ID = '${targetStoreId}' AND delete_flage = '0' AND status = '0' 
-        ORDER BY sequence_no ASC, name ASC
-      `);
-    }
-
-    if (
-      !cart[0].delivery_date ||
-      String(cart[0].delivery_date).slice(0, 10) ===
-        String(cart[0].order_date).slice(0, 10)
-    ) {
-      const autoReady = calculateReadyDateTime(
-        cart[0].order_date || new Date(),
-        readySchedule,
-      );
-      cart[0].delivery_date = autoReady.combinedTimestamp;
-      await DataUpdate(
-        `tbl_cart`,
-        `delivery_date='${autoReady.combinedTimestamp}'`,
-        `created_by='${loginas},${id}'`,
-        req.hostname,
-        req.protocol,
-      );
-    }
-
-    const customer_types = await DataFind(
-      "SELECT * FROM tbl_customer_type WHERE status = 1 ORDER BY id ASC",
-    );
-    const communication_preferences = await DataFind(
-      "SELECT * FROM tbl_communication_preferences WHERE status = 1 ORDER BY sort_order ASC",
-    ).catch(() => []);
-
-    const posImageSize = await getEffectivePosImageSize(targetStoreId);
-    const showPosAddonTotal = await getEffectiveShowPosAddonTotal(targetStoreId);
-    await attachPosImageMeta(service_list, targetStoreId, posImageSize);
-    const genderList = await getActiveGenders();
-
-    res.render("pos", {
-      posImageSize,
-      showPosAddonTotal,
-      genderList,
-      storePrinterConfig,
-      overrideRatePercent,
-      canOverridePriceDiscount: canOverridePosPriceDiscount(accessdata),
-      login,
-      storeList,
-      customer_types,
-      communication_preferences: communication_preferences || [],
-      service_list,
-      categoryList,
-      subcategoryList,
-      ismulty,
-      customerList,
-      addonlist,
-      cartservice,
-      cart: cart[0],
-      accessdata,
-      readySchedule,
-      isStaff: typeof isStaff !== "undefined" ? isStaff : false,
-      staffStoreId: typeof staffStoreId !== "undefined" ? staffStoreId : null,
-      staffStoreName:
-        typeof staffStoreName !== "undefined" ? staffStoreName : "",
-      showStoreSelect:
-        typeof showStoreSelect !== "undefined" ? showStoreSelect : false,
-      assignedStoreId: targetStoreId,
-      assignedStoreName:
-        typeof assignedStoreName !== "undefined" ? assignedStoreName : "",
-      isMaster: typeof isMaster !== "undefined" ? isMaster : false,
-      isDefaultCustomerEnabled: false,
-      language: req.language_data,
-      language_name: req.language_name,
-      splite_id,
-    });
-  } catch (error) {
-    console.log(error);
-    res.status(500).send("Internal Server Error");
-  }
+// Legacy /admin/pos removed — redirect cleanly to the single POS (/pos-2)
+router.get("/pos", auth, (req, res) => {
+  return res.redirect("/pos-2");
 });
 
 // Calculate Ready Schedule Endpoint
@@ -700,15 +265,6 @@ router.get("/edit/:id", auth, async (req, res) => {
 
     order_date[0].addon_data = order_date[0].addon_data || "";
 
-    let service_list = await DataFind(
-      `SELECT * FROM tbl_services WHERE (store_ID = '${order_date[0].store_id}' OR store_id = 0 OR store_id IS NULL) AND status=0 ORDER BY sequence_no ASC, id ASC`,
-    );
-    if (!service_list || service_list.length === 0) {
-      service_list = await DataFind(
-        `SELECT * FROM tbl_services WHERE status=0 ORDER BY sequence_no ASC, id ASC`,
-      );
-    }
-
     var cartservice = [];
     if (
       order_date[0].service_list &&
@@ -728,7 +284,43 @@ router.get("/edit/:id", auth, async (req, res) => {
       addonlist = await DataFind(`SELECT * FROM tbl_addons WHERE status = 0`);
     }
 
-    const targetStoreId = order_date[0].store_id;
+    const targetStoreId = Number(order_date[0].store_id) || 0;
+
+    // Load POS-2 Job Type Tree and Priced Services for Edit Order mode
+    const { fetchStoreJobTypesTree, buildJobTypeBreadcrumb, fetchPricedServicesForJobType } = pos2Router._helpers;
+    let jobTypeTree = [];
+    let activeJobType = null;
+    let activeJobTypeBreadcrumb = [];
+    let service_list = [];
+
+    let subTypeFilters = [];
+    let hasSubTypeItems = false;
+
+    if (targetStoreId > 0) {
+      const jtData = await fetchStoreJobTypesTree(targetStoreId);
+      jobTypeTree = jtData.tree || [];
+      const jobTypeRows = jtData.rows || [];
+
+      const orderJtId = Number(order_date[0].job_type_id) || 0;
+      let matched = orderJtId > 0 ? jobTypeRows.find((r) => Number(r.id) === orderJtId) : null;
+      if (!matched) {
+        matched = jobTypeRows.find((r) => !r.parent_id) || jobTypeRows[0] || null;
+      }
+
+      if (matched) {
+        const pricedResult = await fetchPricedServicesForJobType(targetStoreId, matched.id, jobTypeRows);
+        service_list = (pricedResult && pricedResult.services) ? pricedResult.services : [];
+        subTypeFilters = (pricedResult && pricedResult.subTypeFilters) ? pricedResult.subTypeFilters : [];
+        hasSubTypeItems = Boolean(pricedResult && pricedResult.hasSubTypeItems);
+        activeJobType = {
+          id: Number(matched.id),
+          name: matched.name,
+          pricedCount: service_list.length,
+          store_id: Number(matched.store_id),
+        };
+        activeJobTypeBreadcrumb = buildJobTypeBreadcrumb(jobTypeRows, matched.id);
+      }
+    }
 
     const readySchedule = await getEffectiveReadySchedule(targetStoreId);
 
@@ -753,23 +345,6 @@ router.get("/edit/:id", auth, async (req, res) => {
       }
     }
 
-    let categoryList = [];
-    let subcategoryList = [];
-    if (targetStoreId) {
-      categoryList = await DataFind(`
-        SELECT id, name, sequence_no 
-        FROM tbl_service_category 
-        WHERE (store_ID = '${targetStoreId}' OR store_id = 0 OR store_id IS NULL) AND delete_flage = '0' AND status = '0' 
-        ORDER BY sequence_no ASC, name ASC
-      `);
-      subcategoryList = await DataFind(`
-        SELECT id, category_id, name, sequence_no 
-        FROM tbl_service_subcategory 
-        WHERE (store_ID = '${targetStoreId}' OR store_id = 0 OR store_id IS NULL) AND delete_flage = '0' AND status = '0' 
-        ORDER BY sequence_no ASC, name ASC
-      `);
-    }
-
     const customerList = await getStoreScopedCustomers(targetStoreId, true);
     const storeList = await DataFind(
       "SELECT id, name, override_rate_percent FROM tbl_store WHERE status=1 AND delete_flage=0",
@@ -792,10 +367,17 @@ router.get("/edit/:id", auth, async (req, res) => {
 
     const posImageSize = await getEffectivePosImageSize(targetStoreId);
     const showPosAddonTotal = await getEffectiveShowPosAddonTotal(targetStoreId);
-    await attachPosImageMeta(service_list, targetStoreId, posImageSize);
     const genderList = await getActiveGenders();
 
     res.render("pos", {
+      isPos2: true,
+      posBaseUrl: "/pos-2",
+      jobTypeTree,
+      activeJobType,
+      activeJobTypeBreadcrumb,
+      subTypeFilters,
+      hasSubTypeItems,
+      shouldOpenJobTypeModal: false,
       posImageSize,
       showPosAddonTotal,
       genderList,
@@ -807,8 +389,8 @@ router.get("/edit/:id", auth, async (req, res) => {
       customer_types,
       communication_preferences: communication_preferences || [],
       service_list: service_list || [],
-      categoryList: categoryList || [],
-      subcategoryList: subcategoryList || [],
+      categoryList: [],
+      subcategoryList: [],
       ismulty: false,
       customerList: customerList || [],
       addonlist: addonlist || [],
@@ -2369,65 +1951,102 @@ router.post("/void_order", auth, async (req, res) => {
 // Start a fresh new order session in POS
 router.post("/new_order", auth, async (req, res) => {
   try {
-    const { id, roll, store, loginas } = req.user;
-    const cart = await DataFind(
-      `SELECT * FROM tbl_cart WHERE created_by = '${loginas},${id}' LIMIT 1`
+    const { id, store, loginas } = req.user;
+    const createdBy = `${loginas},${id}`;
+    const cart = await mySqlQury(
+      `SELECT * FROM tbl_cart WHERE created_by = ? LIMIT 1`,
+      [createdBy]
     );
 
     if (!cart || cart.length === 0) {
-      return res.status(200).json({ success: true, redirect: "/admin/pos" });
+      return res.status(200).json({
+        success: true,
+        message: "New order session started.",
+        new_order_id: "",
+        redirect: "/pos-2",
+      });
     }
 
     const cartRow = cart[0];
-    const targetStoreId = cartRow.store_id || store || "1";
+    const targetStoreId =
+      cartRow.store_id && String(cartRow.store_id) !== "0"
+        ? String(cartRow.store_id)
+        : store && String(store) !== "0"
+          ? String(store)
+          : "0";
 
-    // Clean up any unlinked items in tbl_cart_servicelist
-    if (cartRow.service_list_id && cartRow.service_list_id !== "0") {
-      const oldIds = cartRow.service_list_id.split(",").filter((x) => x && x !== "0").join(",");
-      if (oldIds) {
-        await DataDelete("tbl_cart_servicelist", `id IN (${oldIds})`, req.hostname, req.protocol);
+    // Clean up any unlinked items in tbl_cart_servicelist (sanitized integer IDs only)
+    if (cartRow.service_list_id && String(cartRow.service_list_id).trim() !== "0") {
+      const oldIdList = String(cartRow.service_list_id)
+        .split(",")
+        .map((x) => parseInt(String(x).trim(), 10))
+        .filter((n) => Number.isInteger(n) && n > 0);
+
+      if (oldIdList.length > 0) {
+        const placeholders = oldIdList.map(() => "?").join(",");
+        await mySqlQury(
+          `DELETE FROM tbl_cart_servicelist WHERE id IN (${placeholders})`,
+          oldIdList
+        );
       }
     }
 
-    // Generate new order ID
-    const nextOrderId = await idfororder(targetStoreId);
-    const taxData = await DataFind(`SELECT tax_percent FROM tbl_store WHERE id = '${targetStoreId}'`);
-    const taxVal = taxData.length > 0 ? (taxData[0].tax_percent || 0) : 0;
+    // Generate next order ID and resolve store tax rate
+    const nextOrderId =
+      targetStoreId && targetStoreId !== "0"
+        ? await idfororder(targetStoreId)
+        : await idfororder();
+    let taxVal = 0;
+    if (targetStoreId && targetStoreId !== "0") {
+      const taxData = await mySqlQury(
+        `SELECT tax_percent FROM tbl_store WHERE id = ? LIMIT 1`,
+        [targetStoreId]
+      );
+      if (taxData && taxData.length > 0 && taxData[0].tax_percent !== null && taxData[0].tax_percent !== undefined) {
+        taxVal = Number(taxData[0].tax_percent) || 0;
+      }
+    }
 
-    await DataUpdate(
-      "tbl_cart",
-      `order_id = '${nextOrderId}',
-       order_date = CURRENT_TIMESTAMP,
-       service_list_id = '0',
-       addon_id = '0',
-       addon_price = 0,
-       sub_total = 0,
-       tax = ${taxVal},
-       tax_amount = 0,
-       extra_discount = 0,
-       coupon_id = 0,
-       coupon_discount = 0,
-       gross_total = 0,
-       paid_amount = 0,
-       balance = 0,
-       payment_type = 0,
-       notes = '',
-       customer_id = 0,
-       order_type = 'Counter • Counter',
-       job_type_id = NULL`,
-      `created_by = '${loginas},${id}'`,
-      req.hostname,
-      req.protocol
+    await mySqlQury(
+      `UPDATE tbl_cart
+       SET order_id = ?,
+           order_date = CURRENT_TIMESTAMP,
+           ready_date = NULL,
+           pickup_date = NULL,
+           delivery_date = CURRENT_TIMESTAMP,
+           service_list_id = '0',
+           addon_id = '0',
+           addon_price = 0,
+           sub_total = 0,
+           tax = ?,
+           tax_amount = 0,
+           extra_discount = 0,
+           coupon_id = '0',
+           coupon_discount = 0,
+           gross_total = 0,
+           paid_amount = 0,
+           balance = 0,
+           payment_type = '0',
+           notes = '',
+           customer_id = '0',
+           order_type = 'Counter • Counter',
+           job_type_id = NULL
+       WHERE created_by = ?`,
+      [nextOrderId, taxVal, createdBy]
     );
 
     return res.status(200).json({
       success: true,
       message: "New order session started.",
-      new_order_id: nextOrderId
+      new_order_id: nextOrderId,
+      redirect: "/pos-2",
     });
   } catch (error) {
     console.error("Error in /admin/new_order:", error);
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to start new order.",
+    });
   }
 });
 
@@ -6141,7 +5760,7 @@ const renderPosPrint = async (req, res) => {
 
     if (!orderid) {
       req.flash("errors", "Order ID is required");
-      return res.redirect("/admin/pos");
+      return res.redirect("/pos-2");
     }
 
     var orderdata = await DataFind(`
@@ -6154,7 +5773,7 @@ const renderPosPrint = async (req, res) => {
 
     if (!orderdata || orderdata.length === 0) {
       req.flash("errors", "Order not found");
-      return res.redirect("/admin/pos");
+      return res.redirect("/pos-2");
     }
 
     const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
@@ -6163,7 +5782,7 @@ const renderPosPrint = async (req, res) => {
         "errors",
         "You are not authorized to view orders from other stores",
       );
-      return res.redirect("/admin/pos");
+      return res.redirect("/pos-2");
     }
 
     var shope = await DataFind(
@@ -6343,8 +5962,7 @@ const renderPosPrint = async (req, res) => {
     const customerPreference = await resolveCustomerCommunicationPreference(orderdata[0].customer_id).catch(() => null);
     const communicationLogs = await getOrderCommunicationLogs(orderdata[0].id).catch(() => []);
 
-    const rawReturnTo = req.query.return_to ? String(req.query.return_to).trim() : "";
-    const returnPosUrl = rawReturnTo === "/pos-2" ? "/pos-2" : "/admin/pos";
+    const returnPosUrl = "/pos-2";
 
     res.render("posprint", {
       cartservice,
@@ -6370,7 +5988,7 @@ const renderPosPrint = async (req, res) => {
 
   } catch (error) {
     console.error("Error in renderPosPrint:", error);
-    res.redirect("/admin/pos");
+    res.redirect("/pos-2");
   }
 };
 

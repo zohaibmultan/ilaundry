@@ -87,7 +87,7 @@
 
             <!-- Profile Settings Form Card -->
             <div class="row justify-content-center">
-                <div class="col-xl-9 col-lg-10">
+                <div class="col-12">
                     <div class="card border-0 shadow-sm rounded-3">
                         <div class="card-body p-4 p-md-5">
 
@@ -255,20 +255,22 @@
                                         </h6>
                                         <div class="row g-3">
                                             <div class="col-md-6">
+                                                <%
+                                                  const matchedServiceType = cTypes.find(ct => String(cust.customer_type || '') === String(ct.name));
+                                                  const serviceTypeDisplay = matchedServiceType
+                                                    ? (matchedServiceType.name + (matchedServiceType.description ? (' — ' + matchedServiceType.description) : ''))
+                                                    : (cust.customer_type || 'Counter • Counter');
+                                                %>
                                                 <label class="form-label fw-semibold" for="cust_service_type">
                                                     <%= language.Preferred_Service_Type || 'Preferred Service Type' %>
                                                 </label>
-                                                <select class="form-select" id="cust_service_type" name="customer_type">
-                                                    <% if (cTypes.length > 0) { %>
-                                                        <% cTypes.forEach(function(ct) { %>
-                                                            <option value="<%= ct.name %>" <%= String(cust.customer_type || '') === String(ct.name) ? 'selected' : '' %>>
-                                                                <%= ct.name %><%= ct.description ? ' — ' + ct.description : '' %>
-                                                            </option>
-                                                        <% }) %>
-                                                    <% } else { %>
-                                                        <option value="<%= cust.customer_type || 'Counter • Counter' %>" selected><%= cust.customer_type || 'Counter • Counter' %></option>
-                                                    <% } %>
-                                                </select>
+                                                <div class="input-group">
+                                                    <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-truck"></i></span>
+                                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_service_type"
+                                                        value="<%= serviceTypeDisplay %>" readonly tabindex="-1" aria-readonly="true">
+                                                    <span class="input-group-text bg-light-subtle text-muted" title="Managed by store staff"><i class="fa fa-lock"></i></span>
+                                                </div>
+                                                <small class="text-muted fs-12 d-block mt-1"><i class="fa fa-lock me-1"></i>Only admin or store staff can change your preferred service type.</small>
                                             </div>
 
                                             <div class="col-md-6">
@@ -336,7 +338,7 @@
                                                     <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
                                                     <input type="password" class="form-control" id="profile_password" name="password"
                                                         placeholder="Leave blank to keep current" autocomplete="new-password">
-                                                    <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
                                                         <i class="fa fa-eye"></i>
                                                     </button>
                                                 </div>
@@ -350,7 +352,7 @@
                                                     <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
                                                     <input type="password" class="form-control" id="profile_confirm_password" name="confirm_password"
                                                         placeholder="Re-enter new password" autocomplete="new-password">
-                                                    <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility('profile_confirm_password', this)" title="Toggle visibility">
+                                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_confirm_password', this)" title="Toggle visibility">
                                                         <i class="fa fa-eye"></i>
                                                     </button>
                                                 </div>

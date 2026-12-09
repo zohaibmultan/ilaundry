@@ -63,38 +63,9 @@
             </button>
         </div>
 
-        <!-- Left Canvas: Enterprise Partner Showcase -->
-        <div class="auth-hero-canvas">
-            <div class="auth-hero-glow-1"></div>
-            <div class="auth-hero-glow-2"></div>
-
-            <div class="auth-hero-brand">
-                <img src="/uploads/<%= data?.app_logo || '' %>" class="auth-hero-brand-logo"
-                    alt="<%= data?.app_name || '' %> Logo">
-                
-            </div>
-
-            <div class="auth-hero-content">
-                
-                <h1 class="auth-hero-heading">
-                    Scale Your Laundromat business With Ease.
-                </h1>
-                <p class="auth-hero-lead">
-                    Register your branch or franchise store to unlock our high-speed POS terminal, garment wash barcode
-                    tracking, automated cashier roles, and centralized accounting.
-                </p>
-            </div>
-
-            <div class="auth-hero-footer">
-                <span>
-                    Copyright &copy; 2026 <%= data?.app_name || '' %> All rights reserved.
-                </span>
-            </div>
-        </div>
-
-        <!-- Right Canvas: Auth Form -->
-        <div class="auth-form-canvas">
-            <div class="auth-glass-card auth-card-wide">
+        <!-- Centered Auth Form Canvas (Scrollable) -->
+        <div class="auth-form-canvas w-100 pt-5 mt-3 pb-5">
+            <div class="auth-glass-card auth-card-wide my-auto">
                 <div class="auth-card-header">
                     <a href="/">
                         <img src="/uploads/<%= data?.app_logo || '' %>" class="auth-card-logo"
@@ -107,6 +78,7 @@
                 </div>
 
                 <!-- Segmented Role Switcher -->
+                <% if (typeof enable_customer_signup === 'undefined' || enable_customer_signup) { %>
                 <div class="auth-role-segmented">
                     <a href="/register" class="role-segment-btn">
                         <i class="fas fa-user me-1"></i> Customer Account
@@ -115,6 +87,7 @@
                         <i class="fas fa-store me-1"></i> Store / Branch Owner
                     </a>
                 </div>
+                <% } %>
 
                 <form action="/shopregister" method="POST" class="needs-validation" enctype="multipart/form-data"
                     id="shop_register_form">
@@ -136,18 +109,10 @@
                         </div>
 
                         <!-- Phone Number -->
-                        <div class="col-md-6">
+                        <div class="col-md-12">
                             <label class="form-label mb-1"><strong>Contact Phone Number</strong> <span
                                     class="text-danger">*</span></label>
                             <input type="text" class="form-control" name="number" placeholder="+1234567890" required>
-                        </div>
-
-                        <!-- Tax Number -->
-                        <div class="col-md-6">
-                            <label class="form-label mb-1"><strong>Store Tax / Registration No.</strong> <span
-                                    class="text-danger">*</span></label>
-                            <input type="text" class="form-control" name="tax_number"
-                                placeholder="Tax Registration Number" required>
                         </div>
 
                         <!-- State -->
@@ -238,7 +203,7 @@
                     <p class="fs-13 text-muted mb-0">
                         Already have an account?
                         <a href="/" class="text-primary fw-bold text-decoration-none ms-1">
-                            <i class="fas fa-sign-in-alt me-1"></i> Sign In
+                            <i class="fas fa-sign-in-alt me-1"></i> Log In
                         </a>
                     </p>
                 </div>

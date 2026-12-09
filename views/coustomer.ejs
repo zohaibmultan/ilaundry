@@ -11,843 +11,1191 @@
 <body>
   <%- include('templet/preloder_topbar_sidebar',{titel: accessdata?.topbardata?.name })-%>
 
-    <!--********** Content body start **********-->
+  <!--********** Content body start **********-->
 
-    <div class="content-body">
-      <div class="container-fluid" style="min-height: 100vh;">
-        <div class="row">
-          <div class="col-12">
-            <div class="card border-0 shadow-sm rounded-3">
-              <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                  <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                    <i class="fa fa-users text-primary me-2"></i><%= language.Customer_List %>
-                  </h3>
-                  <small class="text-muted"><%= language.Customer_List_Subtitle || 'View, search, and manage registered customer profiles and accounts' %></small>
+  <div class="content-body">
+    <div class="container-fluid" style="min-height: 100vh;">
+      <div class="row">
+        <div class="col-12">
+          <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div>
+                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
+                  <i class="fa fa-users text-primary me-2"></i><%= language.Customer_List %>
+                </h3>
+                <small class="text-muted"><%= language.Customer_List_Subtitle || 'View, search, and manage registered customer profiles and accounts' %></small>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-sm btn-primary <%= login == 'customer' ||
+                    !accessdata?.roll?.customers?.includes('write') ? 'd-none' : '' %>" data-bs-toggle="modal" data-bs-target="#addcoustomer">
+                  <i class="fa fa-plus me-2"></i><%= language.Add_Customer %>
+                </button>
+              </div>
+            </div>
+            <div class="card-body p-4">
+
+              <!-- Server-side DataTable Toolbar -->
+              <div class="row g-2 mb-3">
+                <div class="<%= (ismulty && login==='master') ? 'col-12 col-md-3 col-lg-3' : 'col-12 col-md-4 col-lg-4' %>">
+                  <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
+                    <input class="form-control" type="search" id="dtCustomerSearch" placeholder="Enter, Phone, Last/First Name, ID">
+                  </div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
-                  <button class="btn btn-sm btn-primary <%= login == 'customer' ||
-                    !accessdata?.roll?.customers?.includes('write') ? 'd-none' : '' %>" data-bs-toggle="modal"
-                    data-bs-target="#addcoustomer">
-                    <i class="fa fa-plus me-2"></i><%= language.Add_Customer %>
-                  </button>
+                <div class="<%= (ismulty && login==='master') ? 'col-6 col-sm-3 col-md-3 col-lg-3' : 'col-6 col-sm-4 col-md-3 col-lg-3' %>">
+                  <select class="form-select" id="dtCustomerType">
+                    <option value="all"><%= language.All_Customer_Types || 'All Customer Types' %></option>
+                    <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
+                    <% customer_types.forEach(function(ct) { %>
+                    <option value="<%= ct.name %>"><%= ct.code ? '[' + ct.code + '] ' : '' %><%= ct.name %></option>
+                    <% }) %>
+                    <% } %>
+                  </select>
+                </div>
+                <div class="<%= (ismulty && login==='master') ? 'col-6 col-sm-3 col-md-2 col-lg-2' : 'col-6 col-sm-4 col-md-3 col-lg-3' %>">
+                  <select class="form-select" id="dtCustomerStatus">
+                    <option value="all"><%= language.All_Status || 'All Status' %></option>
+                    <option value="1"><%= language.Approved || 'Approved' %></option>
+                    <option value="0"><%= language.Pending || 'Pending' %></option>
+                  </select>
+                </div>
+
+                <% if (ismulty && login==="master" ) { %>
+                <div class="col-6 col-sm-3 col-md-2 col-lg-2">
+                  <select class="form-select" id="dtCustomerStore">
+                    <option value="all"><%= language.All_Store || 'All Stores' %></option>
+                    <% storeList.forEach(function(st) { %>
+                    <option value="<%= st.id %>"><%= st.name %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <% } %>
+
+                <div class="<%= (ismulty && login==='master') ? 'col-6 col-sm-3 col-md-2 col-lg-2' : 'col-12 col-sm-4 col-md-2 col-lg-2' %>">
+                  <select class="form-select" id="dtCustomerPageLength">
+                    <option value="10">10 <%= language.Entries || 'entries' %></option>
+                    <option value="25">25 <%= language.Entries || 'entries' %></option>
+                    <option value="50">50 <%= language.Entries || 'entries' %></option>
+                    <option value="100">100 <%= language.Entries || 'entries' %></option>
+                  </select>
                 </div>
               </div>
-              <div class="card-body p-4">
 
-                <!-- Server-side DataTable Toolbar -->
-                <div class="row g-2 mb-3">
-                  <div class="<%= (ismulty && login==='master') ? 'col-12 col-md-3 col-lg-3' : 'col-12 col-md-4 col-lg-4' %>">
-                    <div class="input-group">
-                      <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
-                      <input class="form-control" type="search" id="dtCustomerSearch"
-                        placeholder="Enter, Phone, Last/First Name, ID">
+              <div class="table-responsive">
+                <table id="server_customer_table" class="table display server-side-dt" style="width: 100%;">
+                  <thead>
+                    <tr>
+                      <th style="width: 50px;">#</th>
+                      <th>
+                        Name
+                      </th>
+                      <th>
+                        Phone
+                      </th>
+                      <th>
+                        Type
+                      </th>
+                      <th class="<%= ismulty && login == 'master' ? '' : 'd-none' %>">
+                        Store
+                      </th>
+                      <th style="width: 110px;">
+                        Status
+                      </th>
+                      <th class="text-center" style="width: 195px;">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal update -->
+    <div class="modal fade" id="coustomer" tabindex="-1" aria-labelledby="editCustomerModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
+        <form action="/coustomer/update/" id="coustomer_form" method="post" class="modal-content need-validation">
+          <div class="modal-header border-bottom py-3 px-4">
+            <div class="d-flex align-items-center gap-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+                <i class="fa fa-user-edit"></i>
+              </span>
+              <div>
+                <h5 class="modal-title fw-bold mb-0 text-dark-emphasis" id="editCustomerModalLabel">
+                  <%= language.Customer_Detail %>
+                </h5>
+                <small class="text-muted">Update customer profile, delivery address, and account status</small>
+              </div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+
+          <div class="modal-body p-3 p-md-4">
+            <input type="hidden" name="tax" id="tax">
+
+            <div class="d-flex flex-column gap-3">
+              <!-- Section 1: Personal & Contact Details -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-user text-primary"></i>
+                    <span>Personal &amp; Contact Details</span>
+                  </span>
+                  <small class="text-muted">Name, phone, email, and birthday</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="last_name">
+                        <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="last_name" id="last_name" required>
+                    </div>
+
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="first_name">
+                        <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="first_name" id="first_name" required>
+                    </div>
+
+                    <div class="col-md-5">
+                      <label class="form-label fw-semibold small mb-1" for="number">
+                        <%= language.Phone_Number %> <span class="text-danger">*</span>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-phone text-muted"></i></span>
+                        <input type="tel" class="form-control" name="number" id="number" inputmode="tel" required>
+                      </div>
+                    </div>
+
+                    <div class="col-md-4">
+                      <label class="form-label fw-semibold small mb-1" for="email">
+                        <%= language.Email %> <span class="text-danger">*</span>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-envelope text-muted"></i></span>
+                        <input type="email" class="form-control" name="email" id="email" required>
+                      </div>
+                    </div>
+
+                    <div class="col-md-3">
+                      <label class="form-label fw-semibold small mb-1" for="edit_dob">
+                        Date of Birth <span class="text-muted fw-normal">(Optional)</span>
+                      </label>
+                      <input type="date" class="form-control" name="dob" id="edit_dob">
                     </div>
                   </div>
-                  <div class="<%= (ismulty && login==='master') ? 'col-6 col-sm-3 col-md-3 col-lg-3' : 'col-6 col-sm-4 col-md-3 col-lg-3' %>">
-                    <select class="form-select" id="dtCustomerType">
-                      <option value="all"><%= language.All_Customer_Types || 'All Customer Types' %></option>
-                      <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
-                        <% customer_types.forEach(function(ct) { %>
-                          <option value="<%= ct.name %>"><%= ct.code ? '[' + ct.code + '] ' : '' %><%= ct.name %></option>
-                        <% }) %>
-                      <% } %>
-                    </select>
-                  </div>
-                  <div class="<%= (ismulty && login==='master') ? 'col-6 col-sm-3 col-md-2 col-lg-2' : 'col-6 col-sm-4 col-md-3 col-lg-3' %>">
-                    <select class="form-select" id="dtCustomerStatus">
-                      <option value="all"><%= language.All_Status || 'All Status' %></option>
-                      <option value="1"><%= language.Approved || 'Approved' %></option>
-                      <option value="0"><%= language.Pending || 'Pending' %></option>
-                    </select>
-                  </div>
+                </div>
+              </div>
 
-                  <% if (ismulty && login==="master" ) { %>
-                    <div class="col-6 col-sm-3 col-md-2 col-lg-2">
-                      <select class="form-select" id="dtCustomerStore">
-                        <option value="all"><%= language.All_Store || 'All Stores' %></option>
-                        <% storeList.forEach(function(st) { %>
-                          <option value="<%= st.id %>"><%= st.name %></option>
-                        <% }) %>
+              <!-- Section 2: Service & Communication Preferences -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-sliders-h text-info"></i>
+                    <span>Service &amp; Communication Preferences</span>
+                  </span>
+                  <small class="text-muted">Order handling and receipt notifications</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="edit_customer_type">
+                        <%= language.Customer_Type || 'Customer Type' %>
+                      </label>
+                      <select class="form-select" name="customer_type" id="edit_customer_type">
+                        <% customer_types.forEach(function(ct){ %>
+                        <option value="<%= ct.name %>"><%= ct.name %></option>
+                        <% }); %>
                       </select>
                     </div>
-                  <% } %>
 
-                  <div class="<%= (ismulty && login==='master') ? 'col-6 col-sm-3 col-md-2 col-lg-2' : 'col-12 col-sm-4 col-md-2 col-lg-2' %>">
-                    <select class="form-select" id="dtCustomerPageLength">
-                      <option value="10">10 <%= language.Entries || 'entries' %></option>
-                      <option value="25">25 <%= language.Entries || 'entries' %></option>
-                      <option value="50">50 <%= language.Entries || 'entries' %></option>
-                      <option value="100">100 <%= language.Entries || 'entries' %></option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="table-responsive">
-                  <table id="server_customer_table" class="table display server-side-dt" style="width: 100%;">
-                    <thead>
-                      <tr>
-                        <th style="width: 50px;">#</th>
-                        <th>
-                          Name
-                        </th>
-                        <th>
-                          Phone
-                        </th>
-                        <th>
-                          Type
-                        </th>
-                        <th class="<%= ismulty && login == 'master' ? '' : 'd-none' %>">
-                          Store
-                        </th>
-                        <th style="width: 110px;">
-                          Status
-                        </th>
-                        <th class="text-center" style="width: 195px;">
-                          Action
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody></tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Modal update -->
-      <div class="modal fade" id="coustomer" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
-          <form action="/coustomer/update/" id="coustomer_form" method="post" class="modal-content need-validation">
-            <div class="modal-header">
-              <h5 class="modal-title">
-                <%= language.Customer_Detail %>
-              </h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="row g-3">
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="last_name" id="last_name" placeholder="Enter last name" required>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="first_name" id="first_name" placeholder="Enter first name" required>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Phone_Number %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="number" class="form-control" name="number" id="number" placeholder="Enter phone number" required>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Email %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="email" class="form-control" name="email" id="email" placeholder="Enter email address" required>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Customer_Type || 'Customer Type' %>
-                    </label>
-                    <select class="form-control form-select" name="customer_type" id="edit_customer_type">
-                      <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
-                        <% customer_types.forEach(function(ct){ %>
-                          <option value="<%= ct.name %>"><%= ct.name %><% if (ct.description) { %> - <%= ct.description %><% } %></option>
-                        <% }); %>
-                      <% } else { %>
-                        <option value="Counter • Counter">Counter • Counter - Customer will drop-off and customer will pickup</option>
-                        <option value="Counter • Route">Counter • Route - Customer will drop-off and store will deliver</option>
-                        <option value="Route • Route">Route • Route - Store will pickup and store will deliver</option>
-                        <option value="Route • Counter">Route • Counter - Store will pickup and customer will pickup</option>
-                      <% } %>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      Date of Birth <span class="text-muted fw-normal fs-12">(Optional)</span>
-                    </label>
-                    <input type="date" class="form-control" name="dob" id="edit_dob" placeholder="YYYY-MM-DD">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      Communication Preference
-                    </label>
-                    <select class="form-control form-select" name="communication_preference_id" id="edit_communication_preference">
-                      <option value="">Not Set (Default)</option>
-                      <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="edit_communication_preference">
+                        Communication Preference
+                      </label>
+                      <select class="form-select" name="communication_preference_id" id="edit_communication_preference">
+                        <option value="">Not Set (Default)</option>
+                        <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
                         <% communication_preferences.forEach(function(cp){ %>
-                          <option value="<%= cp.id %>"><%= cp.name %><% if (cp.description) { %> - <%= cp.description %><% } %></option>
+                        <option value="<%= cp.id %>"><%= cp.name %><% if (cp.description) { %> - <%= cp.description %><% } %></option>
                         <% }); %>
-                      <% } else { %>
+                        <% } else { %>
                         <option value="1">Print - Printed paper receipts</option>
                         <option value="2">Email - Digital receipts</option>
                         <option value="3">SMS - Mobile SMS alerts</option>
-                        <option value="4">Chat - Direct chat & WhatsApp</option>
-                      <% } %>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6" style="display: none;">
-                    <label class="form-label fw-bold">
-                      <%= language.Tax_Number %>
-                    </label>
-                    <input type="text" class="form-control" name="tax" id="tax" placeholder="Enter tax number">
-                  </div>
-
-                  <div class="col-12">
-                    <label class="form-label fw-bold">
-                      <%= language.Address || 'Address' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="address" id="address" placeholder="Enter street address" required>
-                  </div>
-
-                  <div class="col-md-4">
-                    <label class="form-label fw-bold">
-                      <%= language.City || 'City' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="city" id="city" placeholder="Enter city" required>
-                  </div>
-
-                  <div class="col-md-4">
-                    <label class="form-label fw-bold">
-                      <%= language.State || 'State' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="state" id="state" placeholder="Enter state" required>
-                  </div>
-
-                  <div class="col-md-4">
-                    <label class="form-label fw-bold">
-                      <%= language.Zip_Code || 'Zip Code' %>
-                    </label>
-                    <input type="text" class="form-control" name="zipcode" id="zipcode" placeholder="Enter zip code">
-                  </div>
-
-                  <div class="col-12">
-                    <label class="form-label fw-bold">
-                      <%= language.Customer_Memo || 'Customer Memo / Note' %>
-                    </label>
-                    <textarea class="form-control" name="memo" id="memo" rows="2" placeholder="Special instructions, preferences, laundry notes..."></textarea>
-                  </div>
-
-                  <div class="col-12 <%= login == 'customer' ? 'd-none' : '' %>">
-                    <div class="form-check form-switch pt-1">
-                      <input class="form-check-input" type="checkbox" id="Approved" name="approved" value="1">
-                      <label class="form-check-label fw-bold" for="Approved">
-                        <%= language.Is_Approved %> ?
-                      </label>
+                        <option value="4">Chat - Direct chat &amp; WhatsApp</option>
+                        <% } %>
+                      </select>
                     </div>
                   </div>
                 </div>
               </div>
-              <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                  <i class="fa fa-times me-2"></i><%= language.Cancel %>
-                </button>
-                <button type="submit" class="btn btn-primary">
-                  <i class="fa fa-save me-2"></i><%= language.Save %>
-                </button>
-              </div>
-            </form>
-        </div>
-      </div>
 
-      <!-- Modal add -->
-      <div class="modal fade" id="addcoustomer" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
-          <form action="/coustomer/register" method="post" class="modal-content need-validation">
-            <div class="modal-header">
-              <h5 class="modal-title">
-                <%= language.Add_Customer || language.Customer_Detail %>
-              </h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" name="storeid" value="<%= (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? assigned_store_id : (typeof staff_store_id !== 'undefined' && staff_store_id ? staff_store_id : ((typeof storeList !== 'undefined' && storeList.length > 0) ? storeList[0].id : '')) %>">
+              <!-- Section 3: Address & Laundry Notes -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-map-marker-alt text-danger"></i>
+                    <span>Address &amp; Laundry Notes</span>
+                  </span>
+                  <small class="text-muted">Pickup, delivery address, and special care notes</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <div class="col-12">
+                      <label class="form-label fw-semibold small mb-1" for="address">
+                        <%= language.Address || 'Address' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="address" id="address" required>
+                    </div>
 
-                <div class="row g-3">
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="last_name" placeholder="Enter last name" required>
-                  </div>
+                    <div class="col-md-5">
+                      <label class="form-label fw-semibold small mb-1" for="city">
+                        <%= language.City || 'City' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="city" id="city" required>
+                    </div>
 
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="first_name" placeholder="Enter first name" required>
-                  </div>
+                    <div class="col-md-4">
+                      <label class="form-label fw-semibold small mb-1" for="state">
+                        <%= language.State || 'State' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="state" id="state" required>
+                    </div>
 
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Phone_Number %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="number" class="form-control" name="number" id="add_cust_number" placeholder="Enter phone number" required>
-                  </div>
+                    <div class="col-md-3">
+                      <label class="form-label fw-semibold small mb-1" for="zipcode">
+                        <%= language.Zip_Code || 'Zip Code' %>
+                      </label>
+                      <input type="text" class="form-control" name="zipcode" id="zipcode">
+                    </div>
 
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Email %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="email" class="form-control" name="email" placeholder="Enter email address" required>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Customer_Type || 'Customer Type' %>
-                    </label>
-                    <select class="form-control form-select" name="customer_type">
-                      <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
-                        <% customer_types.forEach(function(ct, idx){ %>
-                          <option value="<%= ct.name %>" <%= idx === 0 ? 'selected' : '' %>>
-                            <%= ct.name %><% if (ct.description) { %> - <%= ct.description %><% } %>
-                          </option>
-                        <% }); %>
-                      <% } else { %>
-                        <option value="Counter • Counter" selected>Counter • Counter - Customer will drop-off and customer will pickup</option>
-                        <option value="Counter • Route">Counter • Route - Customer will drop-off and store will deliver</option>
-                        <option value="Route • Route">Route • Route - Store will pickup and store will deliver</option>
-                        <option value="Route • Counter">Route • Counter - Store will pickup and customer will pickup</option>
-                      <% } %>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      Date of Birth <span class="text-muted fw-normal fs-12">(Optional)</span>
-                    </label>
-                    <input type="date" class="form-control" name="dob" id="add_dob" placeholder="YYYY-MM-DD">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      Communication Preference
-                    </label>
-                    <select class="form-control form-select" name="communication_preference_id" id="add_communication_preference">
-                      <option value="" selected disabled>Choose Communication Preference</option>
-                      <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
-                        <% communication_preferences.forEach(function(cp){ %>
-                          <option value="<%= cp.id %>"><%= cp.name %><% if (cp.description) { %> - <%= cp.description %><% } %></option>
-                        <% }); %>
-                      <% } else { %>
-                        <option value="1">Print - Printed paper receipts</option>
-                        <option value="2">Email - Digital receipts</option>
-                        <option value="3">SMS - Mobile SMS alerts</option>
-                        <option value="4">Chat - Direct chat & WhatsApp</option>
-                      <% } %>
-                    </select>
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Username %>
-                    </label>
-                    <input type="text" class="form-control" name="username" id="add_cust_username" placeholder="Defaults to phone number">
-                  </div>
-
-                  <div class="col-md-6">
-                    <label class="form-label fw-bold">
-                      <%= language.Password %>
-                    </label>
-                    <input type="password" class="form-control" name="password" id="add_cust_password" placeholder="Defaults to phone number">
-                  </div>
-
-                  <div class="col-12">
-                    <label class="form-label fw-bold">
-                      <%= language.Address || 'Address' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="address" placeholder="Enter street address" required>
-                  </div>
-
-                  <div class="col-md-4">
-                    <label class="form-label fw-bold">
-                      <%= language.City || 'City' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="city" placeholder="Enter city" required>
-                  </div>
-
-                  <div class="col-md-4">
-                    <label class="form-label fw-bold">
-                      <%= language.State || 'State' %> <span class="text-danger">*</span>
-                    </label>
-                    <input type="text" class="form-control" name="state" placeholder="Enter state" required>
-                  </div>
-
-                  <div class="col-md-4">
-                    <label class="form-label fw-bold">
-                      <%= language.Zip_Code || 'Zip Code' %>
-                    </label>
-                    <input type="text" class="form-control" name="zipcode" placeholder="Enter zip code">
-                  </div>
-
-                  <div class="col-12">
-                    <label class="form-label fw-bold">
-                      <%= language.Customer_Memo || 'Customer Memo / Note' %>
-                    </label>
-                    <textarea class="form-control" name="memo" rows="2" placeholder="Special instructions, preferences, laundry notes..."></textarea>
+                    <div class="col-12">
+                      <label class="form-label fw-semibold small mb-1" for="memo">
+                        <%= language.Customer_Memo || 'Customer Memo / Note' %>
+                      </label>
+                      <textarea class="form-control" name="memo" id="memo" rows="2"></textarea>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                  <i class="fa fa-times me-2"></i><%= language.Cancel %>
-                </button>
-                <button type="submit" class="btn btn-primary">
-                  <i class="fa fa-save me-2"></i><%= language.Save %>
-                </button>
-              </div>
-            </form>
-        </div>
-      </div>
-    </div>
+              <!-- Section 4: Account & Status -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-key text-warning"></i>
+                    <span>Account &amp; Status</span>
+                  </span>
+                  <small class="text-muted">Login identifier and account approval</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3 align-items-center">
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="edit_cust_username">
+                        <%= language.Username %>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
+                        <input type="text" class="form-control bg-light-subtle" id="edit_cust_username" autocomplete="off" readonly>
+                        <span class="input-group-text" title="Username cannot be changed"><i class="fa fa-lock text-muted"></i></span>
+                      </div>
+                      <small class="text-muted d-block mt-1" id="edit_cust_username_help">Username cannot be changed.</small>
+                    </div>
 
-    <!-- Delete Customer Confirmation Modal -->
-    <div class="modal fade" id="deleteCustomerModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
-        <div class="modal-content text-center p-3" style="border-radius: 16px;">
-          <div class="modal-body pt-4">
-            <div class="mb-3">
-              <div
-                style="width: 64px; height: 64px; border-radius: 50%; background: rgba(239, 68, 68, 0.12); display: inline-flex; align-items: center; justify-content: center; color: #ef4444; font-size: 28px;">
-                <i class="fa fa-user-times"></i>
+                    <div class="col-md-6 <%= login == 'customer' ? 'd-none' : '' %>">
+                      <label class="form-label fw-semibold small mb-1 d-block">
+                        Account Approval
+                      </label>
+                      <div class="border rounded-3 bg-light-subtle px-3 py-2 d-flex align-items-center justify-content-between">
+                        <label class="form-check-label fw-semibold mb-0 text-dark-emphasis" for="Approved">
+                          <%= language.Is_Approved %> ?
+                        </label>
+                        <div class="form-check form-switch m-0">
+                          <input class="form-check-input" type="checkbox" id="Approved" name="approved" value="1">
+                        </div>
+                      </div>
+                      <small class="text-muted d-block mt-1">Allow this customer to log in and place orders.</small>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-            <h4 class="mb-2 fw-bold text-dark">
-              <%= language.Delete_Customer || 'Delete Customer' %>
-            </h4>
-            <p class="text-muted mb-1">
-              <%= language.Are_you_sure_delete || 'Are you sure you want to delete this customer?' %>
-            </p>
-            <p class="fw-bold text-danger fs-5 mb-3" id="deleteCustomerModalName"></p>
-            <p class="text-xs text-muted mb-4">
-              <%= language.Action_cannot_be_undone || 'This action cannot be undone.' %>
-            </p>
-            <div class="d-flex gap-2 justify-content-center">
+          </div>
+
+          <div class="modal-footer bg-light-subtle border-top px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <small class="text-muted"><span class="text-danger">*</span> Required fields</small>
+            <div class="d-flex align-items-center gap-2">
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
+                <i class="fa fa-times me-2"></i><%= language.Cancel %>
               </button>
-              <a href="#" id="deleteCustomerConfirmBtn" class="btn btn-danger">
-                <i class="fa fa-trash me-2"></i><%= language.Delete || 'Yes, Delete' %>
-              </a>
+              <button type="submit" class="btn btn-primary">
+                <i class="fa fa-save me-2"></i><%= language.Save %>
+              </button>
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Customer Credentials Update Modal -->
-    <div class="modal fade" id="customerCredentialsModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
-        <form id="customer_credentials_form" action="/coustomer/update-credentials/" method="post" class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
-              <i class="fa fa-key text-primary"></i>
-              <span><%= language.Update_Credentials || 'Update Username & Password' %></span>
-            </h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-          </div>
-          <div class="modal-body">
-            <div class="p-2 px-3 mb-3 rounded-3 border bg-light-subtle d-flex align-items-center gap-2">
-              <i class="fa fa-user-circle text-primary fs-5"></i>
-              <div>
-                <small class="text-muted d-block"><%= language.Customer_Name || 'Customer' %></small>
-                <span class="fw-bold text-dark-emphasis" id="credCustomerName"></span>
-              </div>
-            </div>
-
-            <div class="alert alert-danger py-2 px-3 d-none" id="credErrorAlert" role="alert"></div>
-
-            <div class="mb-3">
-              <label class="form-label fw-bold" for="cred_username">
-                <%= language.Username || 'Username' %> <span class="text-danger">*</span>
-              </label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
-                <input type="text" class="form-control" id="cred_username" name="username" placeholder="Enter login username" required autocomplete="off">
-              </div>
-            </div>
-
-            <div class="mb-3">
-              <label class="form-label fw-bold" for="cred_new_password">
-                <%= language.New_Password || 'New Password' %>
-                <span class="text-muted fw-normal fs-12">(<%= language.Optional || 'Optional' %>)</span>
-              </label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="fa fa-lock text-muted"></i></span>
-                <input type="password" class="form-control" id="cred_new_password" name="new_password" minlength="6" placeholder="Leave blank to keep current password" autocomplete="new-password">
-                <button type="button" class="btn btn-outline-secondary btn-toggle-cred-pw" data-target="cred_new_password" title="Show/Hide Password">
-                  <i class="fa fa-eye"></i>
-                </button>
-              </div>
-              <small class="text-muted">Minimum 6 characters when changing password. Leave blank to update username only.</small>
-            </div>
-
-            <div class="mb-1">
-              <label class="form-label fw-bold" for="cred_confirm_password">
-                <%= language.Confirm_Password || 'Confirm New Password' %>
-              </label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="fa fa-check-double text-muted"></i></span>
-                <input type="password" class="form-control" id="cred_confirm_password" name="confirm_password" minlength="6" placeholder="Re-enter new password" autocomplete="new-password">
-                <button type="button" class="btn btn-outline-secondary btn-toggle-cred-pw" data-target="cred_confirm_password" title="Show/Hide Password">
-                  <i class="fa fa-eye"></i>
-                </button>
-              </div>
-              <div class="mt-1 small" id="credMatchFeedback"></div>
-            </div>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-              <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
-            </button>
-            <button type="submit" class="btn btn-primary" id="btnSaveCredentials">
-              <i class="fa fa-save me-2"></i><%= language.Save || 'Save Changes' %>
-            </button>
           </div>
         </form>
       </div>
     </div>
 
-    <!-- Customer Complete Details Modal -->
-    <div class="modal fade" id="customerDetailsModal" tabindex="-1" aria-hidden="true">
+    <!-- Modal add -->
+    <div class="modal fade" id="addcoustomer" tabindex="-1" aria-labelledby="addCustomerModalLabel" aria-hidden="true">
       <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
-              <i class="fa fa-id-card text-primary"></i>
-              <span><%= language.Customer_Complete_Details || 'Customer Complete Details' %></span>
-            </h5>
+        <form action="/coustomer/register" method="post" id="add_coustomer_form" class="modal-content need-validation">
+          <div class="modal-header border-bottom py-3 px-4">
+            <div class="d-flex align-items-center gap-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+                <i class="fa fa-user-plus"></i>
+              </span>
+              <div>
+                <h5 class="modal-title fw-bold mb-0 text-dark-emphasis" id="addCustomerModalLabel">
+                  <%= language.Add_Customer || language.Customer_Detail %>
+                </h5>
+                <small class="text-muted">Create a customer profile, delivery address, and account credentials</small>
+              </div>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
-          <div class="modal-body p-4">
-            <!-- Loading State -->
-            <div id="cd_loading" class="text-center py-5">
-              <div class="spinner-border text-primary mb-2" role="status">
-                <span class="visually-hidden">Loading...</span>
-              </div>
-              <div class="text-muted small"><%= language.Loading || 'Loading customer profile...' %></div>
-            </div>
 
-            <!-- Error State -->
-            <div id="cd_error" class="alert alert-danger d-none mb-0" role="alert"></div>
+          <div class="modal-body p-3 p-md-4">
+            <% if (!(ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0)) { %>
+            <input type="hidden" name="storeid" value="<%= (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? assigned_store_id : (typeof staff_store_id !== 'undefined' && staff_store_id ? staff_store_id : ((typeof storeList !== 'undefined' && storeList.length > 0) ? storeList[0].id : '')) %>">
+            <% } %>
 
-            <!-- Loaded Profile Content -->
-            <div id="cd_content" class="d-none">
-              <!-- Top Profile Summary -->
-              <div class="p-3 rounded-3 border bg-light-subtle d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-                <div class="d-flex align-items-center gap-3">
-                  <div class="p-3 rounded-circle bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center justify-content-center">
-                    <i class="fa fa-user fs-4"></i>
-                  </div>
-                  <div>
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                      <h4 class="mb-0 fw-bold text-dark-emphasis" id="cd_name">—</h4>
-                      <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" id="cd_id_badge">#0</span>
+            <div class="d-flex flex-column gap-3">
+              <!-- Section 1: Personal & Contact Details -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-user text-primary"></i>
+                    <span>Personal &amp; Contact Details</span>
+                  </span>
+                  <small class="text-muted">Name, phone, email, and birthday</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_last_name">
+                        <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="last_name" id="add_cust_last_name" required>
                     </div>
-                    <div class="text-muted small mt-1 d-flex align-items-center flex-wrap gap-2">
-                      <span><i class="fa fa-at me-1 opacity-75"></i><span id="cd_header_username">—</span></span>
-                      <span class="opacity-50">&bull;</span>
-                      <span><i class="fa fa-store me-1 opacity-75"></i><span id="cd_header_store">—</span></span>
-                    </div>
-                  </div>
-                </div>
-                <div class="d-flex align-items-center flex-wrap gap-2">
-                  <span id="cd_type_badge" class="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold px-2 py-1"></span>
-                  <span id="cd_status_badge" class="badge-status-pill badge-pill-completed"></span>
-                </div>
-              </div>
 
-              <!-- Quick Activity KPI Strip -->
-              <div class="row g-2 mb-3">
-                <div class="col-6 col-md-3">
-                  <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
-                    <small class="text-muted d-block"><%= language.Total_Orders || 'Total Orders' %></small>
-                    <span class="fw-bold fs-5 text-dark-emphasis" id="cd_stat_orders">0</span>
-                  </div>
-                </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
-                    <small class="text-muted d-block"><%= language.Total_Spent || 'Total Spent' %></small>
-                    <span class="fw-bold fs-5 text-success" id="cd_stat_spent">$0.00</span>
-                  </div>
-                </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
-                    <small class="text-muted d-block"><%= language.Balance_Due || 'Balance Due' %></small>
-                    <span class="fw-bold fs-5 text-warning" id="cd_stat_balance">$0.00</span>
-                  </div>
-                </div>
-                <div class="col-6 col-md-3">
-                  <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
-                    <small class="text-muted d-block"><%= language.Last_Order || 'Last Order' %></small>
-                    <span class="fw-semibold small text-dark-emphasis" id="cd_stat_last_order">—</span>
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_first_name">
+                        <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="first_name" id="add_cust_first_name" required>
+                    </div>
+
+                    <div class="col-md-5">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_number">
+                        <%= language.Phone_Number %> <span class="text-danger">*</span>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-phone text-muted"></i></span>
+                        <input type="tel" class="form-control" name="number" id="add_cust_number" inputmode="tel" required>
+                      </div>
+                    </div>
+
+                    <div class="col-md-4">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_email">
+                        <%= language.Email %> <span class="text-danger">*</span>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-envelope text-muted"></i></span>
+                        <input type="email" class="form-control" name="email" id="add_cust_email" required>
+                      </div>
+                    </div>
+
+                    <div class="col-md-3">
+                      <label class="form-label fw-semibold small mb-1" for="add_dob">
+                        Date of Birth <span class="text-muted fw-normal">(Optional)</span>
+                      </label>
+                      <input type="date" class="form-control" name="dob" id="add_dob">
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <!-- Structured Information Cards -->
-              <div class="row g-3">
-                <!-- Contact & Account -->
-                <div class="col-12 col-md-6">
-                  <div class="card border shadow-none rounded-3 h-100 mb-0">
-                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                      <i class="fa fa-address-book text-primary"></i>
-                      <span><%= language.Contact_And_Account || 'Contact & Account Information' %></span>
+              <!-- Section 2: Service & Communication Preferences -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-sliders-h text-info"></i>
+                    <span>Service &amp; Communication Preferences</span>
+                  </span>
+                  <small class="text-muted">Order handling and receipt notifications</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <% if (ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0) { %>
+                    <div class="col-12">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_storeid">
+                        <%= language.Store_Name || 'Assigned Store' %> <span class="text-danger">*</span>
+                      </label>
+                      <select class="form-select" name="storeid" id="add_cust_storeid" required>
+                        <% const defaultAddStoreId = (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? String(assigned_store_id) : String(storeList[0].id); %>
+                        <% storeList.forEach(function(st) { %>
+                        <option value="<%= st.id %>" <%= String(st.id) === defaultAddStoreId ? 'selected' : '' %>><%= st.name %></option>
+                        <% }); %>
+                      </select>
                     </div>
-                    <div class="card-body p-3">
-                      <div class="row g-2 small">
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Phone_Number || 'Phone Number' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_number">—</div>
+                    <% } %>
 
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Email || 'Email' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_email">—</div>
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_type">
+                        <%= language.Customer_Type || 'Customer Type' %>
+                      </label>
+                      <select class="form-select" name="customer_type" id="add_cust_type">
+                        <% customer_types.forEach(function(ct, idx){ %>
+                        <option value="<%= ct.name %>" <%= idx === 0 ? 'selected' : '' %>>
+                          <%= ct.name %>
+                        </option>
+                        <% }); %>
+                      </select>
+                    </div>
 
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Username || 'Username' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_username">—</div>
-
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Customer_Type || 'Customer Type' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_customer_type">—</div>
-
-                        <div class="col-12 col-sm-5 text-muted">Communication</div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_communication_preference">—</div>
-
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Store_Name || 'Assigned Store' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_store">—</div>
-                      </div>
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="add_communication_preference">
+                        Communication Preference
+                      </label>
+                      <select class="form-select" name="communication_preference_id" id="add_communication_preference">
+                        <option value="" selected disabled>Choose Communication Preference</option>
+                        <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
+                        <% communication_preferences.forEach(function(cp){ %>
+                        <option value="<%= cp.id %>"><%= cp.name %><% if (cp.description) { %> - <%= cp.description %><% } %></option>
+                        <% }); %>
+                        <% } else { %>
+                        <option value="1">Print - Printed paper receipts</option>
+                        <option value="2">Email - Digital receipts</option>
+                        <option value="3">SMS - Mobile SMS alerts</option>
+                        <option value="4">Chat - Direct chat &amp; WhatsApp</option>
+                        <% } %>
+                      </select>
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <!-- Personal & Dates -->
-                <div class="col-12 col-md-6">
-                  <div class="card border shadow-none rounded-3 h-100 mb-0">
-                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                      <i class="fa fa-calendar-alt text-info"></i>
-                      <span><%= language.Personal_And_Dates || 'Personal & Registration Dates' %></span>
+              <!-- Section 3: Address & Notes -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-map-marker-alt text-danger"></i>
+                    <span>Address &amp; Laundry Notes</span>
+                  </span>
+                  <small class="text-muted">Pickup, delivery address, and special care notes</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <div class="col-12">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_address">
+                        <%= language.Address || 'Address' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="address" id="add_cust_address" required>
                     </div>
-                    <div class="card-body p-3">
-                      <div class="row g-2 small">
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Last_Name || 'Last Name' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_last_name">—</div>
 
-                        <div class="col-12 col-sm-5 text-muted"><%= language.First_Name || 'First Name' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_first_name">—</div>
+                    <div class="col-md-5">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_city">
+                        <%= language.City || 'City' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="city" id="add_cust_city" required>
+                    </div>
 
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Birthday || 'Birthday' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_dob">—</div>
+                    <div class="col-md-4">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_state">
+                        <%= language.State || 'State' %> <span class="text-danger">*</span>
+                      </label>
+                      <input type="text" class="form-control" name="state" id="add_cust_state" required>
+                    </div>
 
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Registration_Date || 'Registration Date' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_created_at">—</div>
+                    <div class="col-md-3">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_zipcode">
+                        <%= language.Zip_Code || 'Zip Code' %>
+                      </label>
+                      <input type="text" class="form-control" name="zipcode" id="add_cust_zipcode">
+                    </div>
 
-                        <div class="col-12 col-sm-5 text-muted"><%= language.Tax_Number || 'Tax / VAT Number' %></div>
-                        <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_taxnumber">—</div>
-                      </div>
+                    <div class="col-12">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_memo">
+                        <%= language.Customer_Memo || 'Customer Memo / Note' %>
+                      </label>
+                      <textarea class="form-control" name="memo" id="add_cust_memo" rows="2"></textarea>
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <!-- Address Details -->
-                <div class="col-12">
-                  <div class="card border shadow-none rounded-3 mb-0">
-                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                      <i class="fa fa-map-marker-alt text-danger"></i>
-                      <span><%= language.Address_Details || 'Address Details' %></span>
-                    </div>
-                    <div class="card-body p-3">
-                      <div class="row g-2 small">
-                        <div class="col-12 col-md-6">
-                          <span class="text-muted d-block"><%= language.Address || 'Street Address' %></span>
-                          <span class="fw-semibold text-dark-emphasis text-break" id="cd_address">—</span>
-                        </div>
-                        <div class="col-6 col-md-2">
-                          <span class="text-muted d-block"><%= language.City || 'City' %></span>
-                          <span class="fw-semibold text-dark-emphasis" id="cd_city">—</span>
-                        </div>
-                        <div class="col-6 col-md-2">
-                          <span class="text-muted d-block"><%= language.State || 'State' %></span>
-                          <span class="fw-semibold text-dark-emphasis" id="cd_state">—</span>
-                        </div>
-                        <div class="col-12 col-md-2">
-                          <span class="text-muted d-block"><%= language.Zip_Code || 'Zip Code' %></span>
-                          <span class="fw-semibold text-dark-emphasis" id="cd_zipcode">—</span>
-                        </div>
-                        <div class="col-12 pt-2 border-top mt-2">
-                          <span class="text-muted me-2"><%= language.Full_Address || 'Formatted Address' %>:</span>
-                          <span class="fw-semibold text-dark-emphasis text-break" id="cd_full_address">—</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+              <!-- Section 4: Account Credentials -->
+              <div class="card border shadow-none rounded-3 mb-0">
+                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-key text-warning"></i>
+                    <span>Account Credentials</span>
+                  </span>
+                  <small class="text-muted">Auto-generated from mobile number (digits only)</small>
                 </div>
-
-                <!-- Customer Memo / Note -->
-                <div class="col-12">
-                  <div class="card border shadow-none rounded-3 mb-0">
-                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                      <i class="fa fa-sticky-note text-warning"></i>
-                      <span><%= language.Customer_Memo || 'Customer Memo / Note' %></span>
-                    </div>
-                    <div class="card-body p-3">
-                      <p class="mb-0 small text-dark-emphasis text-break" id="cd_memo">—</p>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Communication Logs Section -->
-                <div class="col-12">
-                  <div class="card border shadow-none rounded-3 mb-0">
-                    <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center justify-content-between">
-                      <div class="d-flex align-items-center gap-2">
-                        <i class="fa fa-paper-plane text-primary"></i>
-                        <span>Recent Communication Logs</span>
+                <div class="card-body p-3">
+                  <div class="row g-3">
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_username">
+                        <%= language.Username %>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
+                        <input type="text" class="form-control bg-light-subtle" name="username" id="add_cust_username" autocomplete="off" readonly>
+                        <span class="input-group-text" title="Username cannot be changed"><i class="fa fa-lock text-muted"></i></span>
                       </div>
-                      <span class="badge bg-secondary-subtle text-secondary" id="cd_comm_logs_count">0</span>
+                      <small class="text-muted d-block mt-1">Mobile number without symbols. Cannot be changed.</small>
                     </div>
-                    <div class="card-body p-2">
-                      <div class="table-responsive">
-                        <table class="table table-sm table-striped align-middle mb-0 fs-12">
-                          <thead>
-                            <tr>
-                              <th>Date/Time</th>
-                              <th>Order</th>
-                              <th>Channel</th>
-                              <th>Mode</th>
-                              <th>Recipient</th>
-                              <th>Status</th>
-                            </tr>
-                          </thead>
-                          <tbody id="cd_comm_logs_tbody">
-                            <tr><td colspan="6" class="text-center text-muted py-2">No communication dispatches recorded</td></tr>
-                          </tbody>
-                        </table>
+
+                    <div class="col-md-6">
+                      <label class="form-label fw-semibold small mb-1" for="add_cust_password">
+                        Initial <%= language.Password %>
+                      </label>
+                      <div class="input-group">
+                        <span class="input-group-text"><i class="fa fa-lock text-muted"></i></span>
+                        <input type="password" class="form-control bg-light-subtle" name="password" id="add_cust_password" autocomplete="new-password" readonly>
+                        <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-cred-pw" data-target="add_cust_password" title="Show/Hide Password">
+                          <i class="fa fa-eye"></i>
+                        </button>
                       </div>
+                      <small class="text-muted d-block mt-1">Initially set to the phone number (digits only). Customer can change it later.</small>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-          <div class="modal-footer bg-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <small class="text-muted">
-              <i class="fa fa-clock me-1"></i><%= language.Registered || 'Registered' %>: <span id="cd_footer_since">—</span>
-            </small>
+
+          <div class="modal-footer bg-light-subtle border-top px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <small class="text-muted"><span class="text-danger">*</span> Required fields</small>
             <div class="d-flex align-items-center gap-2">
-              <a href="#" id="cd_btn_ledger" class="btn btn-outline-info btn-sm d-none">
-                <i class="fas fa-book-open me-1"></i><%= language.Ledger || 'Ledger' %>
-              </a>
-              <button type="button" id="cd_btn_edit" class="btn btn-outline-primary btn-sm d-none">
-                <i class="fas fa-pencil-alt me-1"></i><%= language.Edit || 'Edit' %>
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                <i class="fa fa-times me-2"></i><%= language.Cancel %>
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
-                <i class="fa fa-times me-1"></i><%= language.Close || 'Close' %>
+              <button type="submit" class="btn btn-primary">
+                <i class="fa fa-save me-2"></i><%= language.Save %>
               </button>
             </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Customer Confirmation Modal -->
+  <div class="modal fade" id="deleteCustomerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+      <div class="modal-content text-center p-3" style="border-radius: 16px;">
+        <div class="modal-body pt-4">
+          <div class="mb-3">
+            <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(239, 68, 68, 0.12); display: inline-flex; align-items: center; justify-content: center; color: #ef4444; font-size: 28px;">
+              <i class="fa fa-user-times"></i>
+            </div>
+          </div>
+          <h4 class="mb-2 fw-bold text-dark">
+            <%= language.Delete_Customer || 'Delete Customer' %>
+          </h4>
+          <p class="text-muted mb-1">
+            <%= language.Are_you_sure_delete || 'Are you sure you want to delete this customer?' %>
+          </p>
+          <p class="fw-bold text-danger fs-5 mb-3" id="deleteCustomerModalName"></p>
+          <p class="text-xs text-muted mb-4">
+            <%= language.Action_cannot_be_undone || 'This action cannot be undone.' %>
+          </p>
+          <div class="d-flex gap-2 justify-content-center">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+              <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
+            </button>
+            <a href="#" id="deleteCustomerConfirmBtn" class="btn btn-danger">
+              <i class="fa fa-trash me-2"></i><%= language.Delete || 'Yes, Delete' %>
+            </a>
           </div>
         </div>
       </div>
     </div>
+  </div>
 
-    <%- include('templet/footer')-%>
-</div>
+  <!-- Approve Customer & Create Account Credentials Modal -->
+  <div class="modal fade" id="approveCustomerModal" tabindex="-1" aria-labelledby="approveCustomerModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg" role="document">
+      <form id="approve_customer_form" action="/coustomer/approve/" method="post" class="modal-content">
+        <div class="modal-header border-bottom py-3 px-4">
+          <div class="d-flex align-items-center gap-3">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-success-subtle text-success border border-success-subtle flex-shrink-0" style="width: 38px; height: 38px;">
+              <i class="fa fa-user-check"></i>
+            </span>
+            <div>
+              <h5 class="modal-title fw-bold mb-0 text-dark-emphasis" id="approveCustomerModalLabel">
+                Approve &amp; Activate Customer
+              </h5>
+              <small class="text-muted">Set service preferences, assign store, and activate login credentials</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
 
-<!--********** Main wrapper end **********-->
-<%- include('templet/script')-%>
-<script>
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
+        <div class="modal-body p-4">
+          <div class="p-2 px-3 mb-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+              <i class="fa fa-user-circle text-success fs-5"></i>
+              <div>
+                <small class="text-muted d-block"><%= language.Customer_Name || 'Customer' %></small>
+                <span class="fw-bold text-dark-emphasis" id="approveCustName">—</span>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-1 d-none" id="approveCustZip"></span>
+              <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" id="approveCustPhone">—</span>
+            </div>
+          </div>
 
-  $(document).ready(function () {
-    const isMasterMultistore = <%= (ismulty && login === 'master') ? 'true' : 'false' %>;
+          <div class="alert alert-danger py-2 px-3 d-none" id="approveErrorAlert" role="alert"></div>
 
-    const dtColumns = [
-      {
+          <!-- Service & Communication Preferences -->
+          <div class="card border shadow-none rounded-3 mb-3">
+            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2 small">
+                <i class="fa fa-sliders-h text-info"></i>
+                <span>Service &amp; Communication Preferences</span>
+              </span>
+              <small class="text-muted">Assigned by admin / store staff upon approval</small>
+            </div>
+            <div class="card-body p-3">
+              <div class="row g-3">
+                <% if (ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0) { %>
+                <div class="col-12">
+                  <label class="form-label fw-semibold small mb-1" for="approve_store_id">
+                    <%= language.Store_Name || 'Preferred Store Location' %> <span class="text-danger">*</span>
+                  </label>
+                  <select class="form-select" id="approve_store_id" name="store_id" required>
+                    <option value="">Choose Store Location</option>
+                    <% storeList.forEach(function(st) { %>
+                    <% const stServiceZips = String(st.service_zipcodes || st.zipcode || '').trim(); %>
+                    <option value="<%= st.id %>" data-service-zips="<%= stServiceZips %>">
+                      <%= st.name %><% if (stServiceZips) { %> — Service Zip: <%= stServiceZips %><% } %>
+                    </option>
+                    <% }); %>
+                  </select>
+                </div>
+                <% } %>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="approve_customer_type">
+                    Customer Preference (Intake &amp; Dispatch) <span class="text-danger">*</span>
+                  </label>
+                  <select class="form-select" id="approve_customer_type" name="customer_type" required>
+                    <% if (typeof customer_types !== 'undefined' && customer_types && customer_types.length > 0) { %>
+                      <% customer_types.forEach(function(ct) { %>
+                      <option value="<%= ct.name %>"><%= ct.name %></option>
+                      <% }); %>
+                    <% } else { %>
+                      <option value="Route • Route">Route • Route</option>
+                      <option value="Route • Counter">Route • Counter</option>
+                      <option value="Counter • Route">Counter • Route</option>
+                      <option value="Counter • Counter">Counter • Counter</option>
+                    <% } %>
+                  </select>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="approve_comm_pref_id">
+                    Communication Preference <span class="text-danger">*</span>
+                  </label>
+                  <select class="form-select" id="approve_comm_pref_id" name="communication_preference_id" required>
+                    <option value="">Choose Communication Preference</option>
+                    <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
+                      <% communication_preferences.forEach(function(cp) { %>
+                      <option value="<%= cp.id %>" data-code="<%= (cp.code || '').toLowerCase() %>" data-name="<%= (cp.name || '').toLowerCase() %>">
+                        <%= cp.name %><% if (cp.description) { %> — <%= cp.description %><% } %>
+                      </option>
+                      <% }); %>
+                    <% } %>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Account Credentials -->
+          <div class="card border shadow-none rounded-3 mb-0">
+            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2 small">
+                <i class="fa fa-key text-primary"></i>
+                <span>Login Credentials</span>
+              </span>
+              <small class="text-muted">Defaults to customer's digits-only phone number</small>
+            </div>
+            <div class="card-body p-3">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="approve_username">
+                    <%= language.Username || 'Username' %>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
+                    <input type="text" class="form-control bg-light-subtle" id="approve_username" autocomplete="off" readonly>
+                    <span class="input-group-text" title="Username cannot be changed"><i class="fa fa-lock text-muted"></i></span>
+                  </div>
+                  <small class="text-muted d-block mt-1">Mobile number without symbols. Cannot be changed.</small>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="approve_password">
+                    Initial <%= language.Password || 'Password' %> <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text"><i class="fa fa-lock text-muted"></i></span>
+                    <input type="password" class="form-control" id="approve_password" name="initial_password" required autocomplete="new-password">
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-cred-pw" data-target="approve_password" title="Show/Hide Password">
+                      <i class="fa fa-eye"></i>
+                    </button>
+                  </div>
+                  <small class="text-muted d-block mt-1">Customer can change this password later from their profile.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer bg-light-subtle border-top px-4 py-3 d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
+          </button>
+          <button type="submit" class="btn btn-success" id="btnConfirmApproveCustomer">
+            <i class="fa fa-user-check me-2"></i>Approve &amp; Activate
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Customer Credentials Update Modal -->
+  <div class="modal fade" id="customerCredentialsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+      <form id="customer_credentials_form" action="/coustomer/update-credentials/" method="post" class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
+            <i class="fa fa-key text-primary"></i>
+            <span><%= language.Update_Credentials || 'Update Username & Password' %></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="p-2 px-3 mb-3 rounded-3 border bg-light-subtle d-flex align-items-center gap-2">
+            <i class="fa fa-user-circle text-primary fs-5"></i>
+            <div>
+              <small class="text-muted d-block"><%= language.Customer_Name || 'Customer' %></small>
+              <span class="fw-bold text-dark-emphasis" id="credCustomerName"></span>
+            </div>
+          </div>
+
+          <div class="alert alert-danger py-2 px-3 d-none" id="credErrorAlert" role="alert"></div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold" for="cred_username">
+              <%= language.Username || 'Username' %> <span class="text-danger">*</span>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
+              <input type="text" class="form-control" id="cred_username" name="username" placeholder="Enter login username" required autocomplete="off">
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold" for="cred_new_password">
+              <%= language.New_Password || 'New Password' %>
+              <span class="text-muted fw-normal fs-12">(<%= language.Optional || 'Optional' %>)</span>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="fa fa-lock text-muted"></i></span>
+              <input type="password" class="form-control" id="cred_new_password" name="new_password" minlength="6" placeholder="Leave blank to keep current password" autocomplete="new-password">
+              <button type="button" class="btn btn-outline-secondary btn-toggle-cred-pw" data-target="cred_new_password" title="Show/Hide Password">
+                <i class="fa fa-eye"></i>
+              </button>
+            </div>
+            <small class="text-muted">Minimum 6 characters when changing password. Leave blank to update username only.</small>
+          </div>
+
+          <div class="mb-1">
+            <label class="form-label fw-bold" for="cred_confirm_password">
+              <%= language.Confirm_Password || 'Confirm New Password' %>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text"><i class="fa fa-check-double text-muted"></i></span>
+              <input type="password" class="form-control" id="cred_confirm_password" name="confirm_password" minlength="6" placeholder="Re-enter new password" autocomplete="new-password">
+              <button type="button" class="btn btn-outline-secondary btn-toggle-cred-pw" data-target="cred_confirm_password" title="Show/Hide Password">
+                <i class="fa fa-eye"></i>
+              </button>
+            </div>
+            <div class="mt-1 small" id="credMatchFeedback"></div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
+          </button>
+          <button type="submit" class="btn btn-primary" id="btnSaveCredentials">
+            <i class="fa fa-save me-2"></i><%= language.Save || 'Save Changes' %>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Customer Complete Details Modal -->
+  <div class="modal fade" id="customerDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
+            <i class="fa fa-id-card text-primary"></i>
+            <span><%= language.Customer_Complete_Details || 'Customer Complete Details' %></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <!-- Loading State -->
+          <div id="cd_loading" class="text-center py-5">
+            <div class="spinner-border text-primary mb-2" role="status">
+              <span class="visually-hidden">Loading...</span>
+            </div>
+            <div class="text-muted small"><%= language.Loading || 'Loading customer profile...' %></div>
+          </div>
+
+          <!-- Error State -->
+          <div id="cd_error" class="alert alert-danger d-none mb-0" role="alert"></div>
+
+          <!-- Loaded Profile Content -->
+          <div id="cd_content" class="d-none">
+            <!-- Top Profile Summary -->
+            <div class="p-3 rounded-3 border bg-light-subtle d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+              <div class="d-flex align-items-center gap-3">
+                <div class="p-3 rounded-circle bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center justify-content-center">
+                  <i class="fa fa-user fs-4"></i>
+                </div>
+                <div>
+                  <div class="d-flex align-items-center flex-wrap gap-2">
+                    <h4 class="mb-0 fw-bold text-dark-emphasis" id="cd_name">—</h4>
+                    <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2 py-1" id="cd_id_badge">#0</span>
+                  </div>
+                  <div class="text-muted small mt-1 d-flex align-items-center flex-wrap gap-2">
+                    <span><i class="fa fa-at me-1 opacity-75"></i><span id="cd_header_username">—</span></span>
+                    <span class="opacity-50">&bull;</span>
+                    <span><i class="fa fa-store me-1 opacity-75"></i><span id="cd_header_store">—</span></span>
+                  </div>
+                </div>
+              </div>
+              <div class="d-flex align-items-center flex-wrap gap-2">
+                <span id="cd_type_badge" class="badge bg-primary-subtle text-primary border border-primary-subtle fw-semibold px-2 py-1"></span>
+                <span id="cd_status_badge" class="badge-status-pill badge-pill-completed"></span>
+              </div>
+            </div>
+
+            <!-- Quick Activity KPI Strip -->
+            <div class="row g-2 mb-3">
+              <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
+                  <small class="text-muted d-block"><%= language.Total_Orders || 'Total Orders' %></small>
+                  <span class="fw-bold fs-5 text-dark-emphasis" id="cd_stat_orders">0</span>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
+                  <small class="text-muted d-block"><%= language.Total_Spent || 'Total Spent' %></small>
+                  <span class="fw-bold fs-5 text-success" id="cd_stat_spent">$0.00</span>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
+                  <small class="text-muted d-block"><%= language.Balance_Due || 'Balance Due' %></small>
+                  <span class="fw-bold fs-5 text-warning" id="cd_stat_balance">$0.00</span>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
+                  <small class="text-muted d-block"><%= language.Last_Order || 'Last Order' %></small>
+                  <span class="fw-semibold small text-dark-emphasis" id="cd_stat_last_order">—</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Structured Information Cards -->
+            <div class="row g-3">
+              <!-- Contact & Account -->
+              <div class="col-12 col-md-6">
+                <div class="card border shadow-none rounded-3 h-100 mb-0">
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-address-book text-primary"></i>
+                    <span><%= language.Contact_And_Account || 'Contact & Account Information' %></span>
+                  </div>
+                  <div class="card-body p-3">
+                    <div class="row g-2 small">
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Phone_Number || 'Phone Number' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_number">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Email || 'Email' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_email">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Username || 'Username' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_username">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Customer_Type || 'Customer Type' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_customer_type">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted">Communication</div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_communication_preference">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Store_Name || 'Assigned Store' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_store">—</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Personal & Dates -->
+              <div class="col-12 col-md-6">
+                <div class="card border shadow-none rounded-3 h-100 mb-0">
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-calendar-alt text-info"></i>
+                    <span><%= language.Personal_And_Dates || 'Personal & Registration Dates' %></span>
+                  </div>
+                  <div class="card-body p-3">
+                    <div class="row g-2 small">
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Last_Name || 'Last Name' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_last_name">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.First_Name || 'First Name' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_first_name">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Birthday || 'Birthday' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_dob">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Registration_Date || 'Registration Date' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis" id="cd_created_at">—</div>
+
+                      <div class="col-12 col-sm-5 text-muted"><%= language.Tax_Number || 'Tax / VAT Number' %></div>
+                      <div class="col-12 col-sm-7 fw-semibold text-dark-emphasis text-break" id="cd_taxnumber">—</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Address Details -->
+              <div class="col-12">
+                <div class="card border shadow-none rounded-3 mb-0">
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-map-marker-alt text-danger"></i>
+                    <span><%= language.Address_Details || 'Address Details' %></span>
+                  </div>
+                  <div class="card-body p-3">
+                    <div class="row g-2 small">
+                      <div class="col-12 col-md-6">
+                        <span class="text-muted d-block"><%= language.Address || 'Street Address' %></span>
+                        <span class="fw-semibold text-dark-emphasis text-break" id="cd_address">—</span>
+                      </div>
+                      <div class="col-6 col-md-2">
+                        <span class="text-muted d-block"><%= language.City || 'City' %></span>
+                        <span class="fw-semibold text-dark-emphasis" id="cd_city">—</span>
+                      </div>
+                      <div class="col-6 col-md-2">
+                        <span class="text-muted d-block"><%= language.State || 'State' %></span>
+                        <span class="fw-semibold text-dark-emphasis" id="cd_state">—</span>
+                      </div>
+                      <div class="col-12 col-md-2">
+                        <span class="text-muted d-block"><%= language.Zip_Code || 'Zip Code' %></span>
+                        <span class="fw-semibold text-dark-emphasis" id="cd_zipcode">—</span>
+                      </div>
+                      <div class="col-12 pt-2 border-top mt-2">
+                        <span class="text-muted me-2"><%= language.Full_Address || 'Formatted Address' %>:</span>
+                        <span class="fw-semibold text-dark-emphasis text-break" id="cd_full_address">—</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Customer Memo / Note -->
+              <div class="col-12">
+                <div class="card border shadow-none rounded-3 mb-0">
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                    <i class="fa fa-sticky-note text-warning"></i>
+                    <span><%= language.Customer_Memo || 'Customer Memo / Note' %></span>
+                  </div>
+                  <div class="card-body p-3">
+                    <p class="mb-0 small text-dark-emphasis text-break" id="cd_memo">—</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Communication Logs Section -->
+              <div class="col-12">
+                <div class="card border shadow-none rounded-3 mb-0">
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-2">
+                      <i class="fa fa-paper-plane text-primary"></i>
+                      <span>Recent Communication Logs</span>
+                    </div>
+                    <span class="badge bg-secondary-subtle text-secondary" id="cd_comm_logs_count">0</span>
+                  </div>
+                  <div class="card-body p-2">
+                    <div class="table-responsive">
+                      <table class="table table-sm table-striped align-middle mb-0 fs-12">
+                        <thead>
+                          <tr>
+                            <th>Date/Time</th>
+                            <th>Order</th>
+                            <th>Channel</th>
+                            <th>Mode</th>
+                            <th>Recipient</th>
+                            <th>Status</th>
+                          </tr>
+                        </thead>
+                        <tbody id="cd_comm_logs_tbody">
+                          <tr>
+                            <td colspan="6" class="text-center text-muted py-2">No communication dispatches recorded</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer bg-light-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <small class="text-muted">
+            <i class="fa fa-clock me-1"></i><%= language.Registered || 'Registered' %>: <span id="cd_footer_since">—</span>
+          </small>
+          <div class="d-flex align-items-center gap-2">
+            <a href="#" id="cd_btn_ledger" class="btn btn-outline-info btn-sm d-none">
+              <i class="fas fa-book-open me-1"></i><%= language.Ledger || 'Ledger' %>
+            </a>
+            <button type="button" id="cd_btn_edit" class="btn btn-outline-primary btn-sm d-none">
+              <i class="fas fa-pencil-alt me-1"></i><%= language.Edit || 'Edit' %>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">
+              <i class="fa fa-times me-1"></i><%= language.Close || 'Close' %>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <%- include('templet/footer')-%>
+  </div>
+
+  <!--********** Main wrapper end **********-->
+  <%- include('templet/script')-%>
+  <script>
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    $(document).ready(function() {
+      const isMasterMultistore = <%= (ismulty && login === 'master') ? 'true' : 'false' %>;
+
+      const dtColumns = [{
+          data: null,
+          orderable: false,
+          searchable: false,
+          render: function(data, type, row, meta) {
+            return meta.settings._iDisplayStart + meta.row + 1;
+          }
+        },
+        {
+          data: 'name',
+          render: function(data, type, row) {
+            const displayName = (row.last_name && row.first_name) ?
+              `${escapeHtml(row.last_name)}, ${escapeHtml(row.first_name)}` :
+              escapeHtml(data || row.first_name || row.last_name || '');
+            const usernameHtml = row.username ?
+              `<div class="text-xs text-muted fw-normal"><i class="fa fa-at me-1 opacity-75"></i>${escapeHtml(row.username)}</div>` :
+              '';
+            return `<div class="fw-bold text-dark">${displayName}</div>`;
+          }
+        },
+        {
+          data: 'number',
+          render: function(data, type, row) {
+            return `<div class="fw-semibold text-dark">${escapeHtml(row.number || '')}</div>`;
+          }
+        },
+        {
+          data: 'customer_type',
+          render: function(data, type, row) {
+            const rawCode = row.customer_type_code || '';
+            if (rawCode === 'Not Set') {
+              return `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-semibold px-2 py-1" title="Will be configured on approval">Not Set</span>`;
+            }
+            const code = escapeHtml(rawCode || 'C • C');
+            return `<span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold px-2 py-1">${code}</span>`;
+          }
+        },
+        {
+          data: 'store',
+          visible: isMasterMultistore,
+          render: function(data) {
+            if (!data) {
+              return `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">Unassigned</span>`;
+            }
+            return `<span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">${escapeHtml(data)}</span>`;
+          }
+        },
+        {
+          data: 'approved',
+          render: function(data) {
+            if (data === 1) {
+              return '<span class="badge-status-pill badge-pill-completed"><i class="fa fa-check-circle"></i> <%= language.Approved || "Approved" %></span>';
+            }
+            return '<span class="badge-status-pill badge-pill-pending"><i class="fa fa-clock"></i> <%= language.Pending || "Pending" %></span>';
+          }
+        }
+      ];
+
+      dtColumns.push({
         data: null,
         orderable: false,
         searchable: false,
-        render: function (data, type, row, meta) {
-          return meta.settings._iDisplayStart + meta.row + 1;
-        }
-      },
-      {
-        data: 'name',
-        render: function (data, type, row) {
-                  const displayName = (row.last_name && row.first_name)
-                    ? `${escapeHtml(row.last_name)}, ${escapeHtml(row.first_name)}`
-                    : escapeHtml(data || row.first_name || row.last_name || '');
-                  const usernameHtml = row.username
-                    ? `<div class="text-xs text-muted fw-normal"><i class="fa fa-at me-1 opacity-75"></i>${escapeHtml(row.username)}</div>`
-                    : '';
-                  return `<div class="fw-bold text-dark">${displayName}</div>`;
-        }
-      },
-      {
-        data: 'number',
-        render: function (data, type, row) {
-          return `<div class="fw-semibold text-dark">${escapeHtml(row.number || '')}</div>`;
-        }
-      },
-      {
-        data: 'customer_type',
-        render: function (data, type, row) {
-          const typeName = escapeHtml(row.customer_type || data || 'Counter • Counter');
-          const code = escapeHtml(row.customer_type_code || 'C • C');
-          const desc = escapeHtml(row.customer_type_description || '');
-
-          return `<span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-bold px-2 py-1">${code}</span>`;
-        }
-      },
-      {
-        data: 'store',
-        visible: isMasterMultistore,
-        render: function (data) {
-          return `<span class="badge bg-light text-dark px-2 py-1">${escapeHtml(data) || '—'}</span>`;
-        }
-      },
-      {
-        data: 'approved',
-        render: function (data) {
-          if (data === 1) {
-            return '<span class="badge-status-pill badge-pill-completed"><i class="fa fa-check-circle"></i> <%= language.Approved || "Approved" %></span>';
+        className: 'text-center',
+        render: function(data, type, row) {
+          const custDisplayName = (row.last_name && row.first_name) ?
+            `${row.last_name}, ${row.first_name}` :
+            (row.name || row.first_name || row.last_name || '');
+          let html = '<div class="tbl-action-group justify-content-center">';
+          if (Number(row.approved) !== 1 && (row.canEdit || row.canResetCredentials)) {
+            html += `
+    <button type="button" class="btn-dt-action btn-approve-customer text-success border-success-subtle"
+            data-bs-toggle="modal" data-bs-target="#approveCustomerModal"
+            data-id="${row.id}"
+            data-name="${escapeHtml(custDisplayName)}"
+            data-number="${escapeHtml(row.number || '')}"
+            data-username="${escapeHtml(row.username || '')}"
+            data-store-id="${escapeHtml(row.store_id || '')}"
+            data-zipcode="${escapeHtml(row.zipcode || '')}"
+            data-customer-type="${escapeHtml(row.raw_customer_type || row.customer_type || '')}"
+            data-comm-pref="${row.communication_preference_id || ''}"
+            title="Approve &amp; Create Account">
+      <i class="fa fa-user-check"></i>
+    </button>`;
           }
-          return '<span class="badge-status-pill badge-pill-pending"><i class="fa fa-clock"></i> <%= language.Pending || "Pending" %></span>';
-        }
-      }
-    ];
-
-    dtColumns.push({
-      data: null,
-      orderable: false,
-      searchable: false,
-      className: 'text-center',
-      render: function (data, type, row) {
-        const custDisplayName = (row.last_name && row.first_name)
-          ? `${row.last_name}, ${row.first_name}`
-          : (row.name || row.first_name || row.last_name || '');
-        let html = '<div class="tbl-action-group justify-content-center">';
-        html += `
+          html += `
     <button type="button" class="btn-dt-action btn-view btn-view-customer"
             data-bs-toggle="modal" data-bs-target="#customerDetailsModal"
             data-id="${row.id}"
@@ -855,14 +1203,15 @@
             title="<%= language.View_Complete_Details || 'View Complete Details' %>">
       <i class="fa fa-eye"></i>
     </button>`;
-        if (row.canEdit) {
-          html += `
+          if (row.canEdit) {
+            html += `
     <a href="#" class="btn-dt-action btn-edit btn-edit-customer"
         data-bs-toggle="modal" data-bs-target="#coustomer"
         data-id="${row.id}"
         data-name="${escapeHtml(row.name)}"
-               data-first-name="${escapeHtml(row.first_name || '')}"
-               data-last-name="${escapeHtml(row.last_name || '')}"
+        data-first-name="${escapeHtml(row.first_name || '')}"
+        data-last-name="${escapeHtml(row.last_name || '')}"
+        data-username="${escapeHtml(row.username || '')}"
         data-number="${escapeHtml(row.number)}"
         data-email="${escapeHtml(row.email)}"
         data-address="${escapeHtml(row.address || '')}"
@@ -881,9 +1230,9 @@
         title="<%= language.Edit || 'Edit' %>">
       <i class="fas fa-pencil-alt"></i>
     </a>`;
-        }
-        if (row.canResetCredentials) {
-          html += `
+          }
+          if (row.canResetCredentials) {
+            html += `
     <button type="button" class="btn-dt-action btn-credentials btn-credentials-customer"
             data-bs-toggle="modal" data-bs-target="#customerCredentialsModal"
             data-id="${row.id}"
@@ -892,15 +1241,15 @@
             title="<%= language.Update_Credentials || 'Update Username & Password' %>">
       <i class="fa fa-key"></i>
     </button>`;
-        }
-        if (row.transiction > 0) {
-          html += `
+          }
+          if (row.transiction > 0) {
+            html += `
     <a href="/coustomer/ledger/${row.id}" class="btn-dt-action btn-info" title="<%= language.Ledger || 'Customer Ledger' %>">
       <i class="fas fa-book-open"></i>
     </a>`;
-        }
-        if (row.canDelete) {
-          html += `
+          }
+          if (row.canDelete) {
+            html += `
     <button type="button" class="btn-dt-action btn-delete btn-delete-customer"
             data-bs-toggle="modal" data-bs-target="#deleteCustomerModal"
                     data-id="${row.id}"
@@ -910,424 +1259,648 @@
             title="<%= language.Delete || 'Delete' %>">
       <i class="fa fa-trash"></i>
     </button>`;
+          }
+          html += '</div>';
+          return html;
         }
-        html += '</div>';
-        return html;
+      });
+
+      window.customerTable = window.initServerDataTable('#server_customer_table', {
+        ajaxUrl: '/coustomer/list/data',
+        columns: dtColumns,
+        order: [
+          [0, 'desc']
+        ],
+        searchInput: '#dtCustomerSearch',
+        pageLengthSelect: '#dtCustomerPageLength',
+        filterElements: {
+          customer_type: '#dtCustomerType',
+          status_filter: '#dtCustomerStatus',
+          store_filter: '#dtCustomerStore'
+        }
+      });
+    });
+
+    $('#addcoustomer').on('shown.bs.modal', function() {
+      if ($('#Customer_add').length) {
+        $('#Customer_add').select2({
+          dropdownParent: $('#addcoustomer'),
+          placeholder: 'Select Store(s)',
+          width: '100%',
+          allowClear: true
+        });
       }
     });
 
-    window.customerTable = window.initServerDataTable('#server_customer_table', {
-      ajaxUrl: '/coustomer/list/data',
-      columns: dtColumns,
-      order: [[0, 'desc']],
-      searchInput: '#dtCustomerSearch',
-      pageLengthSelect: '#dtCustomerPageLength',
-      filterElements: {
-        customer_type: '#dtCustomerType',
-        status_filter: '#dtCustomerStatus',
-        store_filter: '#dtCustomerStore'
-      }
-    });
-  });
+    // Always set digits-only phone number as unchangeable username and initial password
+    function syncAddCustomerCredentials() {
+      const digitsOnly = String($('#add_cust_number').val() || '').replace(/\D/g, '');
+      $('#add_cust_username').val(digitsOnly);
+      $('#add_cust_password').val(digitsOnly);
+    }
 
-  $('#addcoustomer').on('shown.bs.modal', function () {
-    if ($('#Customer_add').length) {
-      $('#Customer_add').select2({
-        dropdownParent: $('#addcoustomer'),
-        placeholder: 'Select Store(s)',
-        width: '100%',
-        allowClear: true
+    $('#add_cust_number').on('input change', syncAddCustomerCredentials);
+
+    $('#addcoustomer').on('show.bs.modal', function() {
+      const formEl = document.getElementById('add_coustomer_form');
+      if (formEl) formEl.reset();
+      $('#add_cust_username').val('');
+      $('#add_cust_password').val('').attr('type', 'password');
+      $('#addcoustomer .btn-toggle-cred-pw i').removeClass('fa-eye-slash').addClass('fa-eye');
+    });
+
+    function fillEditCustomerModal(fields) {
+      const id = fields.id || '';
+      let firstName = fields.first_name || '';
+      let lastName = fields.last_name || '';
+      if (!firstName && !lastName) {
+        const rawName = fields.name || '';
+        if (rawName.includes(',')) {
+          const parts = rawName.split(',');
+          lastName = parts[0].trim();
+          firstName = parts.slice(1).join(',').trim();
+        } else {
+          const parts = rawName.trim().split(/\s+/);
+          if (parts.length > 1) {
+            firstName = parts[0];
+            lastName = parts.slice(1).join(' ');
+          } else {
+            firstName = rawName;
+            lastName = '';
+          }
+        }
+      }
+      $('#first_name').val(firstName);
+      $('#last_name').val(lastName);
+      $('#number').val(fields.number || '');
+      $('#email').val(fields.email || '');
+      $('#address').val(fields.address || '');
+      $('#city').val(fields.city || '');
+      $('#state').val(fields.state || '');
+      $('#zipcode').val(fields.zipcode || '');
+      $('#memo').val(fields.memo || '');
+      $('#edit_dob').val(fields.dob || '');
+      $('#edit_customer_type').val(fields.customer_type || 'Counter • Counter');
+      $('#edit_communication_preference').val(fields.communication_preference_id || '');
+      const existingUsername = (fields.username || '').trim();
+      const digitsOnlyEditPhone = String(fields.number || '').replace(/\D/g, '');
+      if (existingUsername) {
+        $('#edit_cust_username').val(existingUsername);
+        $('#edit_cust_username_help').text('Username cannot be changed.');
+      } else {
+        $('#edit_cust_username').val(digitsOnlyEditPhone || String(fields.number || '').trim());
+        $('#edit_cust_username_help').text('Pending approval: will be set as username & initial password (digits-only phone) when approved.');
+      }
+      $('#tax').val(fields.taxnumber || '');
+      $('#coustomer_form').attr('action', id ? ('/coustomer/update/' + id) : '/coustomer/update/');
+      $('#Approved').prop('checked', String(fields.approved) === '1');
+      $('#active').prop('checked', String(fields.active) === '0');
+      $('#customroll').val(fields.roll_id || '');
+    }
+
+    function populateEditModalFromButton(triggerEl) {
+      const $btn = $(triggerEl).closest('.btn-edit-customer, [data-bs-target="#coustomer"], a, button');
+      if (!$btn.length || !$btn.attr('data-id')) return;
+      fillEditCustomerModal({
+        id: $btn.attr('data-id'),
+        name: $btn.attr('data-name') || '',
+        first_name: $btn.attr('data-first-name') || '',
+        last_name: $btn.attr('data-last-name') || '',
+        username: $btn.attr('data-username') || '',
+        number: $btn.attr('data-number') || '',
+        email: $btn.attr('data-email') || '',
+        address: $btn.attr('data-address') || $btn.attr('data-addresh') || '',
+        city: $btn.attr('data-city') || '',
+        state: $btn.attr('data-state') || '',
+        zipcode: $btn.attr('data-zipcode') || '',
+        memo: $btn.attr('data-memo') || '',
+        dob: $btn.attr('data-dob') || '',
+        customer_type: $btn.attr('data-customer-type') || 'Counter • Counter',
+        communication_preference_id: $btn.attr('data-comm-pref') || '',
+        taxnumber: $btn.attr('data-tax') || '',
+        approved: $btn.attr('data-approved'),
+        active: $btn.attr('data-active'),
+        roll_id: $btn.attr('data-roll') || ''
       });
     }
-  });
 
-  // Automatically set phone number as default username and password
-  $('#add_cust_number').on('input', function () {
-    const phoneVal = $(this).val();
-    const $username = $('#add_cust_username');
-    const $password = $('#add_cust_password');
-    if (!$username.data('manual-edit') || $username.val() === '') {
-      $username.val(phoneVal);
-    }
-    if (!$password.data('manual-edit') || $password.val() === '') {
-      $password.val(phoneVal);
-    }
-  });
+    $(document).on('click', '.btn-edit-customer', function() {
+      populateEditModalFromButton(this);
+    });
 
-  $('#add_cust_username').on('input', function () {
-    $(this).data('manual-edit', true);
-  });
+    $('#coustomer').on('show.bs.modal', function(e) {
+      if (e.relatedTarget) {
+        populateEditModalFromButton(e.relatedTarget);
+      }
+    });
 
-  $('#add_cust_password').on('input', function () {
-    $(this).data('manual-edit', true);
-  });
+    $('#coustomer_form').on('submit', function(e) {
+      const action = $(this).attr('action');
+      if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
+        e.preventDefault();
+        alert('Invalid destination: please re-open the dialog and try again.');
+        return false;
+      }
+    });
 
-  $('#addcoustomer').on('show.bs.modal', function () {
-    $('#add_cust_username').removeData('manual-edit');
-    $('#add_cust_password').removeData('manual-edit');
-  });
+    // Approve & Activate Pending Customer Modal
+    function populateApproveCustomerModal(triggerEl) {
+      const $btn = $(triggerEl).closest('.btn-approve-customer, [data-bs-target="#approveCustomerModal"], button, a');
+      const custId = $btn.attr('data-id') || '';
+      const custName = $btn.attr('data-name') || '';
+      const custPhone = ($btn.attr('data-number') || '').trim();
+      const custZip = ($btn.attr('data-zipcode') || '').trim();
+      const custStoreId = ($btn.attr('data-store-id') || '').trim();
+      const custTypeRaw = ($btn.attr('data-customer-type') || '').trim();
+      const custCommPref = ($btn.attr('data-comm-pref') || '').trim();
+      const existingUsername = ($btn.attr('data-username') || '').trim();
+      const digitsOnly = custPhone.replace(/\D/g, '');
+      const defaultCred = digitsOnly || custPhone;
 
-  function fillEditCustomerModal(fields) {
-    const id = fields.id || '';
-    let firstName = fields.first_name || '';
-    let lastName = fields.last_name || '';
-    if (!firstName && !lastName) {
-      const rawName = fields.name || '';
-      if (rawName.includes(',')) {
-        const parts = rawName.split(',');
-        lastName = parts[0].trim();
-        firstName = parts.slice(1).join(',').trim();
+      $('#approveCustName').text(custName || ('#' + custId));
+      $('#approveCustPhone').text(custPhone || 'No Phone');
+      if (custZip) {
+        $('#approveCustZip').text('Zip: ' + custZip).removeClass('d-none');
       } else {
-        const parts = rawName.trim().split(/\s+/);
-        if (parts.length > 1) {
-          firstName = parts[0];
-          lastName = parts.slice(1).join(' ');
-        } else {
-          firstName = rawName;
-          lastName = '';
-        }
+        $('#approveCustZip').text('').addClass('d-none');
       }
-    }
-    $('#first_name').val(firstName);
-    $('#last_name').val(lastName);
-    $('#number').val(fields.number || '');
-    $('#email').val(fields.email || '');
-    $('#address').val(fields.address || '');
-    $('#city').val(fields.city || '');
-    $('#state').val(fields.state || '');
-    $('#zipcode').val(fields.zipcode || '');
-    $('#memo').val(fields.memo || '');
-    $('#edit_dob').val(fields.dob || '');
-    $('#edit_customer_type').val(fields.customer_type || 'Counter • Counter');
-    $('#edit_communication_preference').val(fields.communication_preference_id || '');
-    $('#tax').val(fields.taxnumber || '');
-    $('#coustomer_form').attr('action', id ? ('/coustomer/update/' + id) : '/coustomer/update/');
-    $('#Approved').prop('checked', String(fields.approved) === '1');
-    $('#active').prop('checked', String(fields.active) === '0');
-    $('#customroll').val(fields.roll_id || '');
-  }
 
-  $(document).on('click', '.btn-edit-customer', function () {
-    const $btn = $(this);
-    fillEditCustomerModal({
-      id: $btn.attr('data-id'),
-      name: $btn.attr('data-name') || '',
-      first_name: $btn.attr('data-first-name') || '',
-      last_name: $btn.attr('data-last-name') || '',
-      number: $btn.attr('data-number') || '',
-      email: $btn.attr('data-email') || '',
-      address: $btn.attr('data-address') || $btn.attr('data-addresh') || '',
-      city: $btn.attr('data-city') || '',
-      state: $btn.attr('data-state') || '',
-      zipcode: $btn.attr('data-zipcode') || '',
-      memo: $btn.attr('data-memo') || '',
-      dob: $btn.attr('data-dob') || '',
-      customer_type: $btn.attr('data-customer-type') || 'Counter • Counter',
-      communication_preference_id: $btn.attr('data-comm-pref') || '',
-      taxnumber: $btn.attr('data-tax') || '',
-      approved: $btn.attr('data-approved'),
-      active: $btn.attr('data-active'),
-      roll_id: $btn.attr('data-roll') || ''
-    });
-  });
-
-  $('#coustomer_form').on('submit', function (e) {
-    const action = $(this).attr('action');
-    if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
-      e.preventDefault();
-      alert('Invalid destination: please re-open the dialog and try again.');
-      return false;
-    }
-  });
-
-  $(document).on('click', '.btn-delete-customer', function () {
-    const custId = $(this).attr('data-id');
-            const firstName = $(this).attr('data-first-name') || '';
-            const lastName = $(this).attr('data-last-name') || '';
-            const custName = (lastName && firstName)
-              ? `${lastName}, ${firstName}`
-              : ($(this).attr('data-name') || '');
-    $('#deleteCustomerModalName').text(custName || '');
-    $('#deleteCustomerConfirmBtn').attr('href', '/coustomer/delete/' + custId);
-  });
-
-  function populateCustomerCredentialsModal(triggerEl) {
-    const $btn = $(triggerEl).closest('.btn-credentials-customer, [data-bs-target="#customerCredentialsModal"], button, a');
-    const custId = $btn.attr('data-id') || '';
-    const custName = $btn.attr('data-name') || '';
-    const custUsername = $btn.attr('data-username') || '';
-
-    $('#credCustomerName').text(custName || ('#' + custId));
-    $('#cred_username').val(custUsername);
-    $('#cred_new_password').val('').attr('type', 'password');
-    $('#cred_confirm_password').val('').attr('type', 'password');
-    $('.btn-toggle-cred-pw i').removeClass('fa-eye-slash').addClass('fa-eye');
-    $('#credMatchFeedback').html('');
-    $('#credErrorAlert').addClass('d-none').text('');
-    $('#customer_credentials_form').attr('action', custId ? ('/coustomer/update-credentials/' + custId) : '/coustomer/update-credentials/');
-  }
-
-  $(document).on('click', '.btn-credentials-customer', function () {
-    populateCustomerCredentialsModal(this);
-  });
-
-  $('#customerCredentialsModal').on('show.bs.modal', function (e) {
-    if (e.relatedTarget) {
-      populateCustomerCredentialsModal(e.relatedTarget);
-    }
-  });
-
-  $(document).on('click', '.btn-toggle-cred-pw', function () {
-    const targetId = $(this).attr('data-target');
-    const $input = $('#' + targetId);
-    const $icon = $(this).find('i');
-    if (!$input.length) return;
-    if ($input.attr('type') === 'password') {
-      $input.attr('type', 'text');
-      $icon.removeClass('fa-eye').addClass('fa-eye-slash');
-    } else {
-      $input.attr('type', 'password');
-      $icon.removeClass('fa-eye-slash').addClass('fa-eye');
-    }
-  });
-
-  function updateCredPasswordMatch() {
-    const p1 = $('#cred_new_password').val() || '';
-    const p2 = $('#cred_confirm_password').val() || '';
-    const $fb = $('#credMatchFeedback');
-    if (!p1 && !p2) {
-      $fb.html('');
-      return;
-    }
-    if (p1.length > 0 && p1.length < 6) {
-      $fb.html('<span class="text-warning"><i class="fa fa-exclamation-triangle me-1"></i>Minimum 6 characters required.</span>');
-      return;
-    }
-    if (p2.length === 0) {
-      $fb.html('');
-      return;
-    }
-    if (p1 === p2) {
-      $fb.html('<span class="text-success"><i class="fa fa-check-circle me-1"></i>Passwords match.</span>');
-    } else {
-      $fb.html('<span class="text-danger"><i class="fa fa-times-circle me-1"></i>Passwords do not match.</span>');
-    }
-  }
-
-  $('#cred_new_password, #cred_confirm_password').on('input', updateCredPasswordMatch);
-
-  $('#customer_credentials_form').on('submit', function (e) {
-    e.preventDefault();
-
-    const $form = $(this);
-    const action = $form.attr('action');
-    const $err = $('#credErrorAlert');
-    const $saveBtn = $('#btnSaveCredentials');
-
-    $err.addClass('d-none').text('');
-
-    if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
-      $err.text('Invalid destination: please close and re-open this dialog.').removeClass('d-none');
-      return false;
-    }
-
-    const username = ($('#cred_username').val() || '').trim();
-    const newPassword = $('#cred_new_password').val() || '';
-    const confirmPassword = $('#cred_confirm_password').val() || '';
-
-    if (!username) {
-      $err.text('Username is required and cannot be blank.').removeClass('d-none');
-      $('#cred_username').focus();
-      return false;
-    }
-
-    if (newPassword.length > 0 || confirmPassword.length > 0) {
-      if (newPassword.length < 6) {
-        $err.text('New password must be at least 6 characters long.').removeClass('d-none');
-        $('#cred_new_password').focus();
-        return false;
-      }
-      if (newPassword !== confirmPassword) {
-        $err.text('New password and confirm password do not match.').removeClass('d-none');
-        $('#cred_confirm_password').focus();
-        return false;
-      }
-    }
-
-    const originalBtnHtml = $saveBtn.html();
-    $saveBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
-
-    $.ajax({
-      type: 'POST',
-      url: action,
-      data: {
-        username: username,
-        new_password: newPassword,
-        confirm_password: confirmPassword
-      },
-      dataType: 'json',
-      success: function (res) {
-        if (res && res.success) {
-          const modalEl = document.getElementById('customerCredentialsModal');
-          if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-          } else {
-            $('#customerCredentialsModal').modal('hide');
-          }
-          if (typeof toastr !== 'undefined') {
-            toastr.success(res.message || 'Customer credentials updated successfully.');
-          }
-          if (window.customerTable && typeof window.customerTable.ajax === 'object') {
-            window.customerTable.ajax.reload(null, false);
-          }
-        } else {
-          $err.text((res && res.message) || 'Failed to update credentials.').removeClass('d-none');
-        }
-      },
-      error: function (xhr) {
-        const msg = (xhr.responseJSON && xhr.responseJSON.message)
-          ? xhr.responseJSON.message
-          : 'Unable to update credentials. Please check your input and try again.';
-        $err.text(msg).removeClass('d-none');
-      },
-      complete: function () {
-        $saveBtn.prop('disabled', false).html(originalBtnHtml);
-      }
-    });
-  });
-
-  // Customer Complete Details Popup Logic
-  let activeDetailCustomer = null;
-  let custDetailRequestSeq = 0;
-
-  function formatCustomerDisplayDate(rawStr, includeTime) {
-    if (!rawStr) return 'Not Provided';
-    const str = String(rawStr).trim();
-    if (!str || str.startsWith('0000-00-00')) return 'Not Provided';
-    const datePart = str.slice(0, 10);
-    const parts = datePart.split('-');
-    if (parts.length !== 3) return str;
-    const yr = parseInt(parts[0], 10);
-    const mo = parseInt(parts[1], 10) - 1;
-    const dy = parseInt(parts[2], 10);
-    if (Number.isNaN(yr) || Number.isNaN(mo) || Number.isNaN(dy)) return str;
-
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const formattedDate = `${months[mo] || parts[1]} ${String(dy).padStart(2, '0')}, ${yr}`;
-    if (!includeTime) {
-      return `${formattedDate} (${datePart})`;
-    }
-    const timePart = str.length >= 16 ? str.slice(11, 19) : '';
-    if (!timePart) return formattedDate;
-    const tParts = timePart.split(':');
-    let hh = parseInt(tParts[0], 10);
-    const mm = tParts[1] || '00';
-    if (Number.isNaN(hh)) return formattedDate;
-    const ampm = hh >= 12 ? 'PM' : 'AM';
-    hh = hh % 12 || 12;
-    return `${formattedDate} • ${hh}:${mm} ${ampm}`;
-  }
-
-  function formatDetailMoney(amountStr, symbol, placement) {
-    const val = Number(amountStr || 0).toFixed(2);
-    const sym = symbol || '$';
-    return Number(placement) === 1 ? `${val} ${sym}` : `${sym}${val}`;
-  }
-
-  function populateCustomerDetailsModal(triggerEl) {
-    const $btn = $(triggerEl).closest('.btn-view-customer, [data-bs-target="#customerDetailsModal"], button, a');
-    const custId = $btn.attr('data-id') || '';
-    if (!custId) return;
-
-    activeDetailCustomer = null;
-    const seq = ++custDetailRequestSeq;
-
-    $('#cd_loading').removeClass('d-none');
-    $('#cd_content').addClass('d-none');
-    $('#cd_error').addClass('d-none').text('');
-    $('#cd_btn_ledger').addClass('d-none').attr('href', '#');
-    $('#cd_btn_edit').addClass('d-none');
-    $('#cd_footer_since').text('—');
-
-    $.ajax({
-      type: 'GET',
-      url: `/coustomer/detail/${encodeURIComponent(custId)}`,
-      dataType: 'json',
-      success: function (res) {
-        if (seq !== custDetailRequestSeq) return;
-        if (!res || !res.success || !res.customer) {
-          $('#cd_loading').addClass('d-none');
-          $('#cd_error').text((res && res.message) || 'Failed to load customer details.').removeClass('d-none');
-          return;
-        }
-
-        const c = res.customer;
-        const st = c.stats || {};
-        activeDetailCustomer = c;
-
-        $('#cd_name').text(c.name || '—');
-        $('#cd_id_badge').text(`ID #${c.id}`);
-        $('#cd_header_username').text(c.username || 'N/A');
-        $('#cd_header_store').text(c.store_name || 'Unassigned');
-
-        const typeLabel = c.customer_type_code
-          ? `${c.customer_type_code} (${c.customer_type || ''})`
-          : (c.customer_type || 'Counter • Counter');
-        $('#cd_type_badge').text(c.customer_type_code || c.customer_type || 'C • C').attr('title', c.customer_type_description || typeLabel);
-
-        const $status = $('#cd_status_badge');
-        if (Number(c.approved) === 1) {
-          $status.removeClass('badge-pill-pending').addClass('badge-pill-completed')
-            .html('<i class="fa fa-check-circle"></i> <%= language.Approved || "Approved" %>');
-        } else {
-          $status.removeClass('badge-pill-completed').addClass('badge-pill-pending')
-            .html('<i class="fa fa-clock"></i> <%= language.Pending || "Pending" %>');
-        }
-
-        $('#cd_stat_orders').text(st.total_orders ?? 0);
-        $('#cd_stat_spent').text(formatDetailMoney(st.total_spent, res.currency_symbol, res.currency_placement));
-        $('#cd_stat_balance').text(formatDetailMoney(st.balance_due, res.currency_symbol, res.currency_placement));
-        $('#cd_stat_last_order').text(st.last_order_date ? formatCustomerDisplayDate(st.last_order_date, false).split(' (')[0] : 'No Orders');
-
-        $('#cd_number').text(c.number || 'Not Provided');
-        $('#cd_email').text(c.email || 'Not Provided');
-        $('#cd_username').text(c.username || 'Not Provided');
-        $('#cd_customer_type').text(typeLabel);
-        $('#cd_communication_preference').text(c.communication_preference_name || 'Not Set');
-        $('#cd_store').text(c.store_name || 'Not Assigned');
-
-        $('#cd_last_name').text(c.last_name || '—');
-        $('#cd_first_name').text(c.first_name || '—');
-        $('#cd_dob').text(formatCustomerDisplayDate(c.dob, false));
-        const regText = formatCustomerDisplayDate(c.created_at, true);
-        $('#cd_created_at').text(regText);
-        $('#cd_footer_since').text(regText);
-        $('#cd_taxnumber').text(c.taxnumber || 'Not Provided');
-
-        $('#cd_address').text(c.address || 'Not Provided');
-        $('#cd_city').text(c.city || '—');
-        $('#cd_state').text(c.state || '—');
-        $('#cd_zipcode').text(c.zipcode || '—');
-        $('#cd_full_address').text(c.full_address || 'Not Provided');
-
-        $('#cd_memo').text(c.memo || 'No memo recorded.');
-
-        // Populate Communication Logs
-        const logs = c.communication_logs || [];
-        $('#cd_comm_logs_count').text(logs.length);
-        const $tbody = $('#cd_comm_logs_tbody');
-        $tbody.empty();
-        if (logs.length > 0) {
-          logs.forEach(function(l) {
-            let statusBadge = '<span class="badge bg-secondary-subtle text-secondary">Skipped</span>';
-            if (l.status === 'sent') {
-              statusBadge = '<span class="badge bg-success-subtle text-success">Sent</span>';
-            } else if (l.status === 'failed') {
-              statusBadge = '<span class="badge bg-danger-subtle text-danger" title="' + (l.error_message || '') + '">Failed</span>';
+      // Pre-select Store if dropdown is present (Master multi-store)
+      // Matches existing store_ID first, otherwise auto-suggests a store covering the customer's zip code
+      const $storeSel = $('#approve_store_id');
+      if ($storeSel.length) {
+        if (custStoreId && $storeSel.find('option[value="' + custStoreId + '"]').length) {
+          $storeSel.val(custStoreId);
+        } else if (custZip) {
+          let zipMatchedStoreId = '';
+          const normCustZip = custZip.toLowerCase();
+          $storeSel.find('option').each(function() {
+            const zipsRaw = String($(this).attr('data-service-zips') || '');
+            if (!zipsRaw) return;
+            const tokens = zipsRaw.split(/[,;\n]+/).map(function(z) { return z.trim().toLowerCase(); }).filter(Boolean);
+            if (tokens.indexOf(normCustZip) !== -1) {
+              zipMatchedStoreId = $(this).val();
+              return false;
             }
-            const orderLink = l.order_code ? `<a href="/order/view/${l.order_id}" class="fw-bold font-monospace">#${l.order_code}</a>` : '—';
-            const channelIcon = l.channel === 'whatsapp' ? '<i class="fab fa-whatsapp text-success me-1"></i>' : (l.channel === 'email' ? '<i class="fa fa-envelope text-primary me-1"></i>' : '<i class="fa fa-comment text-info me-1"></i>');
-            $tbody.append(`
+          });
+          $storeSel.val(zipMatchedStoreId || '');
+        } else {
+          $storeSel.val('');
+        }
+      }
+
+      // Pre-select Customer Preference (existing value or default Route • Route)
+      const $typeSel = $('#approve_customer_type');
+      if ($typeSel.length) {
+        let matchedType = false;
+        const normalizedTarget = custTypeRaw.replace(/\s*&\s*/g, ' • ').toLowerCase();
+        if (normalizedTarget) {
+          $typeSel.find('option').each(function() {
+            const optNorm = String($(this).val() || '').replace(/\s*&\s*/g, ' • ').toLowerCase();
+            if (optNorm === normalizedTarget) {
+              $typeSel.val($(this).val());
+              matchedType = true;
+              return false;
+            }
+          });
+        }
+        if (!matchedType) {
+          let routeDefault = null;
+          $typeSel.find('option').each(function() {
+            const optNorm = String($(this).val() || '').replace(/\s*&\s*/g, ' • ').toLowerCase();
+            if (optNorm === 'route • route') {
+              routeDefault = $(this).val();
+              return false;
+            }
+          });
+          if (routeDefault) {
+            $typeSel.val(routeDefault);
+          } else {
+            $typeSel.prop('selectedIndex', 0);
+          }
+        }
+      }
+
+      // Pre-select Communication Preference (existing value or default Email)
+      const $commSel = $('#approve_comm_pref_id');
+      if ($commSel.length) {
+        if (custCommPref && $commSel.find('option[value="' + custCommPref + '"]').length) {
+          $commSel.val(custCommPref);
+        } else {
+          let emailOptVal = '';
+          $commSel.find('option').each(function() {
+            const c = String($(this).attr('data-code') || '').toLowerCase();
+            const n = String($(this).attr('data-name') || '').toLowerCase();
+            if (c === 'email' || n === 'email') {
+              emailOptVal = $(this).val();
+              return false;
+            }
+          });
+          $commSel.val(emailOptVal || '');
+        }
+      }
+
+      $('#approve_username').val(existingUsername || defaultCred);
+      $('#approve_password').val(defaultCred).attr('type', 'password');
+      $('#approveCustomerModal .btn-toggle-cred-pw i').removeClass('fa-eye-slash').addClass('fa-eye');
+      $('#approveErrorAlert').addClass('d-none').text('');
+      $('#approve_customer_form').attr('action', custId ? ('/coustomer/approve/' + custId) : '/coustomer/approve/');
+    }
+
+    $(document).on('click', '.btn-approve-customer', function() {
+      populateApproveCustomerModal(this);
+    });
+
+    $('#approveCustomerModal').on('show.bs.modal', function(e) {
+      if (e.relatedTarget) {
+        populateApproveCustomerModal(e.relatedTarget);
+      }
+    });
+
+    $('#approve_customer_form').on('submit', function(e) {
+      e.preventDefault();
+      const $form = $(this);
+      const action = $form.attr('action');
+      const $err = $('#approveErrorAlert');
+      const $btn = $('#btnConfirmApproveCustomer');
+
+      $err.addClass('d-none').text('');
+
+      if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
+        $err.text('Invalid destination: please close and re-open this dialog.').removeClass('d-none');
+        return false;
+      }
+
+      const $storeSel = $('#approve_store_id');
+      const storeIdVal = $storeSel.length ? ($storeSel.val() || '').trim() : '';
+      if ($storeSel.length && !storeIdVal) {
+        $err.text('Please select a store location for this customer.').removeClass('d-none');
+        $storeSel.focus();
+        return false;
+      }
+
+      const customerTypeVal = ($('#approve_customer_type').val() || '').trim();
+      if (!customerTypeVal) {
+        $err.text('Please select a customer preference (intake & dispatch).').removeClass('d-none');
+        $('#approve_customer_type').focus();
+        return false;
+      }
+
+      const commPrefVal = ($('#approve_comm_pref_id').val() || '').trim();
+      if ($('#approve_comm_pref_id option').length > 1 && !commPrefVal) {
+        $err.text('Please select a communication preference.').removeClass('d-none');
+        $('#approve_comm_pref_id').focus();
+        return false;
+      }
+
+      const initialPassword = ($('#approve_password').val() || '').trim();
+      if (!initialPassword) {
+        $err.text('Initial password is required to activate this customer account.').removeClass('d-none');
+        $('#approve_password').focus();
+        return false;
+      }
+
+      const origHtml = $btn.html();
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Approving...');
+
+      const postData = {
+        customer_type: customerTypeVal,
+        communication_preference_id: commPrefVal,
+        initial_password: initialPassword
+      };
+      if ($storeSel.length) {
+        postData.store_id = storeIdVal;
+      }
+
+      $.ajax({
+        type: 'POST',
+        url: action,
+        data: postData,
+        dataType: 'json',
+        success: function(res) {
+          if (res && res.success) {
+            const modalEl = document.getElementById('approveCustomerModal');
+            if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+              bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            } else {
+              $('#approveCustomerModal').modal('hide');
+            }
+            if (typeof toastr !== 'undefined') {
+              toastr.success(res.message || 'Customer approved and account activated.');
+            }
+            if (window.customerTable && typeof window.customerTable.ajax === 'object') {
+              window.customerTable.ajax.reload(null, false);
+            }
+            const custBadge = document.getElementById('sidebar_pending_customers_badge');
+            if (custBadge) {
+              const nextCnt = Math.max(0, (parseInt(custBadge.textContent, 10) || 0) - 1);
+              custBadge.textContent = String(nextCnt);
+              if (nextCnt <= 0) custBadge.classList.add('d-none');
+            }
+          } else {
+            $err.text((res && res.message) || 'Failed to approve customer.').removeClass('d-none');
+          }
+        },
+        error: function(xhr) {
+          const msg = (xhr.responseJSON && xhr.responseJSON.message)
+            ? xhr.responseJSON.message
+            : 'Unable to approve customer. Please try again.';
+          $err.text(msg).removeClass('d-none');
+        },
+        complete: function() {
+          $btn.prop('disabled', false).html(origHtml);
+        }
+      });
+    });
+
+    $(document).on('click', '.btn-delete-customer', function() {
+      const custId = $(this).attr('data-id');
+      const firstName = $(this).attr('data-first-name') || '';
+      const lastName = $(this).attr('data-last-name') || '';
+      const custName = (lastName && firstName) ?
+        `${lastName}, ${firstName}` :
+        ($(this).attr('data-name') || '');
+      $('#deleteCustomerModalName').text(custName || '');
+      $('#deleteCustomerConfirmBtn').attr('href', '/coustomer/delete/' + custId);
+    });
+
+    function populateCustomerCredentialsModal(triggerEl) {
+      const $btn = $(triggerEl).closest('.btn-credentials-customer, [data-bs-target="#customerCredentialsModal"], button, a');
+      const custId = $btn.attr('data-id') || '';
+      const custName = $btn.attr('data-name') || '';
+      const custUsername = $btn.attr('data-username') || '';
+
+      $('#credCustomerName').text(custName || ('#' + custId));
+      $('#cred_username').val(custUsername);
+      $('#cred_new_password').val('').attr('type', 'password');
+      $('#cred_confirm_password').val('').attr('type', 'password');
+      $('.btn-toggle-cred-pw i').removeClass('fa-eye-slash').addClass('fa-eye');
+      $('#credMatchFeedback').html('');
+      $('#credErrorAlert').addClass('d-none').text('');
+      $('#customer_credentials_form').attr('action', custId ? ('/coustomer/update-credentials/' + custId) : '/coustomer/update-credentials/');
+    }
+
+    $(document).on('click', '.btn-credentials-customer', function() {
+      populateCustomerCredentialsModal(this);
+    });
+
+    $('#customerCredentialsModal').on('show.bs.modal', function(e) {
+      if (e.relatedTarget) {
+        populateCustomerCredentialsModal(e.relatedTarget);
+      }
+    });
+
+    $(document).on('click', '.btn-toggle-cred-pw', function() {
+      const targetId = $(this).attr('data-target');
+      const $input = $('#' + targetId);
+      const $icon = $(this).find('i');
+      if (!$input.length) return;
+      if ($input.attr('type') === 'password') {
+        $input.attr('type', 'text');
+        $icon.removeClass('fa-eye').addClass('fa-eye-slash');
+      } else {
+        $input.attr('type', 'password');
+        $icon.removeClass('fa-eye-slash').addClass('fa-eye');
+      }
+    });
+
+    function updateCredPasswordMatch() {
+      const p1 = $('#cred_new_password').val() || '';
+      const p2 = $('#cred_confirm_password').val() || '';
+      const $fb = $('#credMatchFeedback');
+      if (!p1 && !p2) {
+        $fb.html('');
+        return;
+      }
+      if (p1.length > 0 && p1.length < 6) {
+        $fb.html('<span class="text-warning"><i class="fa fa-exclamation-triangle me-1"></i>Minimum 6 characters required.</span>');
+        return;
+      }
+      if (p2.length === 0) {
+        $fb.html('');
+        return;
+      }
+      if (p1 === p2) {
+        $fb.html('<span class="text-success"><i class="fa fa-check-circle me-1"></i>Passwords match.</span>');
+      } else {
+        $fb.html('<span class="text-danger"><i class="fa fa-times-circle me-1"></i>Passwords do not match.</span>');
+      }
+    }
+
+    $('#cred_new_password, #cred_confirm_password').on('input', updateCredPasswordMatch);
+
+    $('#customer_credentials_form').on('submit', function(e) {
+      e.preventDefault();
+
+      const $form = $(this);
+      const action = $form.attr('action');
+      const $err = $('#credErrorAlert');
+      const $saveBtn = $('#btnSaveCredentials');
+
+      $err.addClass('d-none').text('');
+
+      if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
+        $err.text('Invalid destination: please close and re-open this dialog.').removeClass('d-none');
+        return false;
+      }
+
+      const username = ($('#cred_username').val() || '').trim();
+      const newPassword = $('#cred_new_password').val() || '';
+      const confirmPassword = $('#cred_confirm_password').val() || '';
+
+      if (!username) {
+        $err.text('Username is required and cannot be blank.').removeClass('d-none');
+        $('#cred_username').focus();
+        return false;
+      }
+
+      if (newPassword.length > 0 || confirmPassword.length > 0) {
+        if (newPassword.length < 6) {
+          $err.text('New password must be at least 6 characters long.').removeClass('d-none');
+          $('#cred_new_password').focus();
+          return false;
+        }
+        if (newPassword !== confirmPassword) {
+          $err.text('New password and confirm password do not match.').removeClass('d-none');
+          $('#cred_confirm_password').focus();
+          return false;
+        }
+      }
+
+      const originalBtnHtml = $saveBtn.html();
+      $saveBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
+
+      $.ajax({
+        type: 'POST',
+        url: action,
+        data: {
+          username: username,
+          new_password: newPassword,
+          confirm_password: confirmPassword
+        },
+        dataType: 'json',
+        success: function(res) {
+          if (res && res.success) {
+            const modalEl = document.getElementById('customerCredentialsModal');
+            if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+              bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            } else {
+              $('#customerCredentialsModal').modal('hide');
+            }
+            if (typeof toastr !== 'undefined') {
+              toastr.success(res.message || 'Customer credentials updated successfully.');
+            }
+            if (window.customerTable && typeof window.customerTable.ajax === 'object') {
+              window.customerTable.ajax.reload(null, false);
+            }
+          } else {
+            $err.text((res && res.message) || 'Failed to update credentials.').removeClass('d-none');
+          }
+        },
+        error: function(xhr) {
+          const msg = (xhr.responseJSON && xhr.responseJSON.message) ?
+            xhr.responseJSON.message :
+            'Unable to update credentials. Please check your input and try again.';
+          $err.text(msg).removeClass('d-none');
+        },
+        complete: function() {
+          $saveBtn.prop('disabled', false).html(originalBtnHtml);
+        }
+      });
+    });
+
+    // Customer Complete Details Popup Logic
+    let activeDetailCustomer = null;
+    let custDetailRequestSeq = 0;
+
+    function formatCustomerDisplayDate(rawStr, includeTime) {
+      if (!rawStr) return 'Not Provided';
+      const str = String(rawStr).trim();
+      if (!str || str.startsWith('0000-00-00')) return 'Not Provided';
+      const datePart = str.slice(0, 10);
+      const parts = datePart.split('-');
+      if (parts.length !== 3) return str;
+      const yr = parseInt(parts[0], 10);
+      const mo = parseInt(parts[1], 10) - 1;
+      const dy = parseInt(parts[2], 10);
+      if (Number.isNaN(yr) || Number.isNaN(mo) || Number.isNaN(dy)) return str;
+
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const formattedDate = `${months[mo] || parts[1]} ${String(dy).padStart(2, '0')}, ${yr}`;
+      if (!includeTime) {
+        return `${formattedDate} (${datePart})`;
+      }
+      const timePart = str.length >= 16 ? str.slice(11, 19) : '';
+      if (!timePart) return formattedDate;
+      const tParts = timePart.split(':');
+      let hh = parseInt(tParts[0], 10);
+      const mm = tParts[1] || '00';
+      if (Number.isNaN(hh)) return formattedDate;
+      const ampm = hh >= 12 ? 'PM' : 'AM';
+      hh = hh % 12 || 12;
+      return `${formattedDate} • ${hh}:${mm} ${ampm}`;
+    }
+
+    function formatDetailMoney(amountStr, symbol, placement) {
+      const val = Number(amountStr || 0).toFixed(2);
+      const sym = symbol || '$';
+      return Number(placement) === 1 ? `${val} ${sym}` : `${sym}${val}`;
+    }
+
+    function populateCustomerDetailsModal(triggerEl) {
+      const $btn = $(triggerEl).closest('.btn-view-customer, [data-bs-target="#customerDetailsModal"], button, a');
+      const custId = $btn.attr('data-id') || '';
+      if (!custId) return;
+
+      activeDetailCustomer = null;
+      const seq = ++custDetailRequestSeq;
+
+      $('#cd_loading').removeClass('d-none');
+      $('#cd_content').addClass('d-none');
+      $('#cd_error').addClass('d-none').text('');
+      $('#cd_btn_ledger').addClass('d-none').attr('href', '#');
+      $('#cd_btn_edit').addClass('d-none');
+      $('#cd_footer_since').text('—');
+
+      $.ajax({
+        type: 'GET',
+        url: `/coustomer/detail/${encodeURIComponent(custId)}`,
+        dataType: 'json',
+        success: function(res) {
+          if (seq !== custDetailRequestSeq) return;
+          if (!res || !res.success || !res.customer) {
+            $('#cd_loading').addClass('d-none');
+            $('#cd_error').text((res && res.message) || 'Failed to load customer details.').removeClass('d-none');
+            return;
+          }
+
+          const c = res.customer;
+          const st = c.stats || {};
+          activeDetailCustomer = c;
+
+          $('#cd_name').text(c.name || '—');
+          $('#cd_id_badge').text(`ID #${c.id}`);
+          $('#cd_header_username').text(c.username || 'N/A');
+          $('#cd_header_store').text(c.store_name || 'Unassigned');
+
+          const typeLabel = c.customer_type_code ?
+            `${c.customer_type_code} (${c.customer_type || ''})` :
+            (c.customer_type || 'Counter • Counter');
+          $('#cd_type_badge').text(c.customer_type_code || c.customer_type || 'C • C').attr('title', c.customer_type_description || typeLabel);
+
+          const $status = $('#cd_status_badge');
+          if (Number(c.approved) === 1) {
+            $status.removeClass('badge-pill-pending').addClass('badge-pill-completed')
+              .html('<i class="fa fa-check-circle"></i> <%= language.Approved || "Approved" %>');
+          } else {
+            $status.removeClass('badge-pill-completed').addClass('badge-pill-pending')
+              .html('<i class="fa fa-clock"></i> <%= language.Pending || "Pending" %>');
+          }
+
+          $('#cd_stat_orders').text(st.total_orders ?? 0);
+          $('#cd_stat_spent').text(formatDetailMoney(st.total_spent, res.currency_symbol, res.currency_placement));
+          $('#cd_stat_balance').text(formatDetailMoney(st.balance_due, res.currency_symbol, res.currency_placement));
+          $('#cd_stat_last_order').text(st.last_order_date ? formatCustomerDisplayDate(st.last_order_date, false).split(' (')[0] : 'No Orders');
+
+          $('#cd_number').text(c.number || 'Not Provided');
+          $('#cd_email').text(c.email || 'Not Provided');
+          $('#cd_username').text(c.username || 'Not Provided');
+          $('#cd_customer_type').text(typeLabel);
+          $('#cd_communication_preference').text(c.communication_preference_name || 'Not Set');
+          $('#cd_store').text(c.store_name || 'Not Assigned');
+
+          $('#cd_last_name').text(c.last_name || '—');
+          $('#cd_first_name').text(c.first_name || '—');
+          $('#cd_dob').text(formatCustomerDisplayDate(c.dob, false));
+          const regText = formatCustomerDisplayDate(c.created_at, true);
+          $('#cd_created_at').text(regText);
+          $('#cd_footer_since').text(regText);
+          $('#cd_taxnumber').text(c.taxnumber || 'Not Provided');
+
+          $('#cd_address').text(c.address || 'Not Provided');
+          $('#cd_city').text(c.city || '—');
+          $('#cd_state').text(c.state || '—');
+          $('#cd_zipcode').text(c.zipcode || '—');
+          $('#cd_full_address').text(c.full_address || 'Not Provided');
+
+          $('#cd_memo').text(c.memo || 'No memo recorded.');
+
+          // Populate Communication Logs
+          const logs = c.communication_logs || [];
+          $('#cd_comm_logs_count').text(logs.length);
+          const $tbody = $('#cd_comm_logs_tbody');
+          $tbody.empty();
+          if (logs.length > 0) {
+            logs.forEach(function(l) {
+              let statusBadge = '<span class="badge bg-secondary-subtle text-secondary">Skipped</span>';
+              if (l.status === 'sent') {
+                statusBadge = '<span class="badge bg-success-subtle text-success">Sent</span>';
+              } else if (l.status === 'failed') {
+                statusBadge = '<span class="badge bg-danger-subtle text-danger" title="' + (l.error_message || '') + '">Failed</span>';
+              }
+              const orderLink = l.order_code ? `<a href="/order/view/${l.order_id}" class="fw-bold font-monospace">#${l.order_code}</a>` : '—';
+              const channelIcon = l.channel === 'whatsapp' ? '<i class="fab fa-whatsapp text-success me-1"></i>' : (l.channel === 'email' ? '<i class="fa fa-envelope text-primary me-1"></i>' : '<i class="fa fa-comment text-info me-1"></i>');
+              $tbody.append(`
               <tr>
                 <td class="text-nowrap text-muted">${new Date(l.created_at).toLocaleDateString()} <small>${new Date(l.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</small></td>
                 <td>${orderLink}</td>
@@ -1337,78 +1910,79 @@
                 <td>${statusBadge}</td>
               </tr>
             `);
-          });
-        } else {
-          $tbody.html('<tr><td colspan="6" class="text-center text-muted py-2">No communication dispatches recorded</td></tr>');
-        }
+            });
+          } else {
+            $tbody.html('<tr><td colspan="6" class="text-center text-muted py-2">No communication dispatches recorded</td></tr>');
+          }
 
-        if (Number(c.transiction) > 0) {
-          $('#cd_btn_ledger').attr('href', `/coustomer/ledger/${c.id}`).removeClass('d-none');
-        }
-        if (c.canEdit) {
-          $('#cd_btn_edit').removeClass('d-none');
-        }
+          if (Number(c.transiction) > 0) {
+            $('#cd_btn_ledger').attr('href', `/coustomer/ledger/${c.id}`).removeClass('d-none');
+          }
+          if (c.canEdit) {
+            $('#cd_btn_edit').removeClass('d-none');
+          }
 
-        $('#cd_loading').addClass('d-none');
-        $('#cd_content').removeClass('d-none');
-      },
-      error: function (xhr) {
-        if (seq !== custDetailRequestSeq) return;
-        const msg = (xhr.responseJSON && xhr.responseJSON.message)
-          ? xhr.responseJSON.message
-          : 'Unable to load customer details. Please try again.';
-        $('#cd_loading').addClass('d-none');
-        $('#cd_error').text(msg).removeClass('d-none');
+          $('#cd_loading').addClass('d-none');
+          $('#cd_content').removeClass('d-none');
+        },
+        error: function(xhr) {
+          if (seq !== custDetailRequestSeq) return;
+          const msg = (xhr.responseJSON && xhr.responseJSON.message) ?
+            xhr.responseJSON.message :
+            'Unable to load customer details. Please try again.';
+          $('#cd_loading').addClass('d-none');
+          $('#cd_error').text(msg).removeClass('d-none');
+        }
+      });
+    }
+
+    $(document).on('click', '.btn-view-customer', function() {
+      populateCustomerDetailsModal(this);
+    });
+
+    $('#customerDetailsModal').on('show.bs.modal', function(e) {
+      if (e.relatedTarget) {
+        populateCustomerDetailsModal(e.relatedTarget);
       }
     });
-  }
 
-  $(document).on('click', '.btn-view-customer', function () {
-    populateCustomerDetailsModal(this);
-  });
+    $('#cd_btn_edit').on('click', function() {
+      if (!activeDetailCustomer) return;
+      const c = activeDetailCustomer;
+      const detailEl = document.getElementById('customerDetailsModal');
+      const editEl = document.getElementById('coustomer');
 
-  $('#customerDetailsModal').on('show.bs.modal', function (e) {
-    if (e.relatedTarget) {
-      populateCustomerDetailsModal(e.relatedTarget);
-    }
-  });
+      fillEditCustomerModal({
+        id: c.id,
+        name: c.name,
+        first_name: c.first_name,
+        last_name: c.last_name,
+        username: c.username || '',
+        number: c.number,
+        email: c.email,
+        address: c.address,
+        city: c.city,
+        state: c.state,
+        zipcode: c.zipcode,
+        memo: c.memo,
+        dob: c.dob,
+        customer_type: c.customer_type,
+        communication_preference_id: c.communication_preference_id || '',
+        taxnumber: c.taxnumber,
+        approved: c.approved,
+        active: c.active ? '0' : '1',
+        roll_id: c.roll_id || ''
+      });
 
-  $('#cd_btn_edit').on('click', function () {
-    if (!activeDetailCustomer) return;
-    const c = activeDetailCustomer;
-    const detailEl = document.getElementById('customerDetailsModal');
-    const editEl = document.getElementById('coustomer');
-
-    fillEditCustomerModal({
-      id: c.id,
-      name: c.name,
-      first_name: c.first_name,
-      last_name: c.last_name,
-      number: c.number,
-      email: c.email,
-      address: c.address,
-      city: c.city,
-      state: c.state,
-      zipcode: c.zipcode,
-      memo: c.memo,
-      dob: c.dob,
-      customer_type: c.customer_type,
-      communication_preference_id: c.communication_preference_id || '',
-      taxnumber: c.taxnumber,
-      approved: c.approved,
-      active: c.active ? '0' : '1',
-      roll_id: c.roll_id || ''
+      if (detailEl && editEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(detailEl).hide();
+        bootstrap.Modal.getOrCreateInstance(editEl).show();
+      } else {
+        $('#customerDetailsModal').modal('hide');
+        $('#coustomer').modal('show');
+      }
     });
-
-    if (detailEl && editEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-      bootstrap.Modal.getOrCreateInstance(detailEl).hide();
-      bootstrap.Modal.getOrCreateInstance(editEl).show();
-    } else {
-      $('#customerDetailsModal').modal('hide');
-      $('#coustomer').modal('show');
-    }
-  });
-</script>
+  </script>
 </body>
 
 

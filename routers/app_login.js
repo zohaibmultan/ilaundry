@@ -79,6 +79,17 @@ router.post("/login", async (req, res) => {
 
 router.post("/register", async (req, res) => {
   try {
+    const isCustomerSignupEnabled = process.env.enable_customer_signup !== undefined
+      ? String(process.env.enable_customer_signup).trim().toLowerCase() === "true"
+      : true;
+    if (!isCustomerSignupEnabled) {
+      return res.status(403).json({
+        status: "error",
+        ResponseCode: "403",
+        message: "Customer signup is currently disabled.",
+      });
+    }
+
     const {
       name,
       number,

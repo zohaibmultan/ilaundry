@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta')-%>
+    <link rel="stylesheet" href="/vendor/cropperjs/cropper.min.css">
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar',{titel: accessdata?.topbardata?.name})-%>
+
+    <%
+        const isEditMode = (typeof mode !== 'undefined' && mode === 'edit');
+        const svc = (typeof services !== 'undefined' && services) ? services : {};
+        const safeIsMulty = Boolean(typeof ismulty !== 'undefined' && ismulty);
+        const safeStoreList = (typeof storeList !== 'undefined' && Array.isArray(storeList)) ? storeList : [];
+        const safeStoreName = (typeof storeName !== 'undefined' && storeName) ? storeName : '';
+        const defaultPlaceholderImg = '/images/one.png';
+        const resolvedImgUrl = (typeof serviceImageUrl !== 'undefined' && serviceImageUrl)
+            ? serviceImageUrl
+            : (svc && svc.image ? ('/uploads/medium/' + encodeURIComponent(svc.image)) : defaultPlaceholderImg);
+        const isServiceActive = isEditMode ? (String(svc.status) === '0') : true;
+        const formAction = isEditMode ? ('/services/updateservices/' + svc.id) : '/services/addservice';
+        const noOfItemsVal = (svc.no_of_items !== undefined && svc.no_of_items !== null && Number(svc.no_of_items) > 0) ? svc.no_of_items : 1;
+        const seqNoVal = (svc.sequence_no !== undefined && svc.sequence_no !== null) ? svc.sequence_no : 0;
+    %>
+
+    <!--********** Content body start **********-->
+    <div class="content-body">
+        <div class="container-fluid min-vh-100 pb-5">
+
+            <!-- Page Header Card -->
+            <div class="row mb-3">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm rounded-3">
+                        <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                            <div>
+                                <h3 class="mb-1 fw-bold text-dark d-flex align-items-center flex-wrap gap-2">
+                                    <span>
+                                        <i class="fas <%= isEditMode ? 'fa-edit' : 'fa-layer-group' %> text-primary me-2"></i>
+                                        <%= isEditMode
+                                            ? (language.Edit_Services_Details || 'Edit Service')
+                                            : (language.Add_Services_Details || 'Add New Service') %>
+                                    </span>
+                                    <% if (isEditMode && safeStoreName) { %>
+                                        <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
+                                            <i class="fa fa-store me-1"></i><%= safeStoreName %>
+                                        </span>
+                                    <% } %>
+                                </h3>
+                                <p class="text-muted mb-0 fs-13">
+                                    <%= isEditMode
+                                        ? 'Update service name, piece count, status, or display image'
+                                        : 'Create a laundry service item with piece count, status, and display image' %>
+                                </p>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <% if (!isEditMode && (accessdata?.logas === 'master' || accessdata?.isstore === true) && accessdata?.topbardata?.is_staff == 0) { %>
+                                    <a href="/services/csv_file" class="btn btn-sm btn-outline-info d-inline-flex align-items-center fw-semibold px-3 py-2">
+                                        <i class="fa fa-upload me-2"></i>
+                                        <%= language.Bulk_Upload_Services || 'Bulk Upload' %>
+                                    </a>
+                                <% } %>
+                                <a href="/services/list" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold px-3 py-2">
+                                    <i class="fa fa-arrow-left me-2"></i>
+                                    <%= language.Go_Back || 'Back to Services' %>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Form -->
+            <form action="<%= formAction %>"
+                  method="post"
+                  class="need-validation"
+                  enctype="multipart/form-data"
+                  id="serviceForm"
+                  onsubmit="return validateServiceForm()">
+
+                <% if (!isEditMode) { %>
+                    <input type="hidden" name="sequence_no" value="0">
+                    <% if (!safeIsMulty) { %>
+                        <input type="hidden" name="storeid" id="add_servie_storelist" value="<%= (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? assigned_store_id : '1' %>">
+                    <% } %>
+                <% } else { %>
+                    <input type="hidden" name="sequence_no_update" value="<%= seqNoVal %>">
+                    <input type="hidden" id="add_servie_storelist" value="<%= svc.store_ID || '' %>">
+                <% } %>
+
+                <div class="row g-4">
+
+                    <!-- Left Column: Service Details Card -->
+                    <div class="col-12 col-lg-8">
+                        <div class="card border-0 shadow-sm rounded-3 mb-0" style="height: auto;">
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fas fa-tshirt text-primary me-2"></i>
+                                        <%= language.Service_Information || 'Service Details' %>
+                                    </h5>
+                                    <small class="text-muted">Set the service name, piece count per unit, and availability status.</small>
+                                </div>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row g-3">
+                                    <% if (!isEditMode && safeIsMulty) { %>
+                                        <!-- Store Selector (Master Multi-Store Create Only) -->
+                                        <div class="col-12 store-select-group position-relative">
+                                            <label class="form-label fw-semibold" for="add_servie_storelist">
+                                                <%= language.Store_List || 'Store' %> <span class="text-danger">*</span>
+                                            </label>
+                                            <select class="form-select" name="storeid" id="add_servie_storelist" required>
+                                                <option value="" selected disabled>Select Store</option>
+                                                <% safeStoreList.forEach(function(x) { %>
+                                                    <option value="<%= x.id %>"><%= x.name %></option>
+                                                <% }) %>
+                                            </select>
+                                        </div>
+                                    <% } %>
+
+                                    <!-- Service Name -->
+                                    <div class="col-12 col-md-8">
+                                        <label class="form-label fw-semibold" for="serviceNameInput">
+                                            <%= language.Service_Name || 'Service Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fas fa-tag"></i></span>
+                                            <input type="text"
+                                                   class="form-control"
+                                                   id="serviceNameInput"
+                                                   name="<%= isEditMode ? 'name_update' : 'name' %>"
+                                                   value="<%= svc.name || '' %>"
+                                                   required
+                                                   autofocus>
+                                        </div>
+                                    </div>
+
+                                    <!-- Number of Items / Pieces -->
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold" for="servicePiecesInput">
+                                            Number of Items / Pieces <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fas fa-layer-group"></i></span>
+                                            <input type="number"
+                                                   class="form-control"
+                                                   id="servicePiecesInput"
+                                                   name="<%= isEditMode ? 'no_of_items_update' : 'no_of_items' %>"
+                                                   value="<%= noOfItemsVal %>"
+                                                   min="1"
+                                                   required>
+                                        </div>
+                                        <small class="text-muted fs-12 d-block mt-1">Pieces per unit (e.g. 2 for 2-piece suit).</small>
+                                    </div>
+
+                                    <!-- Status (Active / Inactive Horizontal Cards) -->
+                                    <div class="col-12 pt-2">
+                                        <label class="form-label fw-semibold d-block mb-2">
+                                            <%= language.Status || 'Status' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="row g-2">
+                                            <div class="col-12 col-sm-6">
+                                                <label class="jt-status-option-card w-100 mb-0" for="svcStatusActive">
+                                                    <div class="d-flex flex-row align-items-center gap-3 w-100">
+                                                        <input class="form-check-input mt-0 flex-shrink-0"
+                                                               type="radio"
+                                                               name="<%= isEditMode ? 'active_update' : 'active' %>"
+                                                               id="svcStatusActive"
+                                                               value="0"
+                                                               <%= isServiceActive ? 'checked' : '' %>>
+                                                        <div class="flex-grow-1">
+                                                            <div class="fw-bold d-flex align-items-center gap-1">
+                                                                <i class="fas fa-check-circle text-success"></i>
+                                                                <span>Active</span>
+                                                            </div>
+                                                            <small class="text-muted d-block">Visible in POS and online ordering</small>
+                                                        </div>
+                                                    </div>
+                                                </label>
+                                            </div>
+                                            <div class="col-12 col-sm-6">
+                                                <label class="jt-status-option-card w-100 mb-0" for="svcStatusInactive">
+                                                    <div class="d-flex flex-row align-items-center gap-3 w-100">
+                                                        <input class="form-check-input mt-0 flex-shrink-0"
+                                                               type="radio"
+                                                               name="<%= isEditMode ? 'active_update' : 'active' %>"
+                                                               id="svcStatusInactive"
+                                                               value="1"
+                                                               <%= !isServiceActive ? 'checked' : '' %>>
+                                                        <div class="flex-grow-1">
+                                                            <div class="fw-bold d-flex align-items-center gap-1">
+                                                                <i class="fas fa-pause-circle text-danger"></i>
+                                                                <span>Inactive</span>
+                                                            </div>
+                                                            <small class="text-muted d-block">Hidden from active catalogs</small>
+                                                        </div>
+                                                    </div>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Card Footer Actions -->
+                            <div class="card-footer border-top py-3 px-4 d-flex justify-content-end align-items-center gap-2">
+                                <a href="/services/list" class="btn btn-outline-secondary px-4 fw-semibold">
+                                    <i class="fa fa-times me-1"></i>
+                                    <%= language.Cancel || 'Cancel' %>
+                                </a>
+                                <button type="submit" id="btnSaveService" class="btn btn-primary px-4 fw-semibold shadow-sm">
+                                    <i class="fa fa-save me-2"></i>
+                                    <%= isEditMode ? (language.Update_Data || 'Save Changes') : (language.Submit || 'Create Service') %>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Service Image Card -->
+                    <div class="col-12 col-lg-4">
+                        <div class="card border-0 shadow-sm rounded-3 mb-0" style="height: auto;">
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
+                                        <i class="fas fa-image text-primary me-2"></i>
+                                        <%= language.Service_Image || 'Service Image' %>
+                                        <% if (!isEditMode) { %><span class="text-danger ms-1">*</span><% } %>
+                                    </h5>
+                                    <small class="text-muted">Shown on POS tiles, receipts, and catalogs.</small>
+                                </div>
+                            </div>
+                            <div class="card-body p-4 text-center">
+                                <div class="jt-preview-box d-flex flex-column align-items-center justify-content-center p-3 mb-3">
+                                    <img id="file-preview"
+                                         src="<%= resolvedImgUrl %>"
+                                         alt="Service Preview"
+                                         class="jt-preview-img rounded-3 shadow-sm"
+                                         onerror="this.onerror=null;this.src='/images/one.png';">
+                                </div>
+
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary w-100 d-inline-flex align-items-center justify-content-center"
+                                                id="btnOpenImageLibrary"
+                                                title="<%= (typeof language !== 'undefined' && language.Select_From_Image_Library) ? language.Select_From_Image_Library : 'Select from Image Library' %>">
+                                            <i class="fas fa-photo-video me-1"></i>
+                                            <span><%= (typeof language !== 'undefined' && language.Image_Library) ? language.Image_Library : 'Library' %></span>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="btn btn-sm btn-primary w-100 mb-0 d-inline-flex align-items-center justify-content-center"
+                                               for="file-1"
+                                               id="Uploadfile-1">
+                                            <i class="fa fa-camera me-1"></i>
+                                            <span><%= language.Upload_Image || 'Upload' %></span>
+                                        </label>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-info w-100 d-inline-flex align-items-center justify-content-center"
+                                                id="btnCropImage"
+                                                title="Crop Image">
+                                            <i class="fa fa-crop me-1"></i>
+                                            <span><%= (typeof language !== 'undefined' && language.Crop_Image) ? language.Crop_Image : 'Crop' %></span>
+                                        </button>
+                                    </div>
+                                    <div class="col-6">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-danger w-100 d-inline-flex align-items-center justify-content-center"
+                                                onclick="resetPreview()"
+                                                title="<%= language.Reset || 'Reset' %>">
+                                            <i class="fa fa-undo me-1"></i>
+                                            <span><%= language.Reset || 'Reset' %></span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <input class="d-none"
+                                       type="file"
+                                       id="file-1"
+                                       name="<%= isEditMode ? 'image_update' : 'image' %>"
+                                       accept="image/*"
+                                       onchange="showPreview(event)">
+                                <input type="hidden" id="library_image_input" name="library_image" value="">
+
+                                <div class="alert alert-danger py-2 px-3 mt-2 mb-0 text-start small d-none" id="ImgRequired">
+                                    <i class="fas fa-exclamation-triangle me-1"></i>
+                                    <%= language.Image_is_required || 'Service image is required!' %>
+                                </div>
+
+                                <small class="text-muted d-block mt-2 fs-12">
+                                    Recommended: PNG or JPG (Square, 400 &times; 400 px)
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </form>
+
+        </div>
+    </div>
+    <!--********** Content body end **********-->
+
+    <%- include('templet/footer')-%>
+    <%- include('templet/service_image_cropper')-%>
+    <%- include('templet/service_image_library')-%>
+
+    </div>
+    <!--********** Main wrapper end **********-->
+
+    <%- include('templet/script')-%>
+    <script src="/vendor/cropperjs/cropper.min.js"></script>
+    <script src="/js/service-image-cropper.js"></script>
+
+    <script>
+        const IS_EDIT_MODE = <%- JSON.stringify(isEditMode) %>;
+        const DEFAULT_IMAGE_SRC = '/images/one.png';
+        const ORIGINAL_IMAGE_SRC = <%- JSON.stringify(isEditMode ? resolvedImgUrl : '') %>;
+
+        function validateServiceForm() {
+            if (IS_EDIT_MODE) {
+                return true;
+            }
+            const fileInput = document.getElementById('file-1');
+            const libraryInput = document.getElementById('library_image_input');
+            const errorSpan = document.getElementById('ImgRequired');
+
+            const hasUploadedFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            const hasLibraryImage = libraryInput && libraryInput.value && libraryInput.value.trim() !== '';
+
+            if (!hasUploadedFile && !hasLibraryImage) {
+                if (errorSpan) errorSpan.classList.remove('d-none');
+                if (typeof toastr !== 'undefined') {
+                    toastr.error('Please upload a service image or select one from the Image Library', {
+                        timeOut: 3000,
+                        closeButton: true,
+                        progressBar: true
+                    });
+                }
+                return false;
+            }
+            if (errorSpan) errorSpan.classList.add('d-none');
+            return true;
+        }
+
+        function showPreview(event) {
+            const file = event.target.files && event.target.files[0];
+            if (file) {
+                const preview = document.getElementById('file-preview');
+                if (preview) preview.src = URL.createObjectURL(file);
+                const err = document.getElementById('ImgRequired');
+                if (err) err.classList.add('d-none');
+            }
+        }
+
+        function resetPreview() {
+            if (typeof window.resetServiceImageCropper === 'function') {
+                window.resetServiceImageCropper();
+            } else {
+                const preview = document.getElementById('file-preview');
+                if (preview) preview.src = ORIGINAL_IMAGE_SRC || DEFAULT_IMAGE_SRC;
+                const fileInput = document.getElementById('file-1');
+                if (fileInput) fileInput.value = '';
+                const libInput = document.getElementById('library_image_input');
+                if (libInput) libInput.value = '';
+                const err = document.getElementById('ImgRequired');
+                if (err) err.classList.add('d-none');
+            }
+        }
+
+        $(document).ready(function () {
+            if (window.ServiceImageCropper) {
+                ServiceImageCropper.init({
+                    fileInputId: 'file-1',
+                    previewImgId: 'file-preview',
+                    cropBtnId: 'btnCropImage',
+                    errorElId: 'ImgRequired',
+                    defaultImageSrc: DEFAULT_IMAGE_SRC,
+                    originalImageSrc: ORIGINAL_IMAGE_SRC
+                });
+            }
+        });
+    </script>
+</body>
+
+</html>

@@ -24,6 +24,7 @@ const {
   parseItemAddons,
   calculateItemAddonLineTotal,
   recalcCartAddonAndTotals,
+  recalcOrderAddonAndTotals,
 } = require("../middelwer/itemAddonsHelper");
 const { generateOrderId } = require("../middelwer/orderIdHelper");
 
@@ -124,27 +125,128 @@ async function fetchStoreJobTypesTree(storeId) {
   return { rows, tree };
 }
 
-async function fetchPricedServicesForJobType(storeId, jobTypeId) {
+function collectActiveSubtreeJobTypes(rows, rootJobTypeId) {
+  const safeRootId = Number(rootJobTypeId) || 0;
+  if (safeRootId <= 0) return { ids: [], orderedNodes: [] };
+
+  const byId = new Map();
+  const childrenByParent = new Map();
+
+  for (const r of rows || []) {
+    const node = {
+      id: Number(r.id),
+      parent_id: r.parent_id !== null && r.parent_id !== undefined ? Number(r.parent_id) : null,
+      name: r.name || "",
+      store_id: Number(r.store_id) || 0,
+    };
+    byId.set(node.id, node);
+    if (node.parent_id !== null && node.parent_id !== node.id) {
+      if (!childrenByParent.has(node.parent_id)) {
+        childrenByParent.set(node.parent_id, []);
+      }
+      childrenByParent.get(node.parent_id).push(node);
+    }
+  }
+
+  for (const list of childrenByParent.values()) {
+    list.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+  }
+
+  const orderedNodes = [];
+  const visited = new Set();
+
+  function walk(nodeId) {
+    if (visited.has(nodeId)) return;
+    visited.add(nodeId);
+    const node = byId.get(nodeId);
+    if (node) {
+      orderedNodes.push(node);
+    } else if (nodeId === safeRootId) {
+      orderedNodes.push({ id: safeRootId, parent_id: null, name: "", store_id: 0 });
+    }
+    const kids = childrenByParent.get(nodeId) || [];
+    for (const k of kids) {
+      walk(k.id);
+    }
+  }
+
+  walk(safeRootId);
+  return {
+    ids: orderedNodes.map((n) => n.id),
+    orderedNodes,
+  };
+}
+
+async function fetchPricedServicesForJobType(storeId, jobTypeId, preloadedJtRows = null) {
   const safeStoreId = Number(storeId) || 0;
   const safeJtId = Number(jobTypeId) || 0;
-  if (safeStoreId <= 0 || safeJtId <= 0) return [];
+  if (safeStoreId <= 0 || safeJtId <= 0) {
+    return { services: [], posImageSize: "medium", subTypeFilters: [], hasSubTypeItems: false };
+  }
+
+  const jtRows = Array.isArray(preloadedJtRows)
+    ? preloadedJtRows
+    : await mySqlQury(
+        `SELECT id, store_id, parent_id, name, status
+         FROM tbl_job_types
+         WHERE store_id = ? AND LOWER(TRIM(status)) = 'active'
+         ORDER BY name ASC, id ASC`,
+        [safeStoreId]
+      );
+
+  const { ids: subtreeIds, orderedNodes } = collectActiveSubtreeJobTypes(jtRows, safeJtId);
+  const queryIds = subtreeIds.length > 0 ? subtreeIds : [safeJtId];
+  const placeholders = queryIds.map(() => "?").join(",");
 
   const services = await mySqlQury(
-    `SELECT s.*, jp.price AS job_item_price
+    `SELECT s.*,
+            jp.price AS job_item_price,
+            jp.job_type_id AS item_job_type_id,
+            jt.name AS item_job_type_name
      FROM tbl_services s
      INNER JOIN tbl_job_item_prices jp
        ON jp.service_id = s.id
-      AND jp.job_type_id = ?
+      AND jp.job_type_id IN (${placeholders})
       AND jp.store_id = ?
       AND jp.price > 0
+     INNER JOIN tbl_job_types jt
+       ON jt.id = jp.job_type_id
+      AND LOWER(TRIM(jt.status)) = 'active'
      WHERE s.store_ID = ? AND s.status = '0'
-     ORDER BY s.sequence_no ASC, s.name ASC, s.id ASC`,
-    [safeJtId, safeStoreId, String(safeStoreId)]
+     ORDER BY CASE WHEN jp.job_type_id = ? THEN 0 ELSE 1 END,
+              jt.name ASC,
+              s.sequence_no ASC,
+              s.name ASC,
+              s.id ASC`,
+    [...queryIds, safeStoreId, String(safeStoreId), safeJtId]
   );
+
+  const countByJtId = new Map();
+  for (const svc of services) {
+    const itemJtId = Number(svc.item_job_type_id) || safeJtId;
+    svc.item_job_type_id = itemJtId;
+    svc.item_job_type_name = svc.item_job_type_name || "";
+    svc.is_sub_type = itemJtId !== safeJtId;
+    countByJtId.set(itemJtId, (countByJtId.get(itemJtId) || 0) + 1);
+  }
+
+  const subTypeFilters = [];
+  for (const node of orderedNodes) {
+    const cnt = countByJtId.get(node.id) || 0;
+    if (cnt > 0) {
+      subTypeFilters.push({
+        id: node.id,
+        name: node.name || "",
+        count: cnt,
+        isParent: node.id === safeJtId,
+      });
+    }
+  }
+  const hasSubTypeItems = subTypeFilters.some((f) => !f.isParent);
 
   const posImageSize = await getEffectivePosImageSize(safeStoreId);
   await attachPosImageMeta(services, safeStoreId, posImageSize);
-  return { services, posImageSize };
+  return { services, posImageSize, subTypeFilters, hasSubTypeItems };
 }
 
 async function getStoreScopedCustomers(storeId) {
@@ -572,6 +674,8 @@ router.get("/", auth, async (req, res) => {
     let jobTypeTree = [];
     let activeJobType = null;
     let activeJobTypeBreadcrumb = [];
+    let subTypeFilters = [];
+    let hasSubTypeItems = false;
 
     if (targetStoreId && Number(targetStoreId) > 0) {
       const jtBundle = await fetchStoreJobTypesTree(targetStoreId);
@@ -582,15 +686,17 @@ router.get("/", auth, async (req, res) => {
       if (cartJtId > 0) {
         const matched = jobTypeRows.find((r) => Number(r.id) === cartJtId);
         if (matched) {
+          const pricedResult = await fetchPricedServicesForJobType(targetStoreId, cartJtId, jobTypeRows);
+          service_list = pricedResult.services || [];
+          subTypeFilters = pricedResult.subTypeFilters || [];
+          hasSubTypeItems = Boolean(pricedResult.hasSubTypeItems);
           activeJobType = {
             id: Number(matched.id),
             name: matched.name,
-            pricedCount: Number(matched.priced_count) || 0,
+            pricedCount: service_list.length,
             store_id: Number(matched.store_id),
           };
           activeJobTypeBreadcrumb = buildJobTypeBreadcrumb(jobTypeRows, cartJtId);
-          const pricedResult = await fetchPricedServicesForJobType(targetStoreId, cartJtId);
-          service_list = pricedResult.services || [];
         } else {
           // Stale job_type_id from another store or deleted/inactive job type
           await mySqlQury("UPDATE tbl_cart SET job_type_id = NULL WHERE created_by = ?", [`${loginas},${id}`]);
@@ -610,6 +716,8 @@ router.get("/", auth, async (req, res) => {
       jobTypeTree,
       activeJobType,
       activeJobTypeBreadcrumb,
+      subTypeFilters,
+      hasSubTypeItems,
       shouldOpenJobTypeModal,
       posImageSize,
       storePrinterConfig,
@@ -712,11 +820,40 @@ router.post("/select-job-type", auth, async (req, res) => {
       return res.status(403).json({ success: false, message: "Selected Job Type belongs to another store." });
     }
 
-    const { services, posImageSize } = await fetchPricedServicesForJobType(targetStoreId, jobTypeId);
-    if (!services || services.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: `No priced items configured for "${jt.name}". Please set item prices first.`,
+    const { rows: storeJtRows } = await fetchStoreJobTypesTree(targetStoreId);
+    const {
+      services = [],
+      posImageSize,
+      subTypeFilters = [],
+      hasSubTypeItems = false,
+    } = await fetchPricedServicesForJobType(targetStoreId, jobTypeId, storeJtRows);
+
+    // Edit Order Mode: switch right-side catalog to selected Job Type without clearing existing order items
+    const editOrderId = Number(req.body.order_id) || 0;
+    if (editOrderId > 0) {
+      const orderRows = await mySqlQury("SELECT id, store_id FROM tbl_order WHERE id = ? LIMIT 1", [editOrderId]);
+      if (!orderRows || orderRows.length === 0) {
+        return res.status(404).json({ success: false, message: "Order not found." });
+      }
+      if (Number(orderRows[0].store_id) !== targetStoreId) {
+        return res.status(403).json({ success: false, message: "Selected Job Type does not belong to this order's store." });
+      }
+      const breadcrumb = buildJobTypeBreadcrumb(storeJtRows, jobTypeId);
+      return res.status(200).json({
+        success: true,
+        cartCleared: false,
+        activeJobType: {
+          id: jobTypeId,
+          name: jt.name,
+          store_id: targetStoreId,
+          pricedCount: services.length,
+        },
+        breadcrumb,
+        subTypeFilters,
+        hasSubTypeItems,
+        service_list: services,
+        pos_image_size: posImageSize,
+        loginas,
       });
     }
 
@@ -774,10 +911,7 @@ router.post("/select-job-type", auth, async (req, res) => {
       );
     }
 
-    const [{ rows: storeJtRows }, updatedCartRows] = await Promise.all([
-      fetchStoreJobTypesTree(targetStoreId),
-      mySqlQury("SELECT * FROM tbl_cart WHERE created_by = ? LIMIT 1", [createdByKey]),
-    ]);
+    const updatedCartRows = await mySqlQury("SELECT * FROM tbl_cart WHERE created_by = ? LIMIT 1", [createdByKey]);
 
     const updatedCart = updatedCartRows[0];
     let updatedCartService = [];
@@ -801,6 +935,8 @@ router.post("/select-job-type", auth, async (req, res) => {
         pricedCount: services.length,
       },
       breadcrumb,
+      subTypeFilters,
+      hasSubTypeItems,
       service_list: services,
       pos_image_size: posImageSize,
       cart: updatedCart,
@@ -827,6 +963,177 @@ router.post("/direct-add", auth, async (req, res) => {
     const serviceId = Number(req.body.service_id);
     if (!Number.isInteger(serviceId) || serviceId <= 0) {
       return res.status(400).json({ success: false, message: "Invalid service item." });
+    }
+
+    // Edit Order Mode: add/increment item directly on existing tbl_order
+    const editOrderId = Number(req.body.order_id) || 0;
+    if (editOrderId > 0) {
+      const orderRows = await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [editOrderId]);
+      if (!orderRows || orderRows.length === 0) {
+        return res.status(404).json({ success: false, message: "Order not found." });
+      }
+      const orderRow = orderRows[0];
+      const orderStoreId = Number(orderRow.store_id) || 0;
+      if (!scope.isMaster && scope.assignedStoreId > 0 && orderStoreId !== scope.assignedStoreId) {
+        return res.status(403).json({ success: false, message: "Not authorized to edit orders from another store." });
+      }
+
+      const jobTypeId = Number(req.body.job_type_id) || Number(orderRow.job_type_id) || 0;
+      if (jobTypeId <= 0) {
+        return res.status(400).json({ success: false, message: "Please select a Job Type first." });
+      }
+
+      const pricedRows = await mySqlQury(
+        `SELECT jp.price,
+                s.id AS service_id, s.name AS service_name, s.image AS service_img, s.no_of_items,
+                jt.id AS job_type_id, jt.name AS job_type_name
+         FROM tbl_job_item_prices jp
+         INNER JOIN tbl_services s ON jp.service_id = s.id
+         INNER JOIN tbl_job_types jt ON jp.job_type_id = jt.id
+         WHERE jp.job_type_id = ?
+           AND jp.service_id = ?
+           AND jp.store_id = ?
+           AND jp.price > 0
+           AND s.store_ID = ?
+           AND s.status = '0'
+           AND LOWER(TRIM(jt.status)) = 'active'
+         LIMIT 1`,
+        [jobTypeId, serviceId, orderStoreId, String(orderStoreId)]
+      );
+
+      if (!pricedRows || pricedRows.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "This service item does not have a valid price configured for the selected Job Type.",
+        });
+      }
+
+      const item = pricedRows[0];
+      const itemPrice = Number(Number(item.price).toFixed(2));
+      const servicePieces = parseInt(item.no_of_items, 10) > 0 ? parseInt(item.no_of_items, 10) : 1;
+      const storeRows = await mySqlQury("SELECT shop_commission FROM tbl_store WHERE id = ? LIMIT 1", [orderStoreId]);
+      const shopCommission = storeRows && storeRows.length > 0 ? (Number(storeRows[0].shop_commission) || 0) : 0;
+
+      const existingIds = String(orderRow.service_list || "")
+        .split(",")
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => Number.isInteger(n) && n > 0);
+
+      let existingMatch = null;
+      if (existingIds.length > 0) {
+        const placeholders = existingIds.map(() => "?").join(",");
+        const matchRows = await mySqlQury(
+          `SELECT * FROM tbl_cart_servicelist
+           WHERE id IN (${placeholders})
+             AND service_id = ?
+             AND service_type_id = ?
+           ORDER BY id DESC
+           LIMIT 1`,
+          [...existingIds, String(item.service_id), String(item.job_type_id)]
+        );
+        if (matchRows && matchRows.length > 0) {
+          existingMatch = matchRows[0];
+        }
+      }
+
+      let targetRowId;
+      let newQuantity = 1;
+      let priceDelta = itemPrice;
+      let wasIncremented = false;
+
+      if (existingMatch) {
+        targetRowId = existingMatch.id;
+        newQuantity = (parseInt(existingMatch.service_quntity, 10) || 1) + 1;
+        priceDelta = Number(Number(existingMatch.service_type_price || itemPrice).toFixed(2));
+        wasIncremented = true;
+
+        const existingAddons = parseItemAddons(existingMatch.addons_json);
+        const { lineTotal: updatedAddonLineTotal } = calculateItemAddonLineTotal(existingAddons, newQuantity);
+
+        await mySqlQury(
+          "UPDATE tbl_cart_servicelist SET service_quntity = ?, addon_price = ? WHERE id = ?",
+          [newQuantity, updatedAddonLineTotal, targetRowId]
+        );
+
+        await mySqlQury(
+          `UPDATE tbl_order
+           SET sub_total = ROUND(sub_total + ?, 2),
+               tax_amount = ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (COALESCE(tax, 0) / 100), 2),
+               gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount, 2),
+               balance_amount = ROUND(gross_total - paid_amount, 2),
+               master_comission = ROUND((gross_total * ?) / 100, 2)
+           WHERE id = ?`,
+          [priceDelta, shopCommission, editOrderId]
+        );
+
+        if (existingAddons.length > 0 || Number(existingMatch.addon_price) > 0) {
+          await recalcOrderAddonAndTotals(editOrderId, req.hostname, req.protocol);
+        }
+      } else {
+        const insertResult = await mySqlQury(
+          `INSERT INTO tbl_cart_servicelist
+             (service_id, service_type_id, service_type_price, original_rate, item_value,
+              service_quntity, service_color, service_name, service_type_name, service_img,
+              no_of_items, garment_pattern, gender)
+           VALUES (?, ?, ?, ?, 0, 1, '#000000', ?, ?, ?, ?, 'Solid', 'None')`,
+          [
+            String(item.service_id),
+            String(item.job_type_id),
+            itemPrice,
+            itemPrice,
+            item.service_name || "",
+            item.job_type_name || "",
+            item.service_img || "default.png",
+            servicePieces,
+          ]
+        );
+        targetRowId = insertResult.insertId;
+        const updatedListStr = [...existingIds, targetRowId].join(",");
+
+        await mySqlQury(
+          `UPDATE tbl_order
+           SET service_list = ?,
+               job_type_id = COALESCE(NULLIF(job_type_id, 0), ?),
+               sub_total = ROUND(sub_total + ?, 2),
+               tax_amount = ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (COALESCE(tax, 0) / 100), 2),
+               gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount, 2),
+               balance_amount = ROUND(gross_total - paid_amount, 2),
+               master_comission = ROUND((gross_total * ?) / 100, 2)
+           WHERE id = ?`,
+          [updatedListStr, jobTypeId, priceDelta, shopCommission, editOrderId]
+        );
+      }
+
+      const updatedOrderRows = await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [editOrderId]);
+      const updatedOrder = updatedOrderRows[0];
+      const cartservice = updatedOrder.service_list
+        ? await DataFind(
+            "SELECT * FROM tbl_cart_servicelist WHERE find_in_set(tbl_cart_servicelist.id,'" +
+              updatedOrder.service_list +
+              "')"
+          )
+        : [];
+      const cartPayload = {
+        ...updatedOrder,
+        balance: Number(updatedOrder.balance_amount) || 0,
+      };
+
+      return res.status(200).json({
+        success: true,
+        cart: cartPayload,
+        order_date: updatedOrder,
+        cartservice,
+        loginas,
+        addedItem: {
+          id: targetRowId,
+          service_id: item.service_id,
+          service_name: item.service_name,
+          job_type_name: item.job_type_name,
+          price: priceDelta,
+          quantity: newQuantity,
+          incremented: wasIncremented,
+        },
+      });
     }
 
     const createdByKey = `${loginas},${id}`;
@@ -922,7 +1229,7 @@ router.post("/direct-add", auth, async (req, res) => {
 
       await mySqlQury(
         `UPDATE tbl_cart
-         SET job_type_id = ?,
+         SET job_type_id = COALESCE(NULLIF(job_type_id, 0), ?),
              sub_total = ROUND(sub_total + ?, 2),
              tax_amount = ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (COALESCE(tax, 0) / 100), 2),
              gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount, 2),
@@ -957,7 +1264,7 @@ router.post("/direct-add", auth, async (req, res) => {
 
       await mySqlQury(
         `UPDATE tbl_cart
-         SET job_type_id = ?,
+         SET job_type_id = COALESCE(NULLIF(job_type_id, 0), ?),
              service_list_id = CONCAT(service_list_id, ',', ?),
              sub_total = ROUND(sub_total + ?, 2),
              tax_amount = ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (COALESCE(tax, 0) / 100), 2),
@@ -1000,6 +1307,7 @@ router.post("/direct-add", auth, async (req, res) => {
 router._helpers = {
   buildJobTypeTreeWithPrices,
   buildJobTypeBreadcrumb,
+  collectActiveSubtreeJobTypes,
   fetchStoreJobTypesTree,
   fetchPricedServicesForJobType,
 };
