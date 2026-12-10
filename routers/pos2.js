@@ -27,6 +27,7 @@ const {
   recalcOrderAddonAndTotals,
 } = require("../middelwer/itemAddonsHelper");
 const { generateOrderId } = require("../middelwer/orderIdHelper");
+const { resolveAddonsForJobTypeLineage } = require("../middelwer/addonJobPriceHelper");
 
 function canOverridePosPriceDiscount(accessdata) {
   if (!accessdata || accessdata.logas === "custmor") return false;
@@ -1301,6 +1302,196 @@ router.post("/direct-add", auth, async (req, res) => {
   } catch (error) {
     console.error("Error in POST /pos-2/direct-add:", error);
     return res.status(500).json({ success: false, message: "Failed to add item to cart." });
+  }
+});
+
+// =====================================================================
+// GET /pos-2/item-addons — Strict Lineage-Filtered Addons for a Cart Item
+// =====================================================================
+router.get("/item-addons", auth, async (req, res) => {
+  try {
+    const { id, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    const isMaster = Boolean(accessdata?.logas === "master" || accessdata?.roll?.rollType === "master");
+
+    const orderId = parseInt(req.query.order_id, 10) || 0;
+    const serviceListId = parseInt(req.query.service_list_id, 10) || 0;
+    let itemJobTypeId = parseInt(req.query.job_type_id, 10) || 0;
+    let fallbackJobTypeId = parseInt(req.query.fallback_job_type_id, 10) || 0;
+    let targetStoreId = 0;
+
+    if (orderId > 0) {
+      const ordRows = await mySqlQury(
+        "SELECT id, store_id, job_type_id FROM tbl_order WHERE id = ? LIMIT 1",
+        [orderId]
+      );
+      if (ordRows && ordRows.length > 0) {
+        targetStoreId = Number(ordRows[0].store_id) || 0;
+        if (!fallbackJobTypeId && ordRows[0].job_type_id) {
+          fallbackJobTypeId = Number(ordRows[0].job_type_id) || 0;
+        }
+      }
+    } else {
+      const createdByKey = `${loginas},${id}`;
+      const cartRows = await mySqlQury(
+        "SELECT store_id, job_type_id FROM tbl_cart WHERE created_by = ? LIMIT 1",
+        [createdByKey]
+      );
+      if (cartRows && cartRows.length > 0) {
+        targetStoreId = Number(cartRows[0].store_id) || 0;
+        if (!fallbackJobTypeId && cartRows[0].job_type_id) {
+          fallbackJobTypeId = Number(cartRows[0].job_type_id) || 0;
+        }
+      }
+    }
+
+    const reqStoreId = parseInt(req.query.store_id, 10) || 0;
+    if (isMaster && reqStoreId > 0) {
+      targetStoreId = reqStoreId;
+    } else if (!targetStoreId) {
+      targetStoreId = Number(store) || 0;
+    }
+
+    if (!itemJobTypeId && serviceListId > 0) {
+      const itemRows = await mySqlQury(
+        "SELECT service_type_id FROM tbl_cart_servicelist WHERE id = ? LIMIT 1",
+        [serviceListId]
+      );
+      if (itemRows && itemRows.length > 0) {
+        itemJobTypeId = parseInt(itemRows[0].service_type_id, 10) || 0;
+      }
+    }
+
+    const { addons, lineageLabel } = await resolveAddonsForJobTypeLineage({
+      storeId: targetStoreId,
+      itemJobTypeId,
+      fallbackJobTypeId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      store_id: targetStoreId,
+      item_job_type_id: itemJobTypeId,
+      fallback_job_type_id: fallbackJobTypeId,
+      lineage_label: lineageLabel,
+      addons,
+    });
+  } catch (error) {
+    console.error("Error in GET /pos-2/item-addons:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load addons for this job type.",
+      addons: [],
+    });
+  }
+});
+
+// =====================================================================
+// GET /pos-2/find-order — Lookup Order by Order Number for POS Edit
+// =====================================================================
+router.get("/find-order", auth, async (req, res) => {
+  try {
+    const { store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    if (Number(loginas) === 0 || accessdata?.logas === "custmor") {
+      return res.status(403).json({
+        success: false,
+        found: false,
+        message: "You are not authorized to search orders.",
+      });
+    }
+
+    const rawQuery = String(req.query.order_no || "").trim();
+    const cleanQuery = rawQuery.replace(/^#+/, "").trim();
+    if (!cleanQuery) {
+      return res.status(400).json({
+        success: false,
+        found: false,
+        message: "Please enter an order number to search.",
+      });
+    }
+
+    const isMaster = Boolean(accessdata?.logas === "master" || accessdata?.roll?.rollType === "master");
+    const reqStoreId = parseInt(req.query.store_id, 10) || 0;
+    const scopedStoreId = isMaster ? reqStoreId : (Number(store) || 0);
+
+    let rows = [];
+    if (isMaster) {
+      rows = await mySqlQury(
+        `SELECT o.id, o.order_id, o.store_id, o.order_status,
+                COALESCE(c.name, '') AS customer_name
+         FROM tbl_order o
+         LEFT JOIN tbl_customer c ON c.id = o.customer_id
+         WHERE LOWER(TRIM(o.order_id)) = LOWER(?)
+         ORDER BY (o.store_id = ?) DESC, o.id DESC
+         LIMIT 1`,
+        [cleanQuery, scopedStoreId]
+      );
+      if ((!rows || rows.length === 0) && /^\d+$/.test(cleanQuery)) {
+        rows = await mySqlQury(
+          `SELECT o.id, o.order_id, o.store_id, o.order_status,
+                  COALESCE(c.name, '') AS customer_name
+           FROM tbl_order o
+           LEFT JOIN tbl_customer c ON c.id = o.customer_id
+           WHERE o.id = ?
+           LIMIT 1`,
+          [parseInt(cleanQuery, 10)]
+        );
+      }
+    } else {
+      rows = await mySqlQury(
+        `SELECT o.id, o.order_id, o.store_id, o.order_status,
+                COALESCE(c.name, '') AS customer_name
+         FROM tbl_order o
+         LEFT JOIN tbl_customer c ON c.id = o.customer_id
+         WHERE o.store_id = ?
+           AND LOWER(TRIM(o.order_id)) = LOWER(?)
+         ORDER BY o.id DESC
+         LIMIT 1`,
+        [scopedStoreId, cleanQuery]
+      );
+      if ((!rows || rows.length === 0) && /^\d+$/.test(cleanQuery)) {
+        rows = await mySqlQury(
+          `SELECT o.id, o.order_id, o.store_id, o.order_status,
+                  COALESCE(c.name, '') AS customer_name
+           FROM tbl_order o
+           LEFT JOIN tbl_customer c ON c.id = o.customer_id
+           WHERE o.store_id = ? AND o.id = ?
+           LIMIT 1`,
+          [scopedStoreId, parseInt(cleanQuery, 10)]
+        );
+      }
+    }
+
+    if (rows && rows.length > 0) {
+      const ord = rows[0];
+      return res.status(200).json({
+        success: true,
+        found: true,
+        order: {
+          id: Number(ord.id),
+          order_id: String(ord.order_id || ""),
+          store_id: Number(ord.store_id) || 0,
+          customer_name: String(ord.customer_name || ""),
+          order_status: ord.order_status,
+        },
+        editUrl: `/admin/edit/${ord.id}`,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      found: false,
+      searchedOrderNo: cleanQuery,
+      message: `No order found matching "${cleanQuery}".`,
+    });
+  } catch (error) {
+    console.error("Error in GET /pos-2/find-order:", error);
+    return res.status(500).json({
+      success: false,
+      found: false,
+      message: "Failed to search for order. Please try again.",
+    });
   }
 });
 

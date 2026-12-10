@@ -1084,8 +1084,8 @@
     <!-- Store Header -->
     <div class="store-header">
           <div class="store-name">
-            <%= (shope && shope.name) ? shope.name : (accessdata && accessdata.masterstore ?
-              accessdata.masterstore.app_name : '' ) %>
+            <%= (shope && shope.name) ? shope.name : (accessdata && accessdata.masterstore && accessdata.masterstore.app_name ?
+              accessdata.masterstore.app_name : 'Green Process' ) %>
           </div>
           <div class="store-info">
             <%= shope.address.trim() %> <%= shope.city.trim() %>
@@ -1422,7 +1422,7 @@
     <div class="receipt-footer">
       <div>*** Thank You For Your Business! ***</div>
       <div>Powered By <b>
-          <%= (master && master.app_name) ? master.app_name : '' %>
+          <%= (master && master.app_name) ? master.app_name : 'Green Process' %>
         </b></div>
     </div>
   </div>
@@ -1460,7 +1460,7 @@
     const customerData = <%- JSON.stringify((Array.isArray(customer) && customer.length > 0) ? customer[0] : (customer || {})) %>;
     const customerPreference = <%- JSON.stringify(typeof customerPreference !== 'undefined' ? customerPreference : null) %>;
     const communicationLogs = <%- JSON.stringify(typeof communicationLogs !== 'undefined' ? communicationLogs : []) %>;
-    const storeName = "<%= (shope && shope.name) ? shope.name : (accessdata && accessdata.masterstore ? accessdata.masterstore.app_name : '') %>";
+    const storeName = "<%= (shope && shope.name) ? shope.name : (accessdata && accessdata.masterstore && accessdata.masterstore.app_name ? accessdata.masterstore.app_name : 'Green Process') %>";
     const orderType = "<%= (order && order.order_type) ? order.order_type : 'Counter • Counter' %>";
     const isDelivery = "<%= (order && (order.order_type === 'Counter • Route' || order.order_type === 'Route • Route' || order.order_type === 'C • R' || order.order_type === 'R • R' || order.order_type === 'Counter & Delivery' || order.order_type === 'Pick-up & Delivery' || order.order_type === 'Customer drop-off & Store delivery' || order.order_type === 'Store collection & Store delivery')) ? '1' : '0' %>" === "1";
     const readyDate = "<%= (typeof rdate !== 'undefined' && rdate) ? rdate : (isDelivery ? ddate : (pdate || ddate)) %>";

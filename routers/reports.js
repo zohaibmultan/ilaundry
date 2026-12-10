@@ -1083,8 +1083,8 @@ router.get("/export-profit-loss/:id", auth, async (req, res) => {
     const data = await getProfitLossData({ store, startdate, enddate });
 
     let workbook = new Excel.Workbook();
-    workbook.creator = "iCleaners";
-    workbook.lastModifiedBy = "iCleaners";
+    workbook.creator = "Green Process";
+    workbook.lastModifiedBy = "Green Process";
     workbook.created = new Date();
 
     // SHEET 1: Executive Summary

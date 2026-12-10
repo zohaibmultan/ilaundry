@@ -1,5 +1,5 @@
 /**
- * iCleaners Service Image Cropper & Image Library Picker (1:1 Square Ratio)
+ * Green Process Service Image Cropper & Image Library Picker (1:1 Square Ratio)
  * Powered by Cropper.js (v1.6.2)
  */
 (function (window, $) {

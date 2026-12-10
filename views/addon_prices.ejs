@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta') -%>
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar', { titel: accessdata?.topbardata?.name }) -%>
+
+    <%
+        const safeAddon = (typeof addon !== 'undefined' && addon)
+            ? addon
+            : { id: 0, store_id: 0, store_name: '', name: '', base_price: 0, status: 0 };
+        const safeTree = (typeof tree !== 'undefined' && Array.isArray(tree)) ? tree : [];
+        const safeStats = (typeof stats !== 'undefined' && stats) ? stats : { total: 0, priced: 0, unpriced: 0 };
+        const safeCurrency = (typeof currencySymbol !== 'undefined' && currencySymbol) ? String(currencySymbol) : '$';
+        const safeCurrencyPlacement = (typeof currencyPlacement !== 'undefined') ? Number(currencyPlacement) : 0;
+        const safeCanSave = Boolean(typeof canSave !== 'undefined' && canSave);
+        const safeBackUrl = (typeof backUrl !== 'undefined' && backUrl) ? String(backUrl) : '/services/addon';
+    %>
+
+    <!--********** Content body start **********-->
+    <div class="content-body">
+        <div class="container-fluid min-vh-100 pb-5 mb-5 jt-prices-container">
+            <form method="post" action="/services/addon/<%= safeAddon.id %>/prices" id="addonPricesForm">
+                <input type="hidden" name="prices_payload" id="addonPricesPayload" value="{}">
+
+                <div class="row">
+                    <div class="col-12">
+                        <div class="card border-0 shadow-sm rounded-3 mb-4">
+                            <!-- Page Header -->
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                                <div class="d-flex align-items-center gap-3 min-w-0">
+                                    <div class="jt-tree-thumb-fallback">
+                                        <i class="fas fa-puzzle-piece"></i>
+                                    </div>
+
+                                    <div class="min-w-0">
+                                        <h3 class="card-title mb-1 fw-bold d-flex align-items-center flex-wrap gap-2">
+                                            <span>
+                                                <i class="fa fa-tags text-primary me-2"></i>
+                                                <span>Set Addon Job Type Prices</span>
+                                            </span>
+                                            <% if (safeAddon.store_name) { %>
+                                            <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
+                                                <i class="fa fa-store me-1"></i><%= safeAddon.store_name %>
+                                            </span>
+                                            <% } %>
+                                            <% if (safeAddon.status === 0) { %>
+                                            <span class="badge bg-success-subtle text-success rounded-pill fs-12 fw-semibold">Active</span>
+                                            <% } else { %>
+                                            <span class="badge bg-secondary-subtle text-secondary rounded-pill fs-12 fw-semibold">Deactive</span>
+                                            <% } %>
+                                        </h3>
+                                        <div class="d-flex align-items-center flex-wrap gap-2 small text-muted mt-1">
+                                            <span>Addon: <strong class="text-primary"><%= safeAddon.name %></strong></span>
+                                            <span class="opacity-50">|</span>
+                                            <span>Enter prices for applicable job types and sub-types. Sub-types inherit parent prices unless overridden; entries left at 0 will not be saved.</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <a href="<%= safeBackUrl %>" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center">
+                                        <i class="fa fa-arrow-left me-2"></i>
+                                        <span>Back to Addons</span>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="card-body p-4">
+                                <!-- KPI Summary Strip -->
+                                <div class="d-flex flex-wrap gap-2 mb-4">
+                                    <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                                        <i class="fas fa-sitemap text-primary"></i>
+                                        <span class="text-muted small">Active Job Types:</span>
+                                        <strong class="fs-6" id="addonPriceStatTotal"><%= safeStats.total %></strong>
+                                    </div>
+                                    <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                                        <i class="fas fa-check-circle text-success"></i>
+                                        <span class="text-muted small">Priced (&gt; 0):</span>
+                                        <strong class="fs-6 text-success" id="addonPriceStatPriced"><%= safeStats.priced %></strong>
+                                    </div>
+                                    <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                                        <i class="fas fa-minus-circle text-secondary"></i>
+                                        <span class="text-muted small">Unpriced (0):</span>
+                                        <strong class="fs-6 text-muted" id="addonPriceStatUnpriced"><%= safeStats.unpriced %></strong>
+                                    </div>
+                                </div>
+
+                                <!-- Search, Filter & Expand/Collapse Toolbar -->
+                                <div class="row g-2 mb-4 align-items-center">
+                                    <div class="col-12 col-md-5 col-lg-5">
+                                        <div class="input-group">
+                                            <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
+                                            <input type="search"
+                                                   class="form-control"
+                                                   id="addonPriceSearch"
+                                                   placeholder="Search job types or sub-types..."
+                                                   autocomplete="off">
+                                        </div>
+                                    </div>
+                                    <div class="col-12 col-md-7 col-lg-7 d-flex justify-content-md-end flex-wrap gap-2">
+                                        <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Filter job types by price status">
+                                            <button type="button" class="btn btn-outline-secondary addon-price-filter-btn active" data-filter="all">
+                                                All (<span id="addonFilterCountAll"><%= safeStats.total %></span>)
+                                            </button>
+                                            <button type="button" class="btn btn-outline-secondary addon-price-filter-btn" data-filter="priced">
+                                                Priced Only (<span id="addonFilterCountPriced"><%= safeStats.priced %></span>)
+                                            </button>
+                                            <button type="button" class="btn btn-outline-secondary addon-price-filter-btn" data-filter="unpriced">
+                                                Unpriced Only (<span id="addonFilterCountUnpriced"><%= safeStats.unpriced %></span>)
+                                            </button>
+                                        </div>
+                                        <% if (safeTree.length > 0) { %>
+                                        <div class="btn-group btn-group-sm" role="group" aria-label="Expand or collapse tree">
+                                            <button type="button" class="btn btn-outline-secondary" id="btnAddonExpandAll" title="Expand All">
+                                                <i class="fas fa-angle-double-down me-1"></i>Expand
+                                            </button>
+                                            <button type="button" class="btn btn-outline-secondary" id="btnAddonCollapseAll" title="Collapse All">
+                                                <i class="fas fa-angle-double-up me-1"></i>Collapse
+                                            </button>
+                                        </div>
+                                        <% } %>
+                                    </div>
+                                </div>
+
+                                <!-- Active Job Type & Sub-Type Tree -->
+                                <% if (safeTree.length === 0) { %>
+                                <div class="text-center py-5 border rounded-3">
+                                    <div class="mb-3">
+                                        <i class="fa fa-sitemap fa-3x text-primary opacity-50"></i>
+                                    </div>
+                                    <h5 class="fw-bold mb-1">No Active Job Types Found</h5>
+                                    <p class="text-muted small mb-3">Create active job types for this store first before configuring addon prices.</p>
+                                    <a href="/job-types" class="btn btn-sm btn-primary">
+                                        <i class="fa fa-plus me-1"></i>Manage Job Types
+                                    </a>
+                                </div>
+                                <% } else { %>
+                                <%
+                                    function renderAddonPriceTreeNodes(nodes, isRootLevel) {
+                                %>
+                                <ul class="<%= isRootLevel ? 'jt-tree-list' : 'jt-tree-children' %>">
+                                    <% nodes.forEach(function(node) {
+                                        const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+                                    %>
+                                    <li class="jt-tree-item addon-price-tree-item"
+                                        data-job-type-id="<%= node.id %>"
+                                        data-name="<%= (node.name || '').toLowerCase() %>"
+                                        data-desc="<%= (node.description || '').toLowerCase() %>"
+                                        data-priced="<%= node.isPriced ? '1' : '0' %>">
+                                        <div class="jt-tree-row <%= node.depth === 0 ? 'jt-is-root' : '' %> <%= node.isPriced ? 'jt-price-row-active' : '' %>">
+                                            <!-- Left: Toggle + Thumbnail + Job Type Info -->
+                                            <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                                                <% if (hasChildren) { %>
+                                                <button type="button" class="jt-tree-toggle" aria-expanded="true" title="Expand / Collapse">
+                                                    <i class="fas fa-chevron-down"></i>
+                                                </button>
+                                                <% } else { %>
+                                                <span class="jt-tree-leaf-dot" aria-hidden="true">
+                                                    <i class="fas fa-circle"></i>
+                                                </span>
+                                                <% } %>
+
+                                                <% if (node.image_url) { %>
+                                                <img src="<%= node.image_url %>"
+                                                     alt="<%= node.name %>"
+                                                     class="jt-tree-thumb"
+                                                     loading="lazy"
+                                                     onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                                                <div class="jt-tree-thumb-fallback d-none">
+                                                    <i class="fas <%= node.depth === 0 ? 'fa-folder' : 'fa-tag' %>"></i>
+                                                </div>
+                                                <% } else { %>
+                                                <div class="jt-tree-thumb-fallback">
+                                                    <i class="fas <%= node.depth === 0 ? 'fa-folder' : 'fa-tag' %>"></i>
+                                                </div>
+                                                <% } %>
+
+                                                <div class="min-w-0 flex-grow-1">
+                                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                                        <span class="fw-bold text-truncate"><%= node.name %></span>
+                                                        <% if (node.depth === 0) { %>
+                                                        <span class="badge bg-primary-subtle text-primary rounded-pill">Job Type</span>
+                                                        <% } else { %>
+                                                        <span class="badge bg-secondary-subtle text-secondary rounded-pill">Sub-Type (L<%= node.depth %>)</span>
+                                                        <% } %>
+                                                        <% if (hasChildren) { %>
+                                                        <span class="badge bg-info-subtle text-info rounded-pill">
+                                                            <%= node.childCount %> <%= node.childCount === 1 ? 'sub-type' : 'sub-types' %>
+                                                        </span>
+                                                        <% } %>
+                                                    </div>
+                                                    <% if (node.description) { %>
+                                                    <div class="text-muted text-truncate jt-tree-desc mt-1" title="<%= node.description %>">
+                                                        <%= node.description %>
+                                                    </div>
+                                                    <% } %>
+                                                </div>
+                                            </div>
+
+                                            <!-- Right: Save Status Pill + Price Input -->
+                                            <div class="d-flex align-items-center gap-3 flex-shrink-0 flex-wrap justify-content-end">
+                                                <span class="badge-status-pill jt-item-status-pill d-none d-sm-inline-flex <%= node.isPriced ? 'status-active' : 'status-cancelled' %>">
+                                                    <%= node.isPriced ? 'Priced' : 'Not Saved (0)' %>
+                                                </span>
+
+                                                <div class="input-group input-group-sm jt-price-input-group">
+                                                    <% if (safeCurrencyPlacement !== 1) { %>
+                                                    <span class="input-group-text fw-bold"><%= safeCurrency %></span>
+                                                    <% } %>
+                                                    <input type="number"
+                                                           class="form-control text-end fw-semibold jt-price-input"
+                                                           data-job-type-id="<%= node.id %>"
+                                                           data-initial="<%= node.price %>"
+                                                           value="<%= node.price %>"
+                                                           min="0"
+                                                           step="0.01"
+                                                           inputmode="decimal"
+                                                           aria-label="Addon price for <%= node.name %>"
+                                                           <%= safeCanSave ? '' : 'disabled' %>>
+                                                    <% if (safeCurrencyPlacement === 1) { %>
+                                                    <span class="input-group-text fw-bold"><%= safeCurrency %></span>
+                                                    <% } %>
+                                                    <% if (safeCanSave) { %>
+                                                    <button type="button"
+                                                            class="btn btn-outline-secondary btn-jt-clear-price <%= node.isPriced ? '' : 'd-none' %>"
+                                                            title="Reset to 0.00"
+                                                            tabindex="-1">
+                                                        <i class="fa fa-times"></i>
+                                                    </button>
+                                                    <% } %>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <% if (hasChildren) { %>
+                                        <% renderAddonPriceTreeNodes(node.children, false); %>
+                                        <% } %>
+                                    </li>
+                                    <% }); %>
+                                </ul>
+                                <%
+                                    }
+                                %>
+
+                                <div id="addonPriceTreeContainer">
+                                    <% renderAddonPriceTreeNodes(safeTree, true); %>
+                                </div>
+
+                                <!-- Empty Filter State -->
+                                <div id="addonPriceEmptyFilter" class="text-center py-5 border rounded-3 mt-3 d-none">
+                                    <i class="fas fa-search fa-2x text-muted mb-2 opacity-50"></i>
+                                    <h6 class="fw-bold mb-1">No matching job types found</h6>
+                                    <p class="text-muted small mb-0">Try clearing your search query or switching the filter tab.</p>
+                                </div>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sticky Save Footer (Rule O) -->
+                <% if (safeTree.length > 0) { %>
+                <div class="settings-sticky-footer flex-wrap gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-2 small">
+                        <span class="badge bg-success-subtle text-success rounded-pill px-3 py-2 fw-semibold">
+                            <i class="fa fa-check-circle me-1"></i>
+                            <span id="addonFooterPricedCount"><%= safeStats.priced %></span> job types will be saved
+                        </span>
+                        <span class="text-muted">
+                            (<span id="addonFooterUnpricedCount"><%= safeStats.unpriced %></span> zero-priced excluded)
+                        </span>
+                        <span id="addonUnsavedBadge" class="badge bg-warning-subtle text-warning rounded-pill d-none">
+                            <i class="fa fa-circle me-1" style="font-size: 7px;"></i>Unsaved changes
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <a href="<%= safeBackUrl %>" class="btn btn-sm btn-outline-secondary px-3">
+                            <i class="fa fa-arrow-left me-1"></i>
+                            <span>Back to Addons</span>
+                        </a>
+                        <% if (safeCanSave) { %>
+                        <button type="submit" class="btn btn-sm btn-primary px-4 fw-semibold shadow-sm" id="btnSaveAddonPrices">
+                            <i class="fa fa-save me-2"></i>
+                            <span>Save Prices</span>
+                        </button>
+                        <% } %>
+                    </div>
+                </div>
+                <% } %>
+            </form>
+        </div>
+    </div>
+    <!--********** Content body end **********-->
+
+    </div>
+    <!--********** Main wrapper end **********-->
+
+    <%- include('templet/script') -%>
+
+    <script>
+        (function () {
+            const $form = $('#addonPricesForm');
+            const $tree = $('#addonPriceTreeContainer');
+            if (!$tree.length) return;
+
+            let activeFilter = 'all';
+            let hasUnsavedChanges = false;
+            let isSubmitting = false;
+
+            function parseAmount(rawVal) {
+                if (rawVal === undefined || rawVal === null) return 0;
+                const str = String(rawVal).trim();
+                if (!str) return 0;
+                const n = Number(str);
+                if (!Number.isFinite(n) || n <= 0) return 0;
+                return Math.round(n * 100) / 100;
+            }
+
+            function updateNodeState($input) {
+                const $item = $input.closest('.addon-price-tree-item');
+                const $row = $item.children('.jt-tree-row');
+                const val = parseAmount($input.val());
+                const isPriced = val > 0;
+
+                $item.attr('data-priced', isPriced ? '1' : '0');
+                $row.toggleClass('jt-price-row-active', isPriced);
+
+                const $pill = $row.find('.jt-item-status-pill');
+                $pill
+                    .text(isPriced ? 'Priced' : 'Not Saved (0)')
+                    .toggleClass('status-active', isPriced)
+                    .toggleClass('status-cancelled', !isPriced);
+
+                $row.find('.btn-jt-clear-price').toggleClass('d-none', !isPriced);
+            }
+
+            function recalculateSummary() {
+                let total = 0;
+                let priced = 0;
+                let dirty = false;
+
+                $tree.find('.jt-price-input').each(function () {
+                    total++;
+                    const current = parseAmount($(this).val());
+                    const initial = parseAmount($(this).attr('data-initial'));
+                    if (current > 0) priced++;
+                    if (current !== initial) dirty = true;
+                });
+
+                hasUnsavedChanges = dirty;
+                const unpriced = Math.max(0, total - priced);
+                $('#addonPriceStatTotal').text(total);
+                $('#addonPriceStatPriced').text(priced);
+                $('#addonPriceStatUnpriced').text(unpriced);
+                $('#addonFilterCountAll').text(total);
+                $('#addonFilterCountPriced').text(priced);
+                $('#addonFilterCountUnpriced').text(unpriced);
+                $('#addonFooterPricedCount').text(priced);
+                $('#addonFooterUnpricedCount').text(unpriced);
+                $('#addonUnsavedBadge').toggleClass('d-none', !dirty);
+            }
+
+            function setBranchExpanded($item, expanded) {
+                const $childrenUl = $item.children('.jt-tree-children');
+                const $toggleBtn = $item.children('.jt-tree-row').find('.jt-tree-toggle');
+                if (!$childrenUl.length) return;
+                $childrenUl.toggleClass('d-none', !expanded);
+                $toggleBtn.attr('aria-expanded', expanded ? 'true' : 'false');
+                $toggleBtn.find('i')
+                    .toggleClass('fa-chevron-down', expanded)
+                    .toggleClass('fa-chevron-right', !expanded);
+            }
+
+            function filterTreeNode($item, query) {
+                const name = String($item.attr('data-name') || '');
+                const desc = String($item.attr('data-desc') || '');
+                const isPriced = $item.attr('data-priced') === '1';
+
+                const matchesQuery = !query || name.includes(query) || desc.includes(query);
+                const matchesTab =
+                    activeFilter === 'all' ||
+                    (activeFilter === 'priced' && isPriced) ||
+                    (activeFilter === 'unpriced' && !isPriced);
+
+                const selfMatches = matchesQuery && matchesTab;
+                let anyChildVisible = false;
+
+                const $childItems = $item.children('.jt-tree-children').children('.addon-price-tree-item');
+                $childItems.each(function () {
+                    if (filterTreeNode($(this), query)) {
+                        anyChildVisible = true;
+                    }
+                });
+
+                const show = selfMatches || anyChildVisible;
+                $item.toggleClass('d-none', !show);
+
+                const $row = $item.children('.jt-tree-row');
+                $row.toggleClass('jt-match-highlight', Boolean(query) && selfMatches);
+
+                if ((query || activeFilter !== 'all') && anyChildVisible) {
+                    setBranchExpanded($item, true);
+                }
+
+                return show;
+            }
+
+            function applyFilters() {
+                const query = ($('#addonPriceSearch').val() || '').trim().toLowerCase();
+                let visibleRoots = 0;
+
+                $tree.children('.jt-tree-list').children('.addon-price-tree-item').each(function () {
+                    if (filterTreeNode($(this), query)) {
+                        visibleRoots++;
+                    }
+                });
+
+                $('#addonPriceEmptyFilter').toggleClass('d-none', visibleRoots > 0);
+            }
+
+            // Expand / collapse single branch
+            $tree.on('click', '.jt-tree-toggle', function () {
+                const $btn = $(this);
+                const $item = $btn.closest('.addon-price-tree-item');
+                const expanded = $btn.attr('aria-expanded') === 'true';
+                setBranchExpanded($item, !expanded);
+            });
+
+            // Expand / collapse all branches
+            $('#btnAddonExpandAll').on('click', function () {
+                $tree.find('.addon-price-tree-item').each(function () {
+                    setBranchExpanded($(this), true);
+                });
+            });
+            $('#btnAddonCollapseAll').on('click', function () {
+                $tree.find('.addon-price-tree-item').each(function () {
+                    setBranchExpanded($(this), false);
+                });
+            });
+
+            // Input focus: select text for quick typing
+            $tree.on('focus', '.jt-price-input', function () {
+                this.select();
+            });
+
+            // Live input update
+            $tree.on('input', '.jt-price-input', function () {
+                updateNodeState($(this));
+                recalculateSummary();
+            });
+
+            // Normalize formatting on blur
+            $tree.on('blur', '.jt-price-input', function () {
+                const amt = parseAmount($(this).val());
+                $(this).val(amt.toFixed(2));
+                updateNodeState($(this));
+                recalculateSummary();
+                if (activeFilter !== 'all') applyFilters();
+            });
+
+            // Press Enter to jump cleanly to next visible price input
+            $tree.on('keydown', '.jt-price-input', function (e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const visibleInputs = $tree.find('.jt-price-input:visible:not(:disabled)');
+                    const idx = visibleInputs.index(this);
+                    if (idx >= 0 && idx + 1 < visibleInputs.length) {
+                        visibleInputs.eq(idx + 1).focus();
+                    } else {
+                        $(this).blur();
+                    }
+                }
+            });
+
+            // Quick clear button (reset node price to 0.00)
+            $tree.on('click', '.btn-jt-clear-price', function () {
+                const $input = $(this).closest('.jt-price-input-group').find('.jt-price-input');
+                $input.val('0.00');
+                updateNodeState($input);
+                recalculateSummary();
+                if (activeFilter !== 'all') applyFilters();
+            });
+
+            // Debounced search
+            let searchTimer = null;
+            $('#addonPriceSearch').on('input', function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(applyFilters, 180);
+            });
+
+            // Filter tab buttons
+            $('.addon-price-filter-btn').on('click', function () {
+                $('.addon-price-filter-btn').removeClass('active');
+                $(this).addClass('active');
+                activeFilter = $(this).attr('data-filter') || 'all';
+                applyFilters();
+            });
+
+            // Warn on accidental navigation with unsaved edits
+            window.addEventListener('beforeunload', function (e) {
+                if (hasUnsavedChanges && !isSubmitting) {
+                    e.preventDefault();
+                    e.returnValue = '';
+                }
+            });
+
+            // Serialize all tree price inputs into JSON payload on submit (including collapsed/filtered nodes)
+            $form.on('submit', function () {
+                isSubmitting = true;
+                const payload = {};
+                $tree.find('.jt-price-input').each(function () {
+                    const jtid = $(this).attr('data-job-type-id');
+                    if (!jtid) return;
+                    const amt = parseAmount($(this).val());
+                    payload[jtid] = amt > 0 ? amt.toFixed(2) : '0';
+                });
+                $('#addonPricesPayload').val(JSON.stringify(payload));
+
+                const $btn = $('#btnSaveAddonPrices');
+                $btn.prop('disabled', true);
+                $btn.find('span').text('Saving...');
+            });
+        })();
+    </script>
+</body>
+
+</html>

@@ -990,7 +990,7 @@ router.get("/changestatus/:id", auth, async (req, res) => {
   JOIN tbl_roll r ON sr.main_roll_id = r.id
   WHERE sr.id = ${roll}
 `);
-    if (rolldetail[0].orders.includes("edit")) {
+    if (rolldetail && rolldetail.length > 0 && rolldetail[0].orders.includes("edit")) {
       const orderid = req.params.id.split(",")[1];
       const statusid = req.params.id.split(",")[0];
 
@@ -1131,6 +1131,9 @@ router.get("/changestatus/:id", auth, async (req, res) => {
     }
   } catch (error) {
     console.log(11111, error);
+    return res
+      .status(500)
+      .json({ status: "error", messge: "Failed to change order status" });
   }
 });
 
@@ -2124,7 +2127,7 @@ router.get(["/calendar", "/calendar/:storeId"], optionalAuth, async (req, res) =
 
     if (!req.user) {
       const masterRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id=1");
-      const masterstore = (masterRows && masterRows[0]) ? masterRows[0] : { app_name: "iCleaners", app_logo: "", app_favicon: "" };
+      const masterstore = (masterRows && masterRows[0]) ? masterRows[0] : { app_name: "Green Process", app_logo: "", app_favicon: "" };
       const accessdata = {
         masterstore,
         login: "guest",

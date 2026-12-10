@@ -18,6 +18,10 @@ const { conn, mySqlQury } = require("../middelwer/db");
 var mysql = require("mysql2");
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
 const { getEffectivePosImageSize, resolvePosServiceImageUrl } = require("../middelwer/posImageHelper");
+const {
+  ensureJobAddonPricesTable,
+  buildAddonJobMapsBatch,
+} = require("../middelwer/addonJobPriceHelper");
 
 function normalizeParallelTiers(seqs, types, prices, items, readyTimes) {
   const toArr = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
@@ -3261,15 +3265,22 @@ router.get("/addon/data", auth, async (req, res) => {
         4: "tbl_addons.status",
       },
       postProcess: async (rows) => {
-        return rows.map((a) => ({
-          id: a.id,
-          addon: a.addon || "",
-          price: parseFloat(a.price) || 0,
-          store: a.store || "",
-          status: parseInt(a.status) || 0,
-          canEdit,
-          canDelete,
-        }));
+        const jobMapsByAddonId = await buildAddonJobMapsBatch(rows);
+        return rows.map((a) => {
+          const mapInfo = jobMapsByAddonId.get(Number(a.id)) || { jobMaps: [], hasPricedJobTypes: false };
+          return {
+            id: a.id,
+            addon: a.addon || "",
+            price: parseFloat(a.price) || 0,
+            jobMaps: mapInfo.jobMaps,
+            hasPricedJobTypes: mapInfo.hasPricedJobTypes,
+            store: a.store || "",
+            status: parseInt(a.status) || 0,
+            canPrice,
+            canEdit,
+            canDelete,
+          };
+        });
       },
     });
 
@@ -3277,6 +3288,243 @@ router.get("/addon/data", auth, async (req, res) => {
   } catch (error) {
     console.error("Addons list data error:", error);
     return res.status(500).json({ error: error.message, data: [] });
+  }
+});
+
+// =====================================================================
+// GET /services/addon/:id/prices — Set Job Type & Sub-Type Prices for an Addon
+// =====================================================================
+router.get("/addon/:id/prices", auth, async (req, res) => {
+  try {
+    await ensureJobAddonPricesTable();
+    const addonId = Number(req.params.id);
+    if (!Number.isInteger(addonId) || addonId <= 0) {
+      req.flash("error", "Invalid addon ID.");
+      return res.redirect("/services/addon");
+    }
+
+    const { roll, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    if (loginas == 0 || accessdata?.logas === "custmor") {
+      req.flash("error", "You are not authorized for this action.");
+      return res.redirect("/");
+    }
+
+    const rolldetail = await mySqlQury(
+      `SELECT sr.*, r.roll_status, r.rollType
+       FROM tbl_staff_roll sr
+       JOIN tbl_roll r ON sr.main_roll_id = r.id
+       WHERE sr.id = ? LIMIT 1`,
+      [roll],
+    );
+    const r0 = rolldetail && rolldetail.length > 0 ? rolldetail[0] : null;
+    const servicePerms = String(r0?.service || "");
+    const isMaster = r0 && r0.rollType === "master";
+    const canRead = Boolean(r0 && servicePerms.includes("read"));
+    const canSave = Boolean(r0 && (servicePerms.includes("edit") || servicePerms.includes("write")));
+
+    if (!canRead && !canSave) {
+      req.flash("error", "You are not authorized to view addon prices.");
+      return res.redirect("/services/addon");
+    }
+
+    const addonRows = await mySqlQury(
+      `SELECT a.*, COALESCE(st.name, '') AS store_name
+       FROM tbl_addons a
+       LEFT JOIN tbl_store st ON st.id = a.store_ID
+       WHERE a.id = ? LIMIT 1`,
+      [addonId],
+    );
+    if (!addonRows || addonRows.length === 0) {
+      req.flash("error", "Service addon not found.");
+      return res.redirect("/services/addon");
+    }
+
+    const ad = addonRows[0];
+    const targetStoreId = Number(ad.store_ID) || 0;
+    if (!isMaster && String(targetStoreId) !== String(store)) {
+      req.flash("error", "You are not authorized to manage prices for another store's addon.");
+      return res.redirect("/services/addon");
+    }
+
+    const [jobTypeRows, savedPriceRows, masterShop] = await Promise.all([
+      mySqlQury(
+        `SELECT id, store_id, parent_id, name, description, image, status
+         FROM tbl_job_types
+         WHERE store_id = ?
+           AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'
+         ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+        [targetStoreId],
+      ),
+      mySqlQury(
+        `SELECT job_type_id, price
+         FROM tbl_job_addon_prices
+         WHERE store_id = ? AND addon_id = ?`,
+        [targetStoreId, addonId],
+      ),
+      mySqlQury("SELECT currency_symbol, currency_placement FROM tbl_master_shop LIMIT 1"),
+    ]);
+
+    const priceByJobTypeId = new Map();
+    for (const row of savedPriceRows || []) {
+      const amt = Number(row.price);
+      if (Number.isFinite(amt) && amt > 0) {
+        priceByJobTypeId.set(Number(row.job_type_id), amt);
+      }
+    }
+
+    const { roots: tree, stats } = buildActiveJobTypeTreeWithPrices(jobTypeRows, priceByJobTypeId);
+    const m0 = masterShop && masterShop.length > 0 ? masterShop[0] : {};
+    const currencySymbol = m0.currency_symbol ? String(m0.currency_symbol) : "$";
+    const currencyPlacement = Number(m0.currency_placement) || 0;
+
+    return res.render("addon_prices", {
+      accessdata,
+      language: req.language_data,
+      language_name: req.language_name,
+      addon: {
+        id: Number(ad.id),
+        store_id: targetStoreId,
+        store_name: ad.store_name || "",
+        name: ad.addon || "",
+        base_price: parseFloat(ad.price) || 0,
+        status: parseInt(ad.status, 10) || 0,
+      },
+      tree,
+      stats,
+      currencySymbol,
+      currencyPlacement,
+      canSave,
+      backUrl: "/services/addon",
+    });
+  } catch (error) {
+    console.error("Error in GET /services/addon/:id/prices:", error);
+    req.flash("error", "Failed to load addon price setup page.");
+    return res.redirect("/services/addon");
+  }
+});
+
+// =====================================================================
+// POST /services/addon/:id/prices — Save Positive Prices & Remove Zeroes
+// =====================================================================
+router.post("/addon/:id/prices", auth, async (req, res) => {
+  let poolConn = null;
+  try {
+    await ensureJobAddonPricesTable();
+    const addonId = Number(req.params.id);
+    if (!Number.isInteger(addonId) || addonId <= 0) {
+      req.flash("error", "Invalid addon ID.");
+      return res.redirect("/services/addon");
+    }
+
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      req.flash("error", "For demo purpose we disabled crud operations!!");
+      return res.redirect(`/services/addon/${addonId}/prices`);
+    }
+
+    const { roll, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    if (loginas == 0 || accessdata?.logas === "custmor") {
+      req.flash("error", "You are not authorized for this action.");
+      return res.redirect("/");
+    }
+
+    const rolldetail = await mySqlQury(
+      `SELECT sr.*, r.roll_status, r.rollType
+       FROM tbl_staff_roll sr
+       JOIN tbl_roll r ON sr.main_roll_id = r.id
+       WHERE sr.id = ? LIMIT 1`,
+      [roll],
+    );
+    const r0 = rolldetail && rolldetail.length > 0 ? rolldetail[0] : null;
+    const servicePerms = String(r0?.service || "");
+    const isMaster = r0 && r0.rollType === "master";
+    const canSave = Boolean(r0 && (servicePerms.includes("edit") || servicePerms.includes("write")));
+
+    if (!canSave) {
+      req.flash("error", "You are not authorized to update addon prices.");
+      return res.redirect("/services/addon");
+    }
+
+    const addonRows = await mySqlQury(
+      "SELECT id, store_ID, addon FROM tbl_addons WHERE id = ? LIMIT 1",
+      [addonId],
+    );
+    if (!addonRows || addonRows.length === 0) {
+      req.flash("error", "Service addon not found.");
+      return res.redirect("/services/addon");
+    }
+
+    const ad = addonRows[0];
+    const targetStoreId = Number(ad.store_ID) || 0;
+    if (!isMaster && String(targetStoreId) !== String(store)) {
+      req.flash("error", "You are not authorized to update prices for another store's addon.");
+      return res.redirect("/services/addon");
+    }
+
+    const activeJobTypeRows = await mySqlQury(
+      `SELECT id, store_id, parent_id, name, status
+       FROM tbl_job_types
+       WHERE store_id = ?
+         AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'`,
+      [targetStoreId],
+    );
+    const { reachableIds } = buildActiveJobTypeTreeWithPrices(activeJobTypeRows, new Map());
+
+    const { positiveRows, zeroedJobTypeIds } = parseServiceJobPriceEntries(
+      req.body,
+      reachableIds,
+      targetStoreId,
+      addonId,
+    );
+
+    poolConn = await conn.promise().getConnection();
+    await poolConn.beginTransaction();
+
+    let deletedCount = 0;
+    if (zeroedJobTypeIds.length > 0) {
+      const [delResult] = await poolConn.query(
+        "DELETE FROM tbl_job_addon_prices WHERE store_id = ? AND addon_id = ? AND job_type_id IN (?)",
+        [targetStoreId, addonId, zeroedJobTypeIds],
+      );
+      deletedCount = delResult && delResult.affectedRows ? Number(delResult.affectedRows) : 0;
+    }
+
+    if (positiveRows.length > 0) {
+      await poolConn.query(
+        `INSERT INTO tbl_job_addon_prices (store_id, job_type_id, addon_id, price)
+         VALUES ?
+         ON DUPLICATE KEY UPDATE
+           store_id = VALUES(store_id),
+           price = VALUES(price),
+           updated_at = CURRENT_TIMESTAMP`,
+        [positiveRows],
+      );
+    }
+
+    await poolConn.commit();
+
+    const savedCount = positiveRows.length;
+    let msg = `Saved ${savedCount} job type ${savedCount === 1 ? "price" : "prices"} for addon "${ad.addon}".`;
+    if (deletedCount > 0) {
+      msg += ` Removed ${deletedCount} zero-priced ${deletedCount === 1 ? "mapping" : "mappings"}.`;
+    }
+
+    req.flash("success", msg);
+    return res.redirect("/services/addon");
+  } catch (error) {
+    if (poolConn) {
+      try {
+        await poolConn.rollback();
+      } catch (rbErr) {
+        console.error("Rollback error in POST /services/addon/:id/prices:", rbErr);
+      }
+    }
+    console.error("Error in POST /services/addon/:id/prices:", error);
+    req.flash("error", "Failed to save addon prices. Please try again.");
+    return res.redirect("/services/addon");
+  } finally {
+    if (poolConn) poolConn.release();
   }
 });
 
@@ -3303,43 +3551,35 @@ router.post("/addaddon", auth, async (req, res) => {
 `);
     if (rolldetail[0].service.includes("write")) {
       var { addon_name, addon_price, active, storeid } = req.body;
+      const cleanName = String(addon_name || "").trim().replace(/'/g, "\\'");
+      const cleanPrice = Math.max(0, Number(parseFloat(addon_price) || 0));
       active ? (active = 0) : (active = 1);
 
-      storeid ? storeid : (storeid = store);
-
-      // var qury =
-      //   "INSERT INTO tbl_addons (addon,price,status,store_ID) VALUE ('" +
-      //   addon_name +
-      //   "', " +
-      //   addon_price +
-      //   ", " +
-      //   active +
-      //   ", " +
-      //   storeid +
-      //   ")";
-      // const newaddons = await DataFind(qury);
+      storeid = storeid || store;
 
       const newaddons = await DataInsert(
         `tbl_addons`,
         `addon,price,status,store_ID`,
-        `'${addon_name}', ${addon_price}, ${active}, ${storeid}`,
+        `'${cleanName}', ${cleanPrice}, ${active}, ${storeid}`,
         req.hostname,
         req.protocol,
       );
 
       if (newaddons == -1) {
         req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
+        return res.redirect("/services/addon");
       }
 
       req.flash("success", "New ADDONS Added!");
-      res.redirect("back");
+      return res.redirect("/services/addon");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in POST /services/addaddon:", error);
+    req.flash("error", "Failed to add service addon.");
+    return res.redirect("/services/addon");
   }
 });
 
@@ -3365,11 +3605,14 @@ router.get("/deletaddon/:id", auth, async (req, res) => {
   WHERE sr.id = ${roll}
 `);
     if (rolldetail[0].service.includes("delete")) {
-      var dataid = req.params.id;
+      const dataid = parseInt(req.params.id, 10) || 0;
+      if (dataid <= 0) {
+        req.flash("error", "Invalid addon ID.");
+        return res.redirect("/services/addon");
+      }
 
-      // const newaddons = await DataFind(
-      //   "DELETE FROM tbl_addons WHERE id=" + dataid + ""
-      // );
+      await ensureJobAddonPricesTable();
+      await mySqlQury("DELETE FROM tbl_job_addon_prices WHERE addon_id = ?", [dataid]);
 
       if (
         (await DataDelete(
@@ -3380,17 +3623,19 @@ router.get("/deletaddon/:id", auth, async (req, res) => {
         )) == -1
       ) {
         req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
+        return res.redirect("/services/addon");
       }
 
       req.flash("success", "Addons Deleted");
-      res.redirect("back");
+      return res.redirect("/services/addon");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /services/deletaddon/:id:", error);
+    req.flash("error", "Failed to delete service addon.");
+    return res.redirect("/services/addon");
   }
 });
 
@@ -3418,41 +3663,33 @@ router.post("/updateaddon/:id", auth, async (req, res) => {
 `);
     if (rolldetail[0].service.includes("edit")) {
       var { addon_name_update, addon_price_update, active_update } = req.body;
+      const cleanName = String(addon_name_update || "").trim().replace(/'/g, "\\'");
+      const cleanPrice = Math.max(0, Number(parseFloat(addon_price_update) || 0));
       active_update ? (active_update = 0) : (active_update = 1);
-
-      // var qury =
-      //   "UPDATE tbl_addons SET addon='" +
-      //   addon_name_update +
-      //   "',price=" +
-      //   addon_price_update +
-      //   ",status=" +
-      //   active_update +
-      //   " WHERE id =" +
-      //   req.params.id +
-      //   " ";
-      // const newaddons = await DataFind(qury);
 
       const newaddons = await DataUpdate(
         "tbl_addons",
-        `addon = '${addon_name_update}', price = ${addon_price_update}, status = ${active_update}`,
-        `id = ${req.params.id}`,
+        `addon = '${cleanName}', price = ${cleanPrice}, status = ${active_update}`,
+        `id = ${parseInt(req.params.id, 10) || 0}`,
         req.hostname,
         req.protocol,
       );
 
       if (newaddons === -1) {
         req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
+        return res.redirect("/services/addon");
       }
 
       req.flash("success", "Addons Updated");
-      res.redirect("back");
+      return res.redirect("/services/addon");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in POST /services/updateaddon/:id:", error);
+    req.flash("error", "Failed to update service addon.");
+    return res.redirect("/services/addon");
   }
 });
 

@@ -411,7 +411,7 @@
                                         <span class="input-group-text bg-light-subtle"><i class="fas fa-key text-primary"></i></span>
                                         <input type="password" class="form-control" id="smtp_password" name="smtp_password"
                                             value="<%= mailCfg.password || '' %>" placeholder="Enter SMTP or App Password" autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                        <button class="btn btn-outline-secondary" type="button" onclick="toggleSecretInput('smtp_password', this)">
+                                        <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('smtp_password', this)" title="Toggle visibility">
                                             <i class="fas fa-eye"></i>
                                         </button>
                                     </div>
@@ -484,7 +484,7 @@
                                         <span class="input-group-text bg-light-subtle"><i class="fas fa-lock text-success"></i></span>
                                         <input type="password" class="form-control font-monospace" id="twilio_auth_token" name="twilio_auth_token"
                                             value="<%= smsCfg.token || '' %>" placeholder="Enter Twilio Auth Token" autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                        <button class="btn btn-outline-secondary" type="button" onclick="toggleSecretInput('twilio_auth_token', this)">
+                                        <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('twilio_auth_token', this)" title="Toggle visibility">
                                             <i class="fas fa-eye"></i>
                                         </button>
                                     </div>
@@ -573,7 +573,7 @@
                                         <span class="input-group-text bg-light-subtle"><i class="fas fa-key text-success"></i></span>
                                         <input type="password" class="form-control font-monospace" id="openwa_api_key" name="openwa_api_key"
                                             value="<%= waCfg.apiKey || '' %>" placeholder="owa_k1_..." autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                        <button class="btn btn-outline-secondary" type="button" onclick="toggleSecretInput('openwa_api_key', this)">
+                                        <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('openwa_api_key', this)" title="Toggle visibility">
                                             <i class="fas fa-eye"></i>
                                         </button>
                                     </div>

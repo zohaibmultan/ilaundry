@@ -34,6 +34,7 @@ const {
   recalcCartAddonAndTotals,
   recalcOrderAddonAndTotals,
 } = require("../middelwer/itemAddonsHelper");
+const { resolveAddonUnitPriceForItem } = require("../middelwer/addonJobPriceHelper");
 const {
   broadcastCalendarChange,
 } = require("../middelwer/calendarBroadcaster");
@@ -368,6 +369,11 @@ router.get("/edit/:id", auth, async (req, res) => {
     const posImageSize = await getEffectivePosImageSize(targetStoreId);
     const showPosAddonTotal = await getEffectiveShowPosAddonTotal(targetStoreId);
     const genderList = await getActiveGenders();
+    const currentOrderStatusId = Number(order_date[0].order_status) || 1;
+    const orderStatusList = await mySqlQury(
+      "SELECT id, status FROM tbl_orderstatus WHERE id != 9 OR id = ? ORDER BY id ASC",
+      [currentOrderStatusId],
+    );
 
     res.render("pos", {
       isPos2: true,
@@ -411,6 +417,7 @@ router.get("/edit/:id", auth, async (req, res) => {
       splite_id: [],
       isEdit: true,
       order_date,
+      orderStatusList: orderStatusList || [],
     });
   } catch (error) {
     console.log("Error in /edit/:id:", error);
@@ -1220,6 +1227,168 @@ router.get("/customer-stats/:id", auth, async (req, res) => {
   } catch (error) {
     console.error("Error fetching customer stats:", error);
     return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Complete Read-Only Customer Details & Recent Orders for POS Modal
+router.get("/customer-details/:id", auth, async (req, res) => {
+  try {
+    const customerId = parseInt(req.params.id, 10) || 0;
+    if (!customerId) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a customer first.",
+      });
+    }
+
+    const { id: userId, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    const isCustomerLogin = Number(loginas) === 0 || accessdata?.logas === "custmor";
+    const isMaster = Boolean(accessdata?.logas === "master" || accessdata?.roll?.rollType === "master");
+
+    if (isCustomerLogin && Number(userId) !== customerId) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view this customer.",
+      });
+    }
+
+    const custRows = await mySqlQury(
+      `SELECT c.id, c.name, c.first_name, c.last_name,
+              DATE_FORMAT(c.dob, '%Y-%m-%d') AS dob,
+              c.number, c.email, c.address, c.city, c.state, c.zipcode,
+              c.customer_type, c.communication_preference_id, c.sms_opt_in,
+              c.memo, c.taxnumber, c.username, c.store_ID, c.approved,
+              DATE_FORMAT(c.created_at, '%Y-%m-%d') AS created_at,
+              cp.code AS communication_preference_code,
+              cp.name AS communication_preference_name,
+              COALESCE(s.name, '') AS store_name
+       FROM tbl_customer c
+       LEFT JOIN tbl_communication_preferences cp ON cp.id = c.communication_preference_id
+       LEFT JOIN tbl_store s ON s.id = c.store_ID
+       WHERE c.id = ?
+       LIMIT 1`,
+      [customerId]
+    );
+
+    if (!custRows || custRows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer not found.",
+      });
+    }
+
+    const cust = custRows[0];
+    if (!isMaster && !isCustomerLogin && Number(cust.store_ID) !== Number(store)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view customers from another store.",
+      });
+    }
+
+    const statsRows = await mySqlQury(
+      `SELECT
+         COUNT(id) AS total_orders,
+         COALESCE(SUM(CASE WHEN balance_amount > 0 THEN 1 ELSE 0 END), 0) AS unpaid_orders,
+         COALESCE(SUM(CASE WHEN balance_amount > 0 THEN balance_amount ELSE 0 END), 0) AS unpaid_amount,
+         COALESCE(SUM(gross_total), 0) AS total_spent,
+         COALESCE(SUM(paid_amount), 0) AS total_paid
+       FROM tbl_order
+       WHERE customer_id = ?`,
+      [customerId]
+    );
+
+    const recentRows = await mySqlQury(
+      `SELECT o.id, o.order_id, o.order_type,
+              DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
+              DATE_FORMAT(o.ready_date, '%Y-%m-%d %H:%i') AS ready_date,
+              DATE_FORMAT(o.delivery_date, '%Y-%m-%d') AS delivery_date,
+              o.order_status,
+              COALESCE(os.status, 'Pending') AS status_name,
+              COALESCE(jt.name, '') AS job_type_name,
+              o.gross_total, o.paid_amount, o.balance_amount,
+              o.service_list
+       FROM tbl_order o
+       LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
+       LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
+       WHERE o.customer_id = ?
+       ORDER BY o.id DESC
+       LIMIT 20`,
+      [customerId]
+    );
+
+    const canOpenInPos = !isCustomerLogin;
+    const displayName =
+      cust.last_name && cust.first_name
+        ? `${cust.last_name}, ${cust.first_name}`
+        : cust.name || "Customer";
+
+    const st = (statsRows && statsRows[0]) || {};
+    const recentOrders = (recentRows || []).map((o) => {
+      const itemCount = String(o.service_list || "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean).length;
+      return {
+        id: Number(o.id),
+        order_id: String(o.order_id || ""),
+        order_type: String(o.order_type || ""),
+        order_date: o.order_date || "",
+        ready_date: o.ready_date || "",
+        delivery_date: o.delivery_date || "",
+        order_status: Number(o.order_status) || 0,
+        status_name: String(o.status_name || "Pending"),
+        job_type_name: String(o.job_type_name || ""),
+        items_count: itemCount,
+        gross_total: Number(o.gross_total) || 0,
+        paid_amount: Number(o.paid_amount) || 0,
+        balance_amount: Number(o.balance_amount) || 0,
+        editUrl: canOpenInPos ? `/admin/edit/${o.id}` : null,
+      };
+    });
+
+    return res.status(200).json({
+      success: true,
+      canOpenInPos,
+      customer: {
+        id: Number(cust.id),
+        display_name: displayName,
+        name: cust.name || "",
+        first_name: cust.first_name || "",
+        last_name: cust.last_name || "",
+        dob: cust.dob || "",
+        number: cust.number || "",
+        email: cust.email || "",
+        username: cust.username || "",
+        address: cust.address || "",
+        city: cust.city || "",
+        state: cust.state || "",
+        zipcode: cust.zipcode || "",
+        customer_type: cust.customer_type || "",
+        communication_preference_code: cust.communication_preference_code || "",
+        communication_preference_name: cust.communication_preference_name || "Not Set",
+        sms_opt_in: Number(cust.sms_opt_in) === 1,
+        memo: cust.memo || "",
+        taxnumber: cust.taxnumber || "",
+        store_name: cust.store_name || "",
+        approved: String(cust.approved) === "1",
+        created_at: cust.created_at || "",
+      },
+      stats: {
+        total_orders: parseInt(st.total_orders, 10) || 0,
+        unpaid_orders: parseInt(st.unpaid_orders, 10) || 0,
+        unpaid_amount: parseFloat(st.unpaid_amount) || 0,
+        total_spent: parseFloat(st.total_spent) || 0,
+        total_paid: parseFloat(st.total_paid) || 0,
+      },
+      recent_orders: recentOrders,
+    });
+  } catch (error) {
+    console.error("Error fetching customer details for POS:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load customer details.",
+    });
   }
 });
 
@@ -3433,20 +3602,32 @@ router.post("/item_addons", auth, async (req, res) => {
           .map((v) => parseInt(String(v).trim(), 10))
           .filter((n) => Number.isInteger(n) && n > 0);
 
+    const cartStoreId = Number(cartRows[0].store_id) || 0;
+    const cartJobTypeId = Number(cartRows[0].job_type_id) || 0;
+    const itemJobTypeId = parseInt(itemRow.service_type_id, 10) || 0;
+
     const selectedAddons = [];
     for (const addonId of addonIds) {
       const aRows = await DataFind(`SELECT id, addon, price FROM tbl_addons WHERE id=${addonId} LIMIT 1`);
       if (aRows && aRows.length > 0) {
+        const resolvedJobPrice = await resolveAddonUnitPriceForItem({
+          storeId: cartStoreId,
+          addonId,
+          itemJobTypeId,
+          fallbackJobTypeId: cartJobTypeId,
+        });
+        const effectiveDefaultPrice =
+          resolvedJobPrice !== null ? resolvedJobPrice : Math.max(0, parseFloat(aRows[0].price) || 0);
         const customRaw = req.body["addon_price_" + addonId];
         const unitPrice =
           customRaw !== undefined && String(customRaw).trim() !== ""
             ? Math.max(0, parseFloat(customRaw) || 0)
-            : Math.max(0, parseFloat(aRows[0].price) || 0);
+            : effectiveDefaultPrice;
         selectedAddons.push({
           id: Number(aRows[0].id),
           name: String(aRows[0].addon || "").trim(),
           price: Number(unitPrice.toFixed(2)),
-          default_price: Number((parseFloat(aRows[0].price) || 0).toFixed(2)),
+          default_price: Number(effectiveDefaultPrice.toFixed(2)),
         });
       }
     }
@@ -3525,20 +3706,32 @@ router.post("/edit_item_addons", auth, async (req, res) => {
           .map((v) => parseInt(String(v).trim(), 10))
           .filter((n) => Number.isInteger(n) && n > 0);
 
+    const orderStoreId = Number(ordRows[0].store_id) || 0;
+    const orderJobTypeId = Number(ordRows[0].job_type_id) || 0;
+    const itemJobTypeId = parseInt(itemRow.service_type_id, 10) || 0;
+
     const selectedAddons = [];
     for (const addonId of addonIds) {
       const aRows = await DataFind(`SELECT id, addon, price FROM tbl_addons WHERE id=${addonId} LIMIT 1`);
       if (aRows && aRows.length > 0) {
+        const resolvedJobPrice = await resolveAddonUnitPriceForItem({
+          storeId: orderStoreId,
+          addonId,
+          itemJobTypeId,
+          fallbackJobTypeId: orderJobTypeId,
+        });
+        const effectiveDefaultPrice =
+          resolvedJobPrice !== null ? resolvedJobPrice : Math.max(0, parseFloat(aRows[0].price) || 0);
         const customRaw = req.body["addon_price_" + addonId];
         const unitPrice =
           customRaw !== undefined && String(customRaw).trim() !== ""
             ? Math.max(0, parseFloat(customRaw) || 0)
-            : Math.max(0, parseFloat(aRows[0].price) || 0);
+            : effectiveDefaultPrice;
         selectedAddons.push({
           id: Number(aRows[0].id),
           name: String(aRows[0].addon || "").trim(),
           price: Number(unitPrice.toFixed(2)),
-          default_price: Number((parseFloat(aRows[0].price) || 0).toFixed(2)),
+          default_price: Number(effectiveDefaultPrice.toFixed(2)),
         });
       }
     }

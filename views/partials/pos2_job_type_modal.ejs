@@ -34,6 +34,26 @@
         </div>
         <% } %>
 
+        <% if (typeof login === 'undefined' || login !== 'customer') { %>
+        <!-- Quick Order Search Bar -->
+        <div class="mb-3 pb-3 border-bottom">
+          <label class="form-label fw-bold small mb-1" for="pos2ModalOrderSearchInput">
+            <i class="fa fa-receipt text-primary me-1"></i>
+            <%= (typeof language !== 'undefined' && language.Search_Order) ? language.Search_Order : 'Search Existing Order' %>
+          </label>
+          <div class="input-group input-group-sm">
+            <span class="input-group-text bg-light-subtle border-end-0 text-primary">
+              <i class="fa fa-hashtag"></i>
+            </span>
+            <input type="text" class="form-control border-start-0" id="pos2ModalOrderSearchInput" placeholder="Enter order number (e.g. B100001) to open in POS..." autocomplete="off">
+            <button type="button" class="btn btn-primary fw-semibold d-inline-flex align-items-center gap-1 px-3" id="btnPos2ModalOrderSearch">
+              <i class="fa fa-search"></i>
+              <span>Search</span>
+            </button>
+          </div>
+        </div>
+        <% } %>
+
         <!-- Parent Services Grid (Single-Click Immediate Selection) -->
         <section id="pos2ParentSection" class="pos2-jt-section">
           <div id="pos2ParentSliderTrack" class="pos2-jt-parent-grid" role="listbox" aria-label="Services">
@@ -46,8 +66,14 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-end align-items-center">
-        <a href="/index" class="btn btn-sm btn-outline-secondary" id="btnPos2JobTypeCancel">
+      <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <% if (typeof login === 'undefined' || login !== 'customer') { %>
+        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-2 fw-semibold" id="btnPos2OpenCustomerSearch" title="Search or Select Customer">
+          <i class="fa fa-search"></i>
+          <span id="btnPos2OpenCustomerSearchLabel">Search Customer</span>
+        </button>
+        <% } %>
+        <a href="/index" class="btn btn-sm btn-outline-secondary ms-auto" id="btnPos2JobTypeCancel">
           <i class="fa fa-times me-1"></i>
           <span>Cancel</span>
         </a>

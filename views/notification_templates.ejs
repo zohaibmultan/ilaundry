@@ -484,7 +484,7 @@
     <script>
         const BUILTIN_DEFAULTS = <%- JSON.stringify(defaultTemplatesMap || {}) %>;
         const SAMPLE_VARIABLES = <%- JSON.stringify(varsList || []) %>;
-        const ACTIVE_STORE_NAME = "<%= activeStoreObj && activeStoreObj.name ? activeStoreObj.name.replace(/\"/g, '\\\"') : 'Four Seasons iCleaners' %>";
+        const ACTIVE_STORE_NAME = "<%= activeStoreObj && activeStoreObj.name ? activeStoreObj.name.replace(/\"/g, '\\\"') : 'Green Process' %>";
         const ACTIVE_STORE_PHONE = "<%= activeStoreObj && activeStoreObj.mobile_number ? activeStoreObj.mobile_number.replace(/\"/g, '\\\"') : '(555) 234-5678' %>";
         const ACTIVE_STORE_EMAIL = "<%= activeStoreObj && activeStoreObj.store_email ? activeStoreObj.store_email.replace(/\"/g, '\\\"') : 'support@icleaners.com' %>";
         const ACTIVE_STORE_ADDR = "<%= activeStoreObj && activeStoreObj.address ? activeStoreObj.address.replace(/\"/g, '\\\"') : '123 Main St, Suite 100' %>";

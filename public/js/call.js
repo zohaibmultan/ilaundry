@@ -797,15 +797,16 @@
 
    // verify.kmsteams.com call removed
 
-   $(document).on('click', '#services_addons_update', function () {
-      var id = $(this).attr('data-id')
-      var act = "/services/updateaddon/" + id + ""
-      var status = $(this).attr('data-status')
+   $(document).on('click', '.btn-edit-addon, #services_addons_update', function () {
+      var id = $(this).attr('data-id');
+      if (!id) return;
+      var act = "/services/updateaddon/" + id + "";
+      var status = $(this).attr('data-status');
 
-      $("#updateaddon_form").attr('action', act)
-      $('#active_addon_update').prop('checked', status == 0)
-      $('#addon_name_update').attr('value', ($(this).attr('data-addon')))
-      $('#addon_price_update').attr('value', Number($(this).attr('data-price')))
+      $("#updateaddon_form").attr('action', act);
+      $('#active_addon_update').prop('checked', String(status) === '0');
+      $('#addon_name_update').val($(this).attr('data-addon') || '');
+      $('#addon_price_update').val(Number($(this).attr('data-price')) || 0);
    })
 
 
@@ -1670,7 +1671,7 @@
          addonsBtnInner = '<i class="fa fa-plus me-1"></i><span>Addons</span>';
       }
 
-      var itemAddonsBtnHtml = '<button type="button" class="btn btn-xs pos-item-addons-btn ' + (parsedRowAddons.length > 0 ? 'has-addons' : '') + '" data-id="' + value.id + '" data-item-name="' + String(value.service_name || '').replace(/"/g, '&quot;') + '" data-qty="' + (value.service_quntity || 1) + '" data-addons=\'' + addonsJsonAttr + '\'' + orderAttr + ' title="' + addonsTooltip.replace(/"/g, '&quot;') + '" ' + brandColorDisabledAttr + '>' +
+      var itemAddonsBtnHtml = '<button type="button" class="btn btn-xs pos-item-addons-btn ' + (parsedRowAddons.length > 0 ? 'has-addons' : '') + '" data-id="' + value.id + '" data-job-type-id="' + (value.service_type_id || '') + '" data-item-name="' + String(value.service_name || '').replace(/"/g, '&quot;') + '" data-qty="' + (value.service_quntity || 1) + '" data-addons=\'' + addonsJsonAttr + '\'' + orderAttr + ' title="' + addonsTooltip.replace(/"/g, '&quot;') + '" ' + brandColorDisabledAttr + '>' +
          addonsBtnInner +
          '</button>';
 
@@ -4110,7 +4111,49 @@
          poscurrency();
       }
 
-      // Open Addons modal scoped to a specific cart item row
+      // Build a single addon card inside #POS_addons (preserves .pos-stepper.pos-stepper-addon contract)
+      function renderPosModalAddonCardHtml(addonObj, currSym, savedMatch) {
+         var adId = Number(addonObj.id);
+         var adNameEsc = $('<div>').text(String(addonObj.addon || addonObj.name || '')).html();
+         var defaultPriceNum = Number(addonObj.price);
+         if (!Number.isFinite(defaultPriceNum) || defaultPriceNum < 0) defaultPriceNum = 0;
+         var defaultPriceStr = defaultPriceNum.toFixed(2);
+         var effectiveValStr = (savedMatch && savedMatch.price !== undefined)
+            ? Number(savedMatch.price).toFixed(2)
+            : defaultPriceStr;
+         var isChecked = Boolean(savedMatch);
+
+         var subHint = '';
+         if (addonObj._previouslySavedOnly) {
+            subHint = '<span class="badge bg-warning-subtle text-warning border border-warning-subtle ms-1">Previously Saved</span>';
+         } else if (addonObj.is_inherited && addonObj.matched_job_type_name) {
+            var parentEsc = $('<div>').text(String(addonObj.matched_job_type_name)).html();
+            subHint = ' <span class="badge bg-info-subtle text-info border border-info-subtle ms-1" title="Inherited from parent Job Type">From ' + parentEsc + '</span>';
+         }
+
+         return (
+            '<div class="col-md-6">' +
+               '<div class="card h-100 border p-2 mb-0 d-flex flex-row align-items-center justify-content-between rounded-3 addon-clickable pos-addon-modal-card" data-id="' + adId + '">' +
+                  '<label class="d-flex align-items-center gap-2 mb-0 flex-grow-1 cursor-pointer" for="update_customer_read_' + adId + '" role="button">' +
+                     '<input class="form-check-input mb-1 pos-addon-checkbox" type="checkbox" id="update_customer_read_' + adId + '" name="addon" value="' + adId + '" data-addon-name="' + adNameEsc + '" data-default-price="' + defaultPriceStr + '"' + (isChecked ? ' checked' : '') + '>' +
+                     '<div>' +
+                        '<h6 class="mb-0 fw-semibold text-dark">' + adNameEsc + subHint + '</h6>' +
+                        '<small class="text-muted">Default: ' + currSym + defaultPriceStr + ' / pc</small>' +
+                     '</div>' +
+                  '</label>' +
+                  '<div class="d-flex align-items-center ms-2 flex-shrink-0">' +
+                     '<div class="pos-stepper pos-stepper-addon">' +
+                        '<button type="button" class="pos-stepper-btn pos-stepper-btn-minus" tabindex="-1" aria-label="Decrease addon amount"></button>' +
+                        '<input type="number" class="pos-stepper-input pos-modal-addon-price" name="addon_price_' + adId + '" id="pos_addon_price_' + adId + '" data-addon-id="' + adId + '" data-default-price="' + defaultPriceStr + '" value="' + effectiveValStr + '" min="0" step="0.25" title="Unit Addon Amount">' +
+                        '<button type="button" class="pos-stepper-btn pos-stepper-btn-plus" tabindex="-1" aria-label="Increase addon amount"></button>' +
+                     '</div>' +
+                  '</div>' +
+               '</div>' +
+            '</div>'
+         );
+      }
+
+      // Open Addons modal scoped to a specific cart item row (strict job-type / sub-type lineage filtering)
       $(document).on('click', '.pos-item-addons-btn', function (e) {
          e.preventDefault();
          var $btn = $(this);
@@ -4118,6 +4161,9 @@
 
          var itemId = $btn.attr('data-id') || '';
          var itemName = $btn.attr('data-item-name') || 'Item';
+         var itemJobTypeId = $btn.attr('data-job-type-id') || '';
+         var fallbackJobTypeId = $('#pos2_active_job_type_id').val() || '';
+         var activeStoreId = $('#pos_store_id').val() || $('#pos_staff_store_id').val() || '';
          var $row = $btn.closest('tr');
          var liveQty = parseFloat($row.find('.pos-table-input-qty').val()) || parseFloat($btn.attr('data-qty')) || 1;
          var orderId = $btn.attr('data-order_id') || getPosEditOrderId();
@@ -4129,36 +4175,106 @@
             if (!Array.isArray(savedAddons)) savedAddons = [];
          } catch (_) { savedAddons = []; }
 
+         var savedById = {};
+         savedAddons.forEach(function (ad) {
+            if (ad && ad.id) savedById[Number(ad.id)] = ad;
+         });
+
          $('#pos_addons_item_id').val(itemId);
          $('#pos_addons_item_qty').val(liveQty);
          if (orderId && $('#pos_addons_order_id').length) {
             $('#pos_addons_order_id').val(orderId);
          }
+
+         var safeItemName = $('<div>').text(itemName).html();
          $('#pos_addons_modal_item_label').html(
-            'Addons for: <strong class="text-primary">' + $('<div>').text(itemName).html() + '</strong>' +
+            'Addons for: <strong class="text-primary">' + safeItemName + '</strong>' +
             (liveQty > 1 ? (' <span class="badge bg-secondary-subtle text-secondary ms-1">Qty: ' + liveQty + '</span>') : '')
          );
 
-         // Reset modal checkboxes & prices to default
-         $('#POS_addons .pos-addon-checkbox').prop('checked', false);
-         $('#POS_addons .pos-modal-addon-price').each(function () {
-            var defP = $(this).attr('data-default-price') || '0.00';
-            $(this).val(Number(defP).toFixed(2));
-         });
-
-         // Apply this item's saved addons
-         savedAddons.forEach(function (ad) {
-            if (!ad || !ad.id) return;
-            var $cb = $('#POS_addons .pos-addon-checkbox[value="' + ad.id + '"]');
-            var $pr = $('#pos_addon_price_' + ad.id);
-            if ($cb.length) $cb.prop('checked', true);
-            if ($pr.length && ad.price !== undefined) {
-               $pr.val(Number(ad.price).toFixed(2));
-            }
-         });
-
+         var $container = $('#POS_addons');
+         $container.html(
+            '<div class="col-12 text-center py-4 text-muted">' +
+               '<i class="fas fa-spinner fa-spin me-2"></i>Loading addons for this job type...' +
+            '</div>'
+         );
          window.updatePosModalAddonsPreview();
          $('#addons').modal('show');
+
+         var reqQuery = {
+            service_list_id: itemId,
+            job_type_id: itemJobTypeId,
+            fallback_job_type_id: fallbackJobTypeId,
+            store_id: activeStoreId
+         };
+         if (orderId) reqQuery.order_id = orderId;
+
+         $.ajax({
+            type: 'GET',
+            url: baseUrl + '/pos-2/item-addons',
+            data: reqQuery,
+            dataType: 'json',
+            success: function (res) {
+               // Ignore stale response if cashier clicked another item before AJAX completed
+               if (String($('#pos_addons_item_id').val()) !== String(itemId)) return;
+
+               var currSym = $('input[name="sym"]').val() || '$';
+               var resolvedList = (res && Array.isArray(res.addons)) ? res.addons : [];
+               var seenIds = {};
+               var htmlParts = [];
+
+               if (res && res.lineage_label) {
+                  var safeLineage = $('<div>').text(res.lineage_label).html();
+                  $('#pos_addons_modal_item_label').html(
+                     'Addons for: <strong class="text-primary">' + safeItemName + '</strong>' +
+                     ' <span class="badge bg-info-subtle text-info border border-info-subtle ms-1">' + safeLineage + '</span>' +
+                     (liveQty > 1 ? (' <span class="badge bg-secondary-subtle text-secondary ms-1">Qty: ' + liveQty + '</span>') : '')
+                  );
+               }
+
+               resolvedList.forEach(function (ad) {
+                  var aid = Number(ad.id);
+                  seenIds[aid] = true;
+                  htmlParts.push(renderPosModalAddonCardHtml(ad, currSym, savedById[aid] || null));
+               });
+
+               // Preserve previously saved addons on edited orders even if currently unpriced on this job type
+               savedAddons.forEach(function (ad) {
+                  if (!ad || !ad.id) return;
+                  var aid = Number(ad.id);
+                  if (seenIds[aid]) return;
+                  htmlParts.push(renderPosModalAddonCardHtml({
+                     id: aid,
+                     addon: ad.name || ad.addon || ('Addon #' + aid),
+                     price: Number(ad.default_price !== undefined ? ad.default_price : ad.price) || 0,
+                     _previouslySavedOnly: true
+                  }, currSym, ad));
+               });
+
+               if (htmlParts.length === 0) {
+                  $container.html(
+                     '<div class="col-12 text-center py-4">' +
+                        '<div class="text-muted mb-1"><i class="fa fa-puzzle-piece fa-2x opacity-50"></i></div>' +
+                        '<h6 class="fw-bold text-muted mb-1">No addons configured for this job type</h6>' +
+                        '<small class="text-muted">Set addon prices for this job type or its parent under <strong>Services &rsaquo; Service Addons</strong>.</small>' +
+                     '</div>'
+                  );
+               } else {
+                  $container.html(htmlParts.join(''));
+               }
+
+               window.updatePosModalAddonsPreview();
+            },
+            error: function () {
+               if (String($('#pos_addons_item_id').val()) !== String(itemId)) return;
+               $container.html(
+                  '<div class="col-12 text-center py-4 text-danger">' +
+                     '<i class="fa fa-exclamation-triangle me-2"></i>Unable to load addons for this job type.' +
+                  '</div>'
+               );
+               window.updatePosModalAddonsPreview();
+            }
+         });
       });
 
       $(document).on('change', '#POS_addons .pos-addon-checkbox', function () {

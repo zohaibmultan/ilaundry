@@ -1704,11 +1704,16 @@ router.get("/profile", auth, async (req, res) => {
     let customerProfile = null;
     let customerTypes = [];
     let communicationPreferences = [];
+    let storeContact = { name: "", phone: "", email: "" };
 
     if (Number(loginas) === 0 || accessdata?.logas === "custmor") {
       const [custRows, cTypes, commPrefs] = await Promise.all([
         mySqlQury(
-          `SELECT c.*, COALESCE(s.name, '') AS store_name
+          `SELECT c.*,
+                  DATE_FORMAT(c.dob, '%Y-%m-%d') AS dob_formatted_sql,
+                  COALESCE(s.name, '') AS store_name,
+                  COALESCE(s.mobile_number, '') AS store_phone,
+                  COALESCE(s.store_email, '') AS store_email
            FROM tbl_customer c
            LEFT JOIN tbl_store s ON c.store_ID = s.id
            WHERE c.id = ?
@@ -1725,8 +1730,8 @@ router.get("/profile", auth, async (req, res) => {
 
       if (custRows && custRows.length > 0) {
         const c = custRows[0];
-        let dobFormatted = "";
-        if (c.dob) {
+        let dobFormatted = c.dob_formatted_sql ? String(c.dob_formatted_sql).trim() : "";
+        if (!dobFormatted && c.dob) {
           if (c.dob instanceof Date && !isNaN(c.dob.getTime())) {
             dobFormatted = extractLocalDateIso(c.dob);
           } else {
@@ -1741,6 +1746,25 @@ router.get("/profile", auth, async (req, res) => {
           dob_formatted: dobFormatted,
           sms_opt_in: Number(c.sms_opt_in) === 1 ? 1 : 0,
         };
+        storeContact = {
+          name: String(c.store_name || "").trim(),
+          phone: String(c.store_phone || "").trim(),
+          email: String(c.store_email || "").trim(),
+        };
+      }
+
+      if (!storeContact.phone && !storeContact.email) {
+        const fallbackStoreRows = await mySqlQury(
+          "SELECT name, mobile_number, store_email FROM tbl_store WHERE status = 1 AND delete_flage = 0 ORDER BY id ASC LIMIT 1",
+        );
+        if (fallbackStoreRows && fallbackStoreRows.length > 0) {
+          const fs = fallbackStoreRows[0];
+          storeContact = {
+            name: storeContact.name || String(fs.name || "").trim(),
+            phone: String(fs.mobile_number || "").trim(),
+            email: String(fs.store_email || "").trim(),
+          };
+        }
       }
 
       customerTypes = cTypes || [];
@@ -1752,6 +1776,7 @@ router.get("/profile", auth, async (req, res) => {
       customerProfile,
       customerTypes,
       communicationPreferences,
+      storeContact,
       language: req.language_data,
       language_name: req.language_name,
     });
@@ -1809,15 +1834,9 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
 
     const cleanNumber = String(req.body.number || "").trim();
     const cleanEmail = String(req.body.email || "").trim();
-    const cleanAddress = String(req.body.address || "").trim();
-    const cleanCity = String(req.body.city || "").trim();
-    const cleanState = String(req.body.state || "").trim();
-    const cleanZipcode = String(req.body.zipcode || req.body.zip_code || "").trim();
     const cleanMemo = String(req.body.memo || "").trim();
     const rawDob = String(req.body.dob || "").trim();
     const cleanDob = /^\d{4}-\d{2}-\d{2}$/.test(rawDob) ? rawDob : null;
-    const rawPassword = String(req.body.password || "");
-    const rawConfirmPassword = req.body.confirm_password !== undefined ? String(req.body.confirm_password) : null;
 
     if (!fName || !lName) {
       req.flash("error", "First Name and Last Name are required.");
@@ -1827,23 +1846,8 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
       req.flash("error", "Contact Number is required.");
       return res.redirect("/profile");
     }
-    if (!cleanAddress || !cleanCity || !cleanState) {
-      req.flash("error", "Street Address, City, and State are required.");
-      return res.redirect("/profile");
-    }
 
-    if (rawPassword.length > 0) {
-      if (rawPassword.length < 6) {
-        req.flash("error", "New password must be at least 6 characters long.");
-        return res.redirect("/profile");
-      }
-      if (rawConfirmPassword !== null && rawPassword !== rawConfirmPassword) {
-        req.flash("error", "New Password and Confirm Password do not match.");
-        return res.redirect("/profile");
-      }
-    }
-
-    // Active-only uniqueness checks (Rule 23: exclude soft-deleted records)
+    // Active-only uniqueness checks (exclude soft-deleted records)
     const checkNumber = await mySqlQury(
       "SELECT id FROM tbl_customer WHERE number = ? AND id != ? AND delet_flage = 0 LIMIT 1",
       [cleanNumber, customerId],
@@ -1864,21 +1868,8 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
       }
     }
 
-    // Preferred service type (customer_type) is immutable for customers; only admin/store staff may change it.
-
-    // Validate communication preference ID
-    let commPrefId = null;
-    const rawCommPref = String(req.body.communication_preference_id || req.body.communication_preference || "").trim();
-    if (rawCommPref) {
-      const prefRows = await mySqlQury(
-        "SELECT id FROM tbl_communication_preferences WHERE (id = ? OR LOWER(code) = LOWER(?) OR LOWER(name) = LOWER(?)) AND status = 1 LIMIT 1",
-        [parseInt(rawCommPref, 10) || 0, rawCommPref, rawCommPref],
-      );
-      if (prefRows && prefRows.length > 0) {
-        commPrefId = Number(prefRows[0].id);
-      }
-    }
-
+    // Address, preferred service type, and communication preference are store-managed (read-only for customers).
+    // Customers may toggle SMS order status notifications freely.
     const cleanSmsOptIn =
       String(req.body.sms_opt_in) === "1" ||
       req.body.sms_opt_in === true ||
@@ -1887,10 +1878,6 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
         : 0;
 
     const combinedName = `${lName}, ${fName}`.slice(0, 45);
-    const finalPassword =
-      rawPassword.length > 0
-        ? bcrypt.hashSync(rawPassword, bcrypt.genSaltSync(10))
-        : oldCust.password || "";
     const finalImg =
       req.file && req.file.filename ? req.file.filename : oldCust.img || "";
 
@@ -1902,14 +1889,8 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
            dob = ?,
            number = ?,
            email = ?,
-           address = ?,
-           city = ?,
-           state = ?,
-           zipcode = ?,
-           communication_preference_id = ?,
            sms_opt_in = ?,
            memo = ?,
-           password = ?,
            img = ?
        WHERE id = ?`,
       [
@@ -1919,14 +1900,8 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
         cleanDob,
         cleanNumber.slice(0, 45),
         cleanEmail.slice(0, 45),
-        cleanAddress.slice(0, 255),
-        cleanCity.slice(0, 100),
-        cleanState.slice(0, 100),
-        cleanZipcode.slice(0, 50),
-        commPrefId,
         cleanSmsOptIn,
         cleanMemo,
-        finalPassword,
         finalImg,
         customerId,
       ],
@@ -1937,6 +1912,81 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
   } catch (error) {
     console.error("Error in POST /updatecustompro:", error);
     req.flash("error", "An error occurred while updating profile.");
+    return res.redirect("/profile");
+  }
+});
+
+router.post("/updatecustompro/password", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      req.flash("error", "For demo purpose we disabled crud operations!!");
+      return res.redirect("/profile");
+    }
+
+    const { id, loginas } = req.user;
+    if (Number(loginas) !== 0) {
+      req.flash("error", "You are not authorized to update a customer password from this session.");
+      return res.redirect("/profile");
+    }
+
+    const customerId = parseInt(id, 10) || 0;
+    if (customerId <= 0) {
+      req.flash("error", "Invalid customer session.");
+      return res.redirect("/profile");
+    }
+
+    const currentPassword = String(req.body.current_password || "");
+    const rawPassword = String(req.body.password || "");
+    const rawConfirmPassword = String(req.body.confirm_password || "");
+
+    if (!currentPassword) {
+      req.flash("error", "Please enter your current password.");
+      return res.redirect("/profile");
+    }
+    if (rawPassword.length < 6) {
+      req.flash("error", "New password must be at least 6 characters long.");
+      return res.redirect("/profile");
+    }
+    if (rawPassword !== rawConfirmPassword) {
+      req.flash("error", "New Password and Confirm Password do not match.");
+      return res.redirect("/profile");
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT id, password FROM tbl_customer WHERE id = ? LIMIT 1",
+      [customerId],
+    );
+    if (!existingRows || existingRows.length === 0) {
+      req.flash("error", "Customer profile not found.");
+      return res.redirect("/profile");
+    }
+
+    const storedPassword = String(existingRows[0].password || "");
+    let isCurrentValid = false;
+    if (storedPassword.length > 0) {
+      try {
+        isCurrentValid = bcrypt.compareSync(currentPassword, storedPassword);
+      } catch (cmpErr) {
+        isCurrentValid = false;
+      }
+    }
+
+    if (!isCurrentValid) {
+      req.flash("error", "Current password is incorrect.");
+      return res.redirect("/profile");
+    }
+
+    const hashedPassword = bcrypt.hashSync(rawPassword, bcrypt.genSaltSync(10));
+    await mySqlQury(
+      "UPDATE tbl_customer SET password = ? WHERE id = ?",
+      [hashedPassword, customerId],
+    );
+
+    req.flash("success", "Password updated successfully!");
+    return res.redirect("/profile");
+  } catch (error) {
+    console.error("Error in POST /updatecustompro/password:", error);
+    req.flash("error", "An error occurred while updating your password.");
     return res.redirect("/profile");
   }
 });

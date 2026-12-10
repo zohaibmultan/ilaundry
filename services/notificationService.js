@@ -278,7 +278,7 @@ async function resolveCustomerCommunicationPreference(customerObjOrId) {
 const TEMPLATE_VARIABLES = [
   { tag: "{customer_name}", label: "Customer Name", sample: "John Smith" },
   { tag: "{order_id}", label: "Order Number", sample: "ORD-1024" },
-  { tag: "{store_name}", label: "Store Name", sample: "FOUR SEASONS ICLEANERS" },
+  { tag: "{store_name}", label: "Store Name", sample: "Green Process" },
   { tag: "{store_phone}", label: "Store Phone", sample: "(718) 555-0199" },
   { tag: "{store_email}", label: "Store Email", sample: "info@icleaners.com" },
   { tag: "{store_address}", label: "Store Address", sample: "123 Main St, NY" },
@@ -1615,7 +1615,7 @@ function buildWhatsAppOrderSummaryBlock({ eventKey, order, items, sym, grossTota
  */
 function buildNotificationContent({ eventKey, customer, store, master, order, items, extraData, templates = null, rackNames = "" }) {
   const sym = (master && master.currency_symbol) ? master.currency_symbol : "$";
-  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "iCleaners");
+  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "Green Process");
   const storePhone = (store && store.mobile_number) ? store.mobile_number : "";
   const storeEmail = (store && store.store_email) ? store.store_email : "";
   const storeAddress = [store?.address, store?.city, store?.state, store?.zipcode].filter(Boolean).join(", ");
@@ -2160,7 +2160,7 @@ async function dispatchCustomerNotification({
                 rejectUnauthorized: false
               }
             });
-            const senderName = (storeObj && storeObj.name) ? storeObj.name.replace(/"/g, "'") : ((masterObj && masterObj.name) ? masterObj.name.replace(/"/g, "'") : "iCleaners");
+            const senderName = (storeObj && storeObj.name) ? storeObj.name.replace(/"/g, "'") : ((masterObj && masterObj.name) ? masterObj.name.replace(/"/g, "'") : "Green Process");
             const replyToEmail = (storeObj && storeObj.email) ? storeObj.email : ((masterObj && masterObj.email) ? masterObj.email : smtp.frommail);
             await transporter.sendMail({
               from: `"${senderName}" <${smtp.frommail}>`,
@@ -2467,7 +2467,7 @@ async function dispatchCustomerNotification({
           const pushMsg = {
             app_id: onesignalAppId,
             contents: { en: smsBody },
-            headings: { en: storeObj.name || masterObj.app_name || "iCleaners" },
+            headings: { en: storeObj.name || masterObj.app_name || "Green Process" },
             included_segments: ["Subscribed Users"],
             filters: [
               { field: "tag", key: "subscription_user_Type", relation: "=", value: "master" },
@@ -2517,7 +2517,7 @@ async function sendTestNotification({ storeId = 0, channel = "email", recipient 
   const storeObj = storeRows && storeRows.length > 0 ? storeRows[0] : {};
   const masterRows = await DataFind(`SELECT * FROM tbl_master_shop LIMIT 1`);
   const masterObj = masterRows && masterRows.length > 0 ? masterRows[0] : {};
-  const storeName = storeObj.name || masterObj.app_name || "iCleaners";
+  const storeName = storeObj.name || masterObj.app_name || "Green Process";
 
   if (channel === "email") {
     const smtp = await resolveSmtpConfig(effectiveStoreId);
@@ -2543,7 +2543,7 @@ async function sendTestNotification({ storeId = 0, channel = "email", recipient 
         }
       });
 
-      const senderName = storeName ? storeName.replace(/"/g, "'") : "iCleaners";
+      const senderName = storeName ? storeName.replace(/"/g, "'") : "Green Process";
       await transporter.sendMail({
         from: `"${senderName}" <${smtp.frommail}>`,
         replyTo: smtp.frommail,
@@ -2640,7 +2640,7 @@ async function sendTestNotification({ storeId = 0, channel = "email", recipient 
  */
 function formatWhatsAppInvoiceMessage({ order, items, customer, store, master, rackNames = "" }) {
   const sym = (master && master.currency_symbol) ? master.currency_symbol : "$";
-  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "iCleaners");
+  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "Green Process");
   const storePhone = (store && store.mobile_number) ? store.mobile_number : "";
   const custName = formatCustomerDisplayName(customer);
 
@@ -2817,7 +2817,7 @@ async function controlOpenWaSession({ storeId = 0, action = "start", baseUrl, ap
  * Format structured WhatsApp Pick-up Request Acceptance confirmation message
  */
 function formatWhatsAppPickupAcceptedMessage({ order, customer, store, master }) {
-  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "iCleaners");
+  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "Green Process");
   const storePhone = (store && store.mobile_number) ? store.mobile_number : "";
   const custName = formatCustomerDisplayName(customer);
   const orderCode = order ? (order.order_id || order.id) : "";

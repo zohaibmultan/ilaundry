@@ -14,7 +14,7 @@
 
         <div class="content-body">
 
-            <div class="container-fluid" style="min-height: 100vh;">
+            <div class="container-fluid min-vh-100">
                 <div class="row">
                     <div class="col-12">
                         <div class="card border-0 shadow-sm rounded-3">
@@ -23,7 +23,7 @@
                                     <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
                                         <i class="fa fa-puzzle-piece text-primary me-2"></i><%= language.Service_Addons %>
                                     </h3>
-                                    <small class="text-muted"><%= language.Service_Addons_Subtitle || 'Manage special care add-ons, stain removal, and garment customizations' %></small>
+                                    <small class="text-muted"><%= language.Service_Addons_Subtitle || 'Manage special care add-ons, stain removal, and job-type pricing' %></small>
                                 </div>
                                 <div>
                                     <button
@@ -35,9 +35,9 @@
                                 </div>
                             </div>
                             <div class="d-none">
-                                <input type="hiden" name="sym" value="<%= accessdata.symbol %>">
-                                <input type="hiden" name="pls" value="<%= accessdata.plac %>">
-                                <input type="hiden" name="thousands_separator"
+                                <input type="hidden" name="sym" value="<%= accessdata.symbol %>">
+                                <input type="hidden" name="pls" value="<%= accessdata.plac %>">
+                                <input type="hidden" name="thousands_separator"
                                     value="<%= accessdata.thousands_separator %>">
                             </div>
                             <div class="card-body p-4">
@@ -45,7 +45,7 @@
                                 <div class="row g-2 mb-3">
                                     <div class="<%= ismulty ? 'col-12 col-md-4 col-lg-4' : 'col-12 col-md-6 col-lg-6' %>">
                                         <div class="input-group">
-                                            <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
+                                            <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
                                             <input class="form-control" type="search" id="dtAddonSearch" placeholder="<%= language.Search || 'Search addons...' %>">
                                         </div>
                                     </div>
@@ -79,15 +79,15 @@
                                 </div>
 
                                 <div class="table-responsive">
-                                    <table id="server_addons_table" class="table display server-side-dt" style="width: 100%;">
+                                    <table id="server_addons_table" class="table display server-side-dt w-100">
                                         <thead>
                                             <tr>
                                                 <th style="width: 50px;">#</th>
                                                 <th><%= language.Addons %></th>
-                                                <th><%= language.Price %></th>
+                                                <th class="text-center"><%= language.Job_Maps || 'Job Maps' %></th>
                                                 <th class="<%= ismulty ? '': 'd-none' %>"><%= language.Store_Name %></th>
                                                 <th style="width: 110px;"><%= language.Status %></th>
-                                                <th class="text-center" style="width: 110px;"><%= language.Action %></th>
+                                                <th class="text-center" style="width: 145px;"><%= language.Action %></th>
                                             </tr>
                                         </thead>
                                         <tbody></tbody>
@@ -105,45 +105,44 @@
         <!--********** Content body end **********-->
 
         <!-- Modal update -->
-        <div class="modal fade" id="service_addons_update">
-            <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
-                <div class="modal-content">
+        <div class="modal fade" id="service_addons_update" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
+                <form action="" id="updateaddon_form" method="post" class="modal-content need-validation">
                     <div class="modal-header">
                         <h5 class="modal-title">
                             <%= language.Edit_Service_Addons %>
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <form action="" id="updateaddon_form" method="post" class="need-validation">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-bold" for="addon_name_update">
+                                    <%= language.Addon_Name %> <span class="text-danger">*</span>
+                                </label>
+                                <input type="text" class="form-control" name="addon_name_update"
+                                    id="addon_name_update" placeholder="Enter Addon Name" required>
+                            </div>
 
-                            <div class="row g-1 align-items-center">
-                                <div class="form-group">
-                                    <label><strong>
-                                            <%= language.Addon_Name %>
-                                        </strong><span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" name="addon_name_update"
-                                        id="addon_name_update" placeholder="Enter Addon Name" required>
-                                </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold" for="addon_price_update">
+                                    <%= language.Addon_Price %> <span class="text-muted fw-normal small">(Optional)</span>
+                                </label>
+                                <input type="number" step="0.01" min="0" class="form-control" name="addon_price_update"
+                                    id="addon_price_update" placeholder="0.00">
+                                <small class="text-muted">Per-job-type &amp; sub-type prices are configured via the <strong>$</strong> Set Job Type Prices button.</small>
+                            </div>
 
-                                <div class="form-group">
-                                    <label><strong>
-                                            <%= language.Addon_Price %>
-                                        </strong><span class="text-danger">*</span></label>
-                                    <input type="flot" class="form-control" name="addon_price_update"
-                                        id="addon_price_update" placeholder="Enter Addon Price" required>
-                                </div>
-
-                                <div class="form-group">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="active_addon_update"
-                                            name="active_update" value="0">
-                                        <label class="form-check-label" for="active_addon_update">
-                                            <%= language.Is_Active %> ?
-                                        </label>
-                                    </div>
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="active_addon_update"
+                                        name="active_update" value="0">
+                                    <label class="form-check-label" for="active_addon_update">
+                                        <%= language.Is_Active %> ?
+                                    </label>
                                 </div>
                             </div>
+                        </div>
                     </div>
 
                     <div class="modal-footer">
@@ -154,70 +153,63 @@
                             <i class="fa fa-save me-2"></i><%= language.Save %>
                         </button>
                     </div>
-                    </form>
-
-
-
-                </div>
+                </form>
             </div>
         </div>
 
         <!-- Modal add -->
-        <div class="modal fade" id="service_addons">
-            <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
-                <div class="modal-content">
+        <div class="modal fade" id="service_addons" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
+                <form action="/services/addaddon" method="post" class="modal-content need-validation">
                     <div class="modal-header">
                         <h5 class="modal-title">
                             <%= language.Add_Service_Addons %>
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        <form action="/services/addaddon" method="post" class="need-validation">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-bold" for="addon_name">
+                                    <%= language.Addon_Name %> <span class="text-danger">*</span>
+                                </label>
+                                <input type="text" class="form-control" name="addon_name" id="addon_name"
+                                    placeholder="Enter Addon Name" required>
+                            </div>
 
-                            <div class="row g-1 align-items-center">
-                                <div class="form-group">
-                                    <label><strong>
-                                            <%= language.Addon_Name %>
-                                        </strong><span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control " name="addon_name" id="addon_name"
-                                        placeholder="Enter Addon Name" required>
-                                </div>
+                            <div class="col-12">
+                                <label class="form-label fw-bold" for="addon_price">
+                                    <%= language.Addon_Price %> <span class="text-muted fw-normal small">(Optional)</span>
+                                </label>
+                                <input type="number" step="0.01" min="0" class="form-control" name="addon_price" id="addon_price"
+                                    placeholder="0.00" value="0">
+                                <small class="text-muted">After saving, click the <strong>$</strong> button to set prices for specific job types and sub-types.</small>
+                            </div>
 
-                                <div class="form-group">
-                                    <label><strong>
-                                            <%= language.Addon_Price %>
-                                        </strong><span class="text-danger">*</span></label>
-                                    <input type="flot" class="form-control " name="addon_price" id="addon_price"
-                                        placeholder="Enter Addon Price" required>
-                                </div>
+                            <div class="col-12 <%= ismulty ? '': 'd-none' %>">
+                                <label class="form-label fw-bold" for="coupon_addon">
+                                    <%= language.Store_List %> <span class="text-danger">*</span>
+                                </label>
+                                <select class="form-control wide" name="storeid" id="coupon_addon" <%= ismulty ? 'required' : '' %>>
+                                    <option value="" selected disabled>Select Store</option>
+                                    <% storeList.forEach(function(x){ %>
+                                        <option value="<%= x.id %>">
+                                            <%= x.name %>
+                                        </option>
+                                    <% }) %>
+                                </select>
+                            </div>
 
-                                <div class="col-md-12 mb-1 <%= ismulty ? '': 'd-none' %>">
-                                    <div class="form-group">
-                                        <label class="form-label"><strong>
-                                                <%= language.Store_List %>
-                                            </strong><span class="text-danger">*</span></label>
-                                        <select class="form-control wide mb-3" name="storeid" id="coupon_addon">
-                                            <option value="" selected disabled> Select Store </option>
-                                            <% storeList.forEach(function(x){ %>
-                                                <option value="<%= x.id %>">
-                                                    <%= x.name %>
-                                                </option>
-                                                <% }) %>
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div class="form-group">
-                                    <div class="form-check form-switch">
-                                        <input class="form-check-input" type="checkbox" id="active" name="active"
-                                            value="0">
-                                        <label class="form-check-label" for="active">
-                                            <%= language.Is_Active %>
-                                        </label>
-                                    </div>
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="active" name="active"
+                                        value="0" checked>
+                                    <label class="form-check-label" for="active">
+                                        <%= language.Is_Active %>
+                                    </label>
                                 </div>
                             </div>
+                        </div>
                     </div>
 
                     <div class="modal-footer">
@@ -228,21 +220,17 @@
                             <i class="fa fa-save me-2"></i><%= language.Save %>
                         </button>
                     </div>
-
-                    </form>
-
-                </div>
-
+                </form>
             </div>
         </div>
 
         <!-- Modal delete confirm -->
         <div class="modal fade" id="deleteAddonModal" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
-                <div class="modal-content text-center p-3" style="border-radius: 16px;">
+                <div class="modal-content text-center p-3 rounded-4">
                     <div class="modal-body pt-4">
                         <div class="mb-3">
-                            <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(239, 68, 68, 0.12); display: inline-flex; align-items: center; justify-content: center; color: #ef4444; font-size: 28px;">
+                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger fs-3" style="width: 64px; height: 64px;">
                                 <i class="fa fa-trash-alt"></i>
                             </div>
                         </div>
@@ -288,6 +276,15 @@
                           .replace(/'/g, '&#039;');
                     }
 
+                    function formatAddonJobMapPrice(val) {
+                        const num = Number(val);
+                        if (!Number.isFinite(num) || num <= 0) return '';
+                        if (window.formatDtCurrency && typeof window.formatDtCurrency === 'function') {
+                            return window.formatDtCurrency(num);
+                        }
+                        return '$' + num.toFixed(2);
+                    }
+
                     $(document).ready(function() {
                         const isMultistore = <%= ismulty ? 'true' : 'false' %>;
 
@@ -307,16 +304,55 @@
                                 }
                             },
                             {
-                                data: 'price',
+                                data: 'jobMaps',
+                                className: 'text-center',
+                                orderable: false,
+                                searchable: false,
                                 render: function(data, type, row) {
-                                    return `<span class="fw-semibold">${window.formatDtCurrency(data)}</span>`;
+                                    const maps = Array.isArray(data) ? data : [];
+                                    if (maps.length > 0) {
+                                        const badgesHtml = maps.map(function(group) {
+                                            const parentName = escapeHtml(group.parentName || '');
+                                            const parentPriceStr = formatAddonJobMapPrice(group.parentPrice);
+                                            const subTypes = Array.isArray(group.subTypes) ? group.subTypes : [];
+
+                                            const parts = [];
+                                            if (parentName) {
+                                                if (parentPriceStr) {
+                                                    parts.push(`<span class="fw-semibold">${parentName}: <span class="fw-bold">${escapeHtml(parentPriceStr)}</span></span>`);
+                                                } else {
+                                                    parts.push(`<span class="fw-semibold">${parentName}</span>`);
+                                                }
+                                            }
+
+                                            subTypes.forEach(function(sub) {
+                                                const subName = escapeHtml(sub.name || '');
+                                                const subPriceStr = formatAddonJobMapPrice(sub.price);
+                                                if (!subName) return;
+                                                if (subPriceStr) {
+                                                    parts.push(`<span class="fw-normal">${subName}: <span class="fw-bold">${escapeHtml(subPriceStr)}</span></span>`);
+                                                } else {
+                                                    parts.push(`<span class="fw-normal">${subName}</span>`);
+                                                }
+                                            });
+
+                                            if (parts.length === 0) return '';
+                                            const sep = '<span class="opacity-50 mx-1">|</span>';
+                                            return `<span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center flex-wrap text-wrap text-start">${parts.join(sep)}</span>`;
+                                        }).filter(Boolean).join('');
+
+                                        return badgesHtml
+                                            ? `<div class="d-flex flex-wrap justify-content-center gap-1">${badgesHtml}</div>`
+                                            : '<span class="badge bg-secondary-subtle text-secondary">No prices set</span>';
+                                    }
+                                    return '<span class="badge bg-secondary-subtle text-secondary">No prices set</span>';
                                 }
                             },
                             {
                                 data: 'store',
                                 visible: isMultistore,
                                 render: function(data, type, row) {
-                                    return `<span class="badge light badge-light text-dark">${escapeHtml(data || 'All Stores')}</span>`;
+                                    return `<span class="badge bg-light-subtle text-body border">${escapeHtml(data || 'All Stores')}</span>`;
                                 }
                             },
                             {
@@ -335,22 +371,28 @@
                                 searchable: false,
                                 className: 'text-center',
                                 render: function(data, type, row) {
+                                    const priceBtn = row.canPrice ? `
+                                        <a href="/services/addon/${row.id}/prices"
+                                           class="btn-dt-action btn-jt-price ${row.hasPricedJobTypes ? 'has-prices' : ''}"
+                                           title="Set Job Type Prices">
+                                            <i class="fa fa-dollar-sign"></i>
+                                        </a>` : '';
+
                                     const editBtn = row.canEdit ? `
-                                        <a href="#" class="btn-tbl-action btn-tbl-edit" 
-                                           id="services_addons_update" 
-                                           data-bs-toggle="modal" 
+                                        <a href="#" class="btn-dt-action btn-edit btn-edit-addon"
+                                           data-bs-toggle="modal"
                                            data-bs-target="#service_addons_update"
-                                           data-id="${row.id}" 
-                                           data-addon="${escapeHtml(row.addon)}" 
-                                           data-price="${row.price}" 
+                                           data-id="${row.id}"
+                                           data-addon="${escapeHtml(row.addon)}"
+                                           data-price="${row.price}"
                                            data-status="${row.status}"
                                            title="<%= language.Edit || 'Edit' %>">
                                             <i class="fas fa-pencil-alt"></i>
                                         </a>` : '';
 
                                     const deleteBtn = row.canDelete ? `
-                                        <button type="button" 
-                                           class="btn-tbl-action btn-tbl-delete btn-delete-addon" 
+                                        <button type="button"
+                                           class="btn-dt-action btn-delete btn-delete-addon"
                                            data-bs-toggle="modal"
                                            data-bs-target="#deleteAddonModal"
                                            data-id="${row.id}"
@@ -360,7 +402,7 @@
                                             <i class="fa fa-trash"></i>
                                         </button>` : '';
 
-                                    return `<div class="tbl-action-group">${editBtn}${deleteBtn}</div>`;
+                                    return `<div class="tbl-action-group justify-content-center">${priceBtn}${editBtn}${deleteBtn}</div>`;
                                 }
                             }
                         ];
@@ -383,10 +425,41 @@
                         $('#service_addons').on('shown.bs.modal', function () {
                             $('#coupon_addon').select2({
                                 dropdownParent: $('#service_addons'),
-                                placeholder: 'Select Store(s)',
+                                placeholder: 'Select Store',
                                 width: '100%',
                                 allowClear: true
                             });
+                        });
+
+                        function populateEditAddonModal(triggerEl) {
+                            const $btn = $(triggerEl).closest('.btn-edit-addon, [data-bs-toggle="modal"], a, button');
+                            const id = $btn.attr('data-id');
+                            if (!id) return;
+                            const status = $btn.attr('data-status');
+                            const addonName = $btn.attr('data-addon') || '';
+                            const addonPrice = Number($btn.attr('data-price'));
+
+                            $('#updateaddon_form').attr('action', '/services/updateaddon/' + id);
+                            $('#active_addon_update').prop('checked', String(status) === '0');
+                            $('#addon_name_update').val(addonName);
+                            $('#addon_price_update').val(Number.isFinite(addonPrice) ? addonPrice : 0);
+                        }
+
+                        $(document).on('click', '.btn-edit-addon', function () {
+                            populateEditAddonModal(this);
+                        });
+
+                        $('#service_addons_update').on('show.bs.modal', function (e) {
+                            if (e.relatedTarget) populateEditAddonModal(e.relatedTarget);
+                        });
+
+                        $('#updateaddon_form').on('submit', function (e) {
+                            const action = $(this).attr('action') || '';
+                            if (!action || action.endsWith('/') || action.includes('undefined')) {
+                                e.preventDefault();
+                                alert('Invalid destination: please re-open the edit dialog and try again.');
+                                return false;
+                            }
                         });
 
                         // Populate Delete Modal
@@ -394,14 +467,8 @@
                             const id = $(this).attr('data-id');
                             const cleanId = String(id).replace(/['"]/g, '').trim();
                             const name = $(this).attr('data-name') || '';
-                            const price = $(this).attr('data-price') || '';
 
-                            const formattedPrice = (window.formatDtCurrency && typeof window.formatDtCurrency === 'function' && price) 
-                                ? window.formatDtCurrency(price) 
-                                : price;
-                            const displayTitle = name + (formattedPrice ? ' (' + formattedPrice + ')' : '');
-
-                            $('#deleteAddonModalTitle').text(displayTitle || ('#' + cleanId));
+                            $('#deleteAddonModalTitle').text(name || ('#' + cleanId));
                             $('#deleteAddonConfirmBtn').attr('href', '/services/deletaddon/' + cleanId);
                         });
                     });

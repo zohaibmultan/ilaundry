@@ -1,132 +1,413 @@
+<%
+  const safeMasterShop = (typeof masterShop !== 'undefined' && masterShop) ? masterShop : {};
+  const safeBrandName = (typeof brandName !== 'undefined' && brandName) ? brandName : (safeMasterShop.app_name || 'Green Process');
+  const safeSupportPhone = (typeof supportPhone !== 'undefined' && supportPhone) ? supportPhone : '';
+  const safeSupportEmail = (typeof supportEmail !== 'undefined' && supportEmail) ? supportEmail : '';
+  const safeSupportAddress = (typeof supportAddress !== 'undefined' && supportAddress) ? supportAddress : '';
+  const logoSrc = safeMasterShop.app_logo ? ('/uploads/' + safeMasterShop.app_logo) : '/images/green-process-logo.png';
+  const faviconSrc = safeMasterShop.app_favicon ? ('/uploads/' + safeMasterShop.app_favicon) : '/images/green-process-favicon.png';
+  const cleanPhoneHref = safeSupportPhone ? ('tel:' + String(safeSupportPhone).replace(/[^+\d]/g, '')) : '';
+%>
 <!DOCTYPE html>
-<html lang="en" class="h-100">
+<html lang="en">
 
 <head>
-    <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Terms &amp; Conditions | <%= brandName %></title>
-    <link rel="icon" type="image/png" sizes="16x16" href="/uploads/<%= masterShop.app_favicon || 'default.png' %>">
-    <link href="/vendor/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="/css/liquid-glass-theme.css" rel="stylesheet">
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Terms &amp; Conditions | <%= safeBrandName %></title>
+  <link rel="icon" type="image/png" sizes="16x16" href="<%= faviconSrc %>">
+
+  <!-- Early Theme Loader -->
+  <script>
+    (function () {
+      try {
+        function getCookie(name) {
+          var nameEQ = name + "=";
+          var ca = document.cookie.split(';');
+          for (var i = 0; i < ca.length; i++) {
+            var c = ca[i];
+            while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+            if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
+          }
+          return null;
+        }
+        var savedTheme = getCookie('theme_version') || localStorage.getItem('theme_version') || 'light';
+        document.documentElement.setAttribute('data-theme-version', savedTheme === 'dark' ? 'dark' : 'light');
+      } catch (e) { }
+    })();
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+  <link href="/css/liquid-glass-theme.css" rel="stylesheet">
+  <link href="/icons/font-awesome/css/all.min.css" rel="stylesheet">
 </head>
 
-<body class="bg-light">
-    <!-- Clean Minimalist Header -->
-    <header class="py-3 border-bottom bg-white shadow-sm">
-        <div class="container d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <a href="/" class="d-flex align-items-center gap-2 text-decoration-none text-dark">
-                <% if (masterShop.app_logo) { %>
-                    <img src="/uploads/<%= masterShop.app_logo %>" alt="<%= brandName %>" height="38" class="rounded">
-                <% } else { %>
-                    <i class="fas fa-tshirt text-primary fs-3"></i>
-                <% } %>
-                <span class="fw-bold fs-5 text-primary"><%= brandName %></span>
+<body class="d-flex flex-column min-vh-100">
+  <!-- Top Navigation Header -->
+  <header class="sticky-top border-bottom shadow-sm py-3" style="backdrop-filter: blur(14px); background: var(--g-glass-2, rgba(255,255,255,0.85));">
+    <div class="container">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+        <a href="/" class="d-inline-flex align-items-center gap-2 text-decoration-none">
+          <img src="<%= logoSrc %>" alt="<%= safeBrandName %>" onerror="this.onerror=null;this.src='/images/green-process-logo.png';" style="height: 38px; max-width: 150px; object-fit: contain;">
+          <span class="fw-bold fs-5 text-primary d-none d-sm-inline"><%= safeBrandName %></span>
+        </a>
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Legal documents">
+            <a href="/privacy-policy" class="btn btn-outline-primary fw-semibold px-3">
+              <i class="fas fa-shield-alt me-1"></i>Privacy Policy
             </a>
-            <div class="d-flex align-items-center gap-3">
-                <a href="/privacy-policy" class="text-decoration-none text-muted small fw-semibold">Privacy Policy</a>
-                <a href="/" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-                    <i class="fas fa-sign-in-alt me-1"></i> Customer / Staff Login
-                </a>
-            </div>
+            <a href="/terms-and-conditions" class="btn btn-primary fw-semibold px-3">
+              <i class="fas fa-file-contract me-1"></i>Terms &amp; Conditions
+            </a>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2" id="legalThemeToggleBtn" title="Switch Light / Dark Theme" aria-label="Toggle theme">
+            <i class="fas fa-moon" id="legalThemeToggleIcon"></i>
+          </button>
+          <a href="/" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
+            <i class="fas fa-sign-in-alt me-1"></i>Sign In
+          </a>
         </div>
-    </header>
+      </div>
+    </div>
+  </header>
 
-    <!-- Main Content Container -->
-    <main class="container py-5 my-2" style="max-width: 920px;">
-        <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5 bg-white">
-            <div class="border-bottom pb-4 mb-4">
-                <div class="badge bg-primary-subtle text-primary mb-2 px-3 py-1 rounded-pill fw-semibold">
-                    <i class="fas fa-file-contract me-1"></i> Terms of Service
+  <!-- Main Content -->
+  <main class="container py-4 py-md-5 flex-grow-1">
+    <!-- Hero Banner Card -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+      <div class="card-body p-4 p-md-5">
+        <div class="row align-items-center g-3">
+          <div class="col-12 col-lg-8">
+            <span class="badge bg-primary-subtle text-primary border border-primary border-opacity-25 rounded-pill px-3 py-2 mb-3 fw-semibold">
+              <i class="fas fa-file-contract me-1"></i>Terms of Service
+            </span>
+            <h1 class="fw-bold display-6 mb-2">Terms &amp; Conditions</h1>
+            <p class="text-muted mb-3 lh-base">
+              Service terms, garment care policies, automated SMS notification disclosures, billing standards, and liability terms governing your orders with <strong><%= safeBrandName %></strong>.
+            </p>
+            <div class="d-flex flex-wrap gap-2 small">
+              <span class="badge bg-light-subtle text-muted border rounded-pill px-3 py-2 fw-normal">
+                <i class="fas fa-calendar-alt text-primary me-1"></i>Effective: January 1, 2026
+              </span>
+              <span class="badge bg-light-subtle text-muted border rounded-pill px-3 py-2 fw-normal">
+                <i class="fas fa-check-circle text-success me-1"></i>Last Updated: November 2026
+              </span>
+              <span class="badge bg-light-subtle text-muted border rounded-pill px-3 py-2 fw-normal">
+                <i class="fas fa-store text-primary me-1"></i>Brand: <strong class="ms-1"><%= safeBrandName %></strong>
+              </span>
+            </div>
+          </div>
+          <div class="col-12 col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold" onclick="window.print()">
+              <i class="fas fa-print me-1"></i>Print Terms
+            </button>
+            <a href="#section-3" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">
+              <i class="fas fa-mobile-alt me-1"></i>SMS Terms
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2-Column Body: Sticky Table of Contents + Terms Cards -->
+    <div class="row g-4 align-items-start">
+      <!-- Sidebar Navigation -->
+      <aside class="col-12 col-lg-4 col-xl-3 sticky-lg-top" style="top: 88px; z-index: 10;">
+        <div class="card border-0 shadow-sm rounded-4 mb-3">
+          <div class="card-header bg-transparent border-bottom py-3 px-4">
+            <h6 class="fw-bold mb-0 text-uppercase small text-primary">
+              <i class="fas fa-list-ul me-2"></i>Contents
+            </h6>
+          </div>
+          <div class="list-group list-group-flush small">
+            <a href="#section-1" class="list-group-item list-group-item-action bg-transparent py-2 px-4 d-flex align-items-center gap-2">
+              <span class="badge bg-primary-subtle text-primary rounded-pill">1</span>
+              <span>Agreement to Terms</span>
+            </a>
+            <a href="#section-2" class="list-group-item list-group-item-action bg-transparent py-2 px-4 d-flex align-items-center gap-2">
+              <span class="badge bg-primary-subtle text-primary rounded-pill">2</span>
+              <span>Garment Care &amp; Policies</span>
+            </a>
+            <a href="#section-3" class="list-group-item list-group-item-action bg-transparent py-2 px-4 d-flex align-items-center gap-2 fw-semibold">
+              <span class="badge bg-primary text-white rounded-pill">3</span>
+              <span>SMS Messaging Terms</span>
+            </a>
+            <a href="#section-4" class="list-group-item list-group-item-action bg-transparent py-2 px-4 d-flex align-items-center gap-2">
+              <span class="badge bg-primary-subtle text-primary rounded-pill">4</span>
+              <span>Payment &amp; Billing</span>
+            </a>
+            <a href="#section-5" class="list-group-item list-group-item-action bg-transparent py-2 px-4 d-flex align-items-center gap-2">
+              <span class="badge bg-primary-subtle text-primary rounded-pill">5</span>
+              <span>Limitation of Liability</span>
+            </a>
+            <a href="#section-6" class="list-group-item list-group-item-action bg-transparent py-2 px-4 d-flex align-items-center gap-2">
+              <span class="badge bg-primary-subtle text-primary rounded-pill">6</span>
+              <span>Contact Information</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Quick Support Card -->
+        <div class="card border-0 shadow-sm rounded-4">
+          <div class="card-body p-4">
+            <h6 class="fw-bold mb-2 d-flex align-items-center gap-2">
+              <i class="fas fa-headset text-primary"></i>
+              <span>Questions on Terms?</span>
+            </h6>
+            <p class="text-muted small mb-3">Contact our store team anytime regarding claims, billing, or SMS alerts.</p>
+            <div class="d-grid gap-2">
+              <% if (safeSupportPhone) { %>
+              <a href="<%= cleanPhoneHref %>" class="btn btn-sm btn-outline-primary text-start">
+                <i class="fas fa-phone-alt me-2"></i><%= safeSupportPhone %>
+              </a>
+              <% } %>
+              <% if (safeSupportEmail) { %>
+              <a href="mailto:<%= safeSupportEmail %>" class="btn btn-sm btn-outline-secondary text-start text-truncate">
+                <i class="fas fa-envelope me-2"></i><%= safeSupportEmail %>
+              </a>
+              <% } %>
+              <a href="/privacy-policy" class="btn btn-sm btn-primary mt-1">
+                <i class="fas fa-shield-alt me-1"></i>View Privacy Policy
+              </a>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Terms Sections -->
+      <div class="col-12 col-lg-8 col-xl-9">
+        <!-- Section 1 -->
+        <section id="section-1" class="card border-0 shadow-sm rounded-4 mb-3">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 38px; height: 38px;">
+                <i class="fas fa-handshake"></i>
+              </span>
+              <h5 class="fw-bold mb-0">1. Agreement to Terms</h5>
+            </div>
+            <p class="mb-0 lh-lg">
+              These Terms &amp; Conditions ("Terms") constitute a legally binding agreement made between you and <strong><%= safeBrandName %></strong> concerning your access to and use of our dry cleaning, laundry, garment pressing, alterations, and route delivery services. By submitting garments to our facility or using our customer portal, you agree that you have read, understood, and agreed to be bound by all of these Terms.
+            </p>
+          </div>
+        </section>
+
+        <!-- Section 2 -->
+        <section id="section-2" class="card border-0 shadow-sm rounded-4 mb-3">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 38px; height: 38px;">
+                <i class="fas fa-tshirt"></i>
+              </span>
+              <h5 class="fw-bold mb-0">2. Garment Care &amp; Operational Policies</h5>
+            </div>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold mb-1">Standard of Care</div>
+                  <p class="small text-muted mb-0 lh-base">
+                    <%= safeBrandName %> provides professional dry cleaning and laundry care according to care labels attached to garments. We exercise reasonable care to clean and process items in accordance with industry standards.
+                  </p>
                 </div>
-                <h1 class="fw-bold display-6 text-dark mb-1">Terms &amp; Conditions</h1>
-                <p class="text-muted small mb-0">
-                    Effective Date: January 1, 2026 &bull; Last Updated: November 2026 &bull; Applicable Brand: <strong><%= brandName %></strong>
-                </p>
+              </div>
+              <div class="col-12 col-md-4">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold mb-1">Fabric Inspection &amp; Pre-Existing Damage</div>
+                  <p class="small text-muted mb-0 lh-base">
+                    While we inspect garments during intake, we cannot be held responsible for inherent manufacturer defects, color bleeding from non-colorfast fabrics, weak fibers, missing or fragile buttons/beads, or pre-existing tears and stains that do not respond to cleaning.
+                  </p>
+                </div>
+              </div>
+              <div class="col-12 col-md-4">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold mb-1">Unclaimed Items</div>
+                  <p class="small text-muted mb-0 lh-base">
+                    Garments not retrieved within 90 days after the ready notification date may be subject to storage fees or disposition in accordance with local statutory unclaimed property laws.
+                  </p>
+                </div>
+              </div>
             </div>
+          </div>
+        </section>
 
-            <div class="legal-content text-secondary lh-lg">
-                <section class="mb-4">
-                    <h5 class="fw-bold text-dark">1. Agreement to Terms</h5>
-                    <p>
-                        These Terms &amp; Conditions ("Terms") constitute a legally binding agreement made between you and <strong><%= brandName %></strong> concerning your access to and use of our dry cleaning, laundry, garment pressing, alterations, and route delivery services. By submitting garments to our facility or using our customer portal, you agree that you have read, understood, and agreed to be bound by all of these Terms.
-                    </p>
-                </section>
-
-                <section class="mb-4">
-                    <h5 class="fw-bold text-dark">2. Garment Care &amp; Operational Policies</h5>
-                    <ul>
-                        <li><strong>Standard of Care:</strong> <%= brandName %> provides professional dry cleaning and laundry care according to care labels attached to garments. We exercise reasonable care to clean and process items in accordance with industry standards.</li>
-                        <li><strong>Fabric Inspection &amp; Pre-Existing Damage:</strong> While we inspect garments during intake, we cannot be held responsible for inherent manufacturer defects, color bleeding from non-colorfast fabrics, weak fibers, missing or fragile buttons/beads, or pre-existing tears and stains that do not respond to cleaning.</li>
-                        <li><strong>Unclaimed Items:</strong> Garments not retrieved within 90 days after the ready notification date may be subject to storage fees or disposition in accordance with local statutory unclaimed property laws.</li>
-                    </ul>
-                </section>
-
-                <!-- Crucial A2P Mandatory Carrier Disclosure Section -->
-                <section class="mb-4 p-4 rounded-3 border border-primary border-opacity-25 bg-light-subtle">
-                    <h5 class="fw-bold text-dark d-flex align-items-center gap-2">
-                        <i class="fas fa-mobile-alt text-primary"></i> 3. SMS Text Messaging Terms (A2P Mobile Communications)
-                    </h5>
-                    <p class="mb-2">
-                        <strong><%= brandName %></strong> offers an automated customer notification program to keep you updated on the status of your garments.
-                    </p>
-                    <ul class="mb-3">
-                        <li><strong>Program Description:</strong> When you provide your mobile phone number, you consent to receive recurring automated SMS messages from <strong><%= brandName %></strong> regarding order placement confirmations, route pickup schedules, intake itemization breakdowns, cleaning status updates, ready-for-counter-pickup notifications, route delivery schedules, and digital payment receipts.</li>
-                        <li><strong>Cost &amp; Rates:</strong> <strong>Message and data rates may apply</strong> for any messages sent to you from us and to us from you. Check with your mobile carrier for your plan details.</li>
-                        <li><strong>Frequency:</strong> Message frequency varies depending on your active order volume and garment cleaning activity. Typically 1 to 4 SMS notifications per order cycle.</li>
-                        <li><strong>Opt-Out Instructions:</strong> You can cancel the SMS service at any time. Simply reply <strong>STOP</strong> to any text message from us. After you text <strong>STOP</strong>, we will send you an SMS message confirming that you have been unsubscribed. After this confirmation, you will no longer receive SMS messages from us. If you wish to rejoin in the future, reply <strong>START</strong> or <strong>UNSTOP</strong>.</li>
-                        <li><strong>Customer Support:</strong> If you experience issues with the messaging program, reply with the keyword <strong>HELP</strong> for more assistance, or contact our customer support team directly at <%= supportPhone %> or <%= supportEmail %>.</li>
-                        <li><strong>Carrier Liability Disclaimer:</strong> Mobile carriers (including but not limited to AT&amp;T, T-Mobile, Verizon, Sprint, and others) are not liable for delayed or undelivered messages.</li>
-                    </ul>
-                    <p class="mb-0 small text-muted">
-                        For information regarding how we handle your personal data, please review our <a href="/privacy-policy" class="text-primary fw-semibold">Privacy Policy</a>.
-                    </p>
-                </section>
-
-                <section class="mb-4">
-                    <h5 class="fw-bold text-dark">4. Payment &amp; Billing</h5>
-                    <p>
-                        Prices for cleaning and alterations are established in our store service catalog and itemized on your intake receipt. Payment is due upon drop-off or counter pickup, unless you have an approved corporate on-account billing agreement. We accept standard electronic credit/debit card payments, cash, and digital payments.
-                    </p>
-                </section>
-
-                <section class="mb-4">
-                    <h5 class="fw-bold text-dark">5. Limitation of Liability</h5>
-                    <p>
-                        In the unlikely event of damage or loss of an item caused directly by our negligence, liability is limited in accordance with the International Fabricare Institute (IFI) Fair Claims Guide and shall not exceed ten (10) times our cleaning charge for the affected garment, unless a higher declared value was submitted in writing prior to intake.
-                    </p>
-                </section>
-
-                <section class="mb-4">
-                    <h5 class="fw-bold text-dark">6. Contact Information</h5>
-                    <p class="mb-2">
-                        For any questions regarding these Terms &amp; Conditions, please contact us:
-                    </p>
-                    <div class="p-3 rounded-3 bg-light border">
-                        <strong class="d-block text-dark"><%= brandName %></strong>
-                        <span class="d-block"><i class="fas fa-phone-alt me-1 text-primary"></i> Phone: <%= supportPhone %></span>
-                        <span class="d-block"><i class="fas fa-envelope me-1 text-primary"></i> Email: <%= supportEmail %></span>
-                        <% if (supportAddress) { %>
-                            <span class="d-block"><i class="fas fa-map-marker-alt me-1 text-primary"></i> Address: <%= supportAddress %></span>
-                        <% } %>
-                    </div>
-                </section>
+        <!-- Section 3: Crucial A2P Mandatory Carrier Disclosure -->
+        <section id="section-3" class="card border border-primary border-opacity-50 shadow-sm rounded-4 mb-3">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+              <div class="d-flex align-items-center gap-3">
+                <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary text-white flex-shrink-0" style="width: 38px; height: 38px;">
+                  <i class="fas fa-mobile-alt"></i>
+                </span>
+                <h5 class="fw-bold mb-0">3. SMS Text Messaging Terms (A2P Mobile Communications)</h5>
+              </div>
+              <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-1 fw-semibold">Transactional Alerts</span>
             </div>
-        </div>
-    </main>
-
-    <!-- Clean Minimalist Footer -->
-    <footer class="py-4 border-top bg-white text-center text-muted small">
-        <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
-            <span>&copy; <%= new Date().getFullYear() %> <%= brandName %>. All rights reserved.</span>
-            <div class="d-flex gap-3">
-                <a href="/privacy-policy" class="text-decoration-none text-muted">Privacy Policy</a>
-                <a href="/terms-and-conditions" class="text-decoration-none text-muted">Terms &amp; Conditions</a>
+            <p class="mb-3 lh-lg">
+              <strong><%= safeBrandName %></strong> offers an automated customer notification program to keep you updated on the status of your garments.
+            </p>
+            <div class="row g-3 mb-3">
+              <div class="col-12 col-md-6">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold small mb-1"><i class="fas fa-sms text-primary me-1"></i>Program Description</div>
+                  <p class="small text-muted mb-0 lh-base">
+                    When you provide your mobile phone number, you consent to receive recurring automated SMS messages from <strong><%= safeBrandName %></strong> regarding order placement confirmations, route pickup schedules, intake itemization breakdowns, cleaning status updates, ready-for-counter-pickup notifications, route delivery schedules, and digital payment receipts.
+                  </p>
+                </div>
+              </div>
+              <div class="col-12 col-md-6">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold small mb-1"><i class="fas fa-bell-slash text-danger me-1"></i>Opt-Out Instructions</div>
+                  <p class="small text-muted mb-0 lh-base">
+                    You can cancel the SMS service at any time. Simply reply <strong>STOP</strong> to any text message from us. After you text <strong>STOP</strong>, we will send you an SMS message confirming that you have been unsubscribed. After this confirmation, you will no longer receive SMS messages from us. If you wish to rejoin in the future, reply <strong>START</strong> or <strong>UNSTOP</strong>.
+                  </p>
+                </div>
+              </div>
+              <div class="col-12 col-md-6">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold small mb-1"><i class="fas fa-info-circle text-primary me-1"></i>Cost, Rates &amp; Frequency</div>
+                  <p class="small text-muted mb-2 lh-base">
+                    <strong>Cost &amp; Rates:</strong> <strong>Message and data rates may apply</strong> for any messages sent to you from us and to us from you. Check with your mobile carrier for your plan details.
+                  </p>
+                  <p class="small text-muted mb-0 lh-base">
+                    <strong>Frequency:</strong> Message frequency varies depending on your active order volume and garment cleaning activity. Typically 1 to 4 SMS notifications per order cycle.
+                  </p>
+                </div>
+              </div>
+              <div class="col-12 col-md-6">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100">
+                  <div class="fw-bold small mb-1"><i class="fas fa-headset text-primary me-1"></i>Support &amp; Carrier Disclaimer</div>
+                  <p class="small text-muted mb-2 lh-base">
+                    <strong>Customer Support:</strong> If you experience issues with the messaging program, reply with the keyword <strong>HELP</strong> for more assistance, or contact our customer support team directly at <%= safeSupportPhone %> or <%= safeSupportEmail %>.
+                  </p>
+                  <p class="small text-muted mb-0 lh-base">
+                    <strong>Carrier Liability Disclaimer:</strong> Mobile carriers (including but not limited to AT&amp;T, T-Mobile, Verizon, Sprint, and others) are not liable for delayed or undelivered messages.
+                  </p>
+                </div>
+              </div>
             </div>
-        </div>
-    </footer>
+            <p class="mb-0 small text-muted">
+              For information regarding how we handle your personal data, please review our <a href="/privacy-policy" class="text-primary fw-semibold text-decoration-none">Privacy Policy</a>.
+            </p>
+          </div>
+        </section>
+
+        <!-- Section 4 -->
+        <section id="section-4" class="card border-0 shadow-sm rounded-4 mb-3">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 38px; height: 38px;">
+                <i class="fas fa-credit-card"></i>
+              </span>
+              <h5 class="fw-bold mb-0">4. Payment &amp; Billing</h5>
+            </div>
+            <p class="mb-0 lh-lg">
+              Prices for cleaning and alterations are established in our store service catalog and itemized on your intake receipt. Payment is due upon drop-off or counter pickup, unless you have an approved corporate on-account billing agreement. We accept standard electronic credit/debit card payments, cash, and digital payments.
+            </p>
+          </div>
+        </section>
+
+        <!-- Section 5 -->
+        <section id="section-5" class="card border-0 shadow-sm rounded-4 mb-3">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 38px; height: 38px;">
+                <i class="fas fa-balance-scale"></i>
+              </span>
+              <h5 class="fw-bold mb-0">5. Limitation of Liability</h5>
+            </div>
+            <p class="mb-0 lh-lg">
+              In the unlikely event of damage or loss of an item caused directly by our negligence, liability is limited in accordance with the International Fabricare Institute (IFI) Fair Claims Guide and shall not exceed ten (10) times our cleaning charge for the affected garment, unless a higher declared value was submitted in writing prior to intake.
+            </p>
+          </div>
+        </section>
+
+        <!-- Section 6 -->
+        <section id="section-6" class="card border-0 shadow-sm rounded-4 mb-0">
+          <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary flex-shrink-0" style="width: 38px; height: 38px;">
+                <i class="fas fa-headset"></i>
+              </span>
+              <h5 class="fw-bold mb-0">6. Contact Information</h5>
+            </div>
+            <p class="mb-3 lh-lg">
+              For any questions regarding these Terms &amp; Conditions, please contact us:
+            </p>
+            <div class="p-3 p-md-4 rounded-3 border bg-body-tertiary">
+              <div class="fw-bold fs-6 mb-3"><%= safeBrandName %></div>
+              <div class="row g-3 small">
+                <% if (safeSupportPhone) { %>
+                <div class="col-12 col-md-4">
+                  <div class="text-muted mb-1"><i class="fas fa-phone-alt text-primary me-1"></i>Phone</div>
+                  <a href="<%= cleanPhoneHref %>" class="fw-semibold text-decoration-none"><%= safeSupportPhone %></a>
+                </div>
+                <% } %>
+                <% if (safeSupportEmail) { %>
+                <div class="col-12 col-md-4">
+                  <div class="text-muted mb-1"><i class="fas fa-envelope text-primary me-1"></i>Email</div>
+                  <a href="mailto:<%= safeSupportEmail %>" class="fw-semibold text-decoration-none text-break"><%= safeSupportEmail %></a>
+                </div>
+                <% } %>
+                <% if (safeSupportAddress) { %>
+                <div class="col-12 col-md-4">
+                  <div class="text-muted mb-1"><i class="fas fa-map-marker-alt text-primary me-1"></i>Address</div>
+                  <div class="fw-semibold"><%= safeSupportAddress %></div>
+                </div>
+                <% } %>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="py-4 border-top mt-4 small text-muted">
+    <div class="container d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
+      <span>&copy; <%= new Date().getFullYear() %> <%= safeBrandName %>. All rights reserved.</span>
+      <div class="d-flex flex-wrap gap-3">
+        <a href="/privacy-policy" class="text-decoration-none text-muted">Privacy Policy</a>
+        <a href="/terms-and-conditions" class="text-decoration-none fw-semibold">Terms &amp; Conditions</a>
+        <a href="/" class="text-decoration-none text-muted">Sign In</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      function syncThemeIcon() {
+        var current = document.documentElement.getAttribute('data-theme-version') || 'light';
+        var icon = document.getElementById('legalThemeToggleIcon');
+        if (!icon) return;
+        icon.className = current === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+      }
+      function applyTheme(next) {
+        document.documentElement.setAttribute('data-theme-version', next);
+        document.body.setAttribute('data-theme-version', next);
+        try {
+          localStorage.setItem('theme_version', next);
+          document.cookie = 'theme_version=' + next + '; path=/; max-age=31536000';
+        } catch (e) { }
+        syncThemeIcon();
+      }
+      var initTheme = document.documentElement.getAttribute('data-theme-version') || 'light';
+      document.body.setAttribute('data-theme-version', initTheme);
+      syncThemeIcon();
+
+      var btn = document.getElementById('legalThemeToggleBtn');
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var current = document.documentElement.getAttribute('data-theme-version') || 'light';
+          applyTheme(current === 'dark' ? 'light' : 'dark');
+        });
+      }
+    })();
+  </script>
 </body>
 
 </html>
-

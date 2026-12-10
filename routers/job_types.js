@@ -7,6 +7,7 @@ const auth = require("../middelwer/auth");
 const access = require("../middelwer/access");
 const { conn, mySqlQury } = require("../middelwer/db");
 const { resolvePosServiceImageUrl } = require("../middelwer/posImageHelper");
+const { ensureJobAddonPricesTable } = require("../middelwer/addonJobPriceHelper");
 
 // Dedicated upload directory for job type images
 const UPLOAD_SUBDIR = path.join(__dirname, "../public/uploads/job-types");
@@ -921,6 +922,17 @@ router.post("/delete/:id", auth, async (req, res) => {
       if (idsToClean.has(Number(r.id)) && r.image) {
         safeUnlinkJobTypeImage(r.image);
       }
+    }
+
+    // Clean up associated addon job-type prices for this job type and its descendants
+    const idListToClean = Array.from(idsToClean);
+    if (idListToClean.length > 0) {
+      await ensureJobAddonPricesTable();
+      const ph = idListToClean.map(() => "?").join(",");
+      await mySqlQury(
+        `DELETE FROM tbl_job_addon_prices WHERE store_id = ? AND job_type_id IN (${ph})`,
+        [targetStoreId, ...idListToClean]
+      );
     }
 
     // ON DELETE CASCADE removes all child & descendant rows atomically

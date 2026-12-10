@@ -4,10 +4,10 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="author" content="iCleaners">
+    <meta name="author" content="Green Process">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>
-        <%= data?.app_name || '' %> - Log In
+        <%= data?.app_name || 'Green Process' %> - Log In
     </title>
 
     <!-- Early Theme Loader (Prevents FOUC) -->
@@ -54,7 +54,7 @@
     </script>
 
     <!-- Favicon icon -->
-    <link rel="icon" type="image/png" sizes="16x16" href="/uploads/<%= data?.app_favicon || '' %>">
+    <link rel="icon" type="image/png" sizes="16x16" href="<%= data?.app_favicon ? ('/uploads/' + data.app_favicon) : '/images/green-process-favicon.png' %>">
     <!-- Google Fonts (Inter) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -154,8 +154,8 @@
             <div class="auth-glass-card my-auto">
                 <div class="auth-card-header">
                     <a href="/">
-                        <img src="/uploads/<%= data?.app_logo || '' %>" class="auth-card-logo"
-                            alt="<%= data?.app_name || '' %>">
+                        <img src="<%= data?.app_logo ? ('/uploads/' + data.app_logo) : '/images/green-process-logo.png' %>" class="auth-card-logo"
+                            alt="<%= data?.app_name || 'Green Process' %>" onerror="this.onerror=null;this.src='/images/green-process-logo.png';">
                     </a>
                     <h3 class="auth-card-title"><%= language.Sign_In_Account || 'Log In to Your Account' %></h3>
                     <p class="auth-card-subtitle">
@@ -193,7 +193,7 @@
                                 <i class="fas fa-lock text-muted"></i>
                             </span>
                             <input type="password" class="form-control pe-5 rounded-end" id="login_password" name="password" placeholder="<%= language.Enter_Password || 'Enter your password' %>" required autocomplete="current-password" style="border-top-right-radius: 0.75rem !important; border-bottom-right-radius: 0.75rem !important;">
-                            <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('login_password', this)" title="Toggle password visibility" aria-label="Toggle password visibility">
+                            <button type="button" class="password-toggle-btn btn-sm" onclick="togglePasswordVisibility('login_password', this)" title="Toggle password visibility" aria-label="Toggle password visibility">
                                 <i class="fas fa-eye"></i>
                             </button>
                         </div>

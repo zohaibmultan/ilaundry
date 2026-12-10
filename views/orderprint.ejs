@@ -237,12 +237,10 @@
           invoiceLogo = accessdata.masterstore.app_favicon;
         }
       %>
-      <% if (invoiceLogo) { %>
-        <img src="/uploads/<%= invoiceLogo %>" class="store-logo" alt="Store Logo" />
-      <% } %>
+      <img src="<%= invoiceLogo ? ('/uploads/' + invoiceLogo) : '/images/green-process-logo.png' %>" class="store-logo" alt="Store Logo" onerror="this.onerror=null;this.src='/images/green-process-logo.png';" />
           <div class="store-name">
-            <%= (shope && shope.name) ? shope.name : (accessdata && accessdata.masterstore ?
-              accessdata.masterstore.app_name : '' ) %>
+            <%= (shope && shope.name) ? shope.name : (accessdata && accessdata.masterstore && accessdata.masterstore.app_name ?
+              accessdata.masterstore.app_name : 'Green Process' ) %>
           </div>
           <div class="store-info">
             <% if (shope && shope.address) { %>
@@ -574,7 +572,7 @@
     <div class="receipt-footer">
       <div>*** Thank You For Your Business! ***</div>
       <div>Powered By <b>
-          <%= (master && master.app_name) ? master.app_name : '' %>
+          <%= (master && master.app_name) ? master.app_name : 'Green Process' %>
         </b></div>
     </div>
   </div>

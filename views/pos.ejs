@@ -3,7 +3,7 @@
 
 <head>
   <%- include('templet/meta') -%>
-  <link rel="stylesheet" href="/css/pos-compact.css?v=22">
+  <link rel="stylesheet" href="/css/pos-compact.css?v=23">
 </head>
 
 <body class="pos-screen-layout">
@@ -724,6 +724,66 @@
               <!-- Card 3 (Mobile/Tablet): Collapsible Order #, Order Date & Ready Schedule -->
               <div class="pos-mobile-card pos-mobile-card-meta">
                 <div class="row g-2 g-md-3">
+                  <% if (isEditMode && cart && cart.id) {
+                    const fallbackOrderStatuses = [
+                      { id: 1, status: 'Pending' },
+                      { id: 2, status: 'Processing' },
+                      { id: 3, status: 'Ready To deliver' },
+                      { id: 4, status: 'Deliver' },
+                      { id: 5, status: 'Returned' },
+                      { id: 6, status: 'Cancelled' },
+                      { id: 7, status: 'Transfer to other Store' },
+                      { id: 8, status: 'Draft' },
+                      { id: 10, status: 'Accepted' }
+                    ];
+                    const safeOrderStatusList = (typeof orderStatusList !== 'undefined' && Array.isArray(orderStatusList) && orderStatusList.length > 0)
+                      ? orderStatusList
+                      : fallbackOrderStatuses;
+                    const currentOrderStatusId = Number(cart.order_status) || 1;
+                    const currentOrderStatusObj = safeOrderStatusList.find(s => Number(s.id) === currentOrderStatusId) || safeOrderStatusList[0];
+                    const currentOrderStatusName = currentOrderStatusObj ? currentOrderStatusObj.status : 'Pending';
+                    const canEditOrderStatus = Boolean(
+                      login !== 'customer' &&
+                      accessdata &&
+                      accessdata.logas !== 'custmor' &&
+                      accessdata.roll &&
+                      accessdata.roll.orders &&
+                      accessdata.roll.orders.includes('edit')
+                    );
+                    const initStatusLower = String(currentOrderStatusName || '').toLowerCase();
+                    let initStatusBadgeCls = 'bg-warning-subtle text-warning';
+                    if (initStatusLower.includes('deliver') && !initStatusLower.includes('ready')) initStatusBadgeCls = 'bg-success-subtle text-success';
+                    else if (initStatusLower.includes('ready')) initStatusBadgeCls = 'bg-info-subtle text-info';
+                    else if (initStatusLower.includes('process') || initStatusLower.includes('accept')) initStatusBadgeCls = 'bg-primary-subtle text-primary';
+                    else if (initStatusLower.includes('cancel') || initStatusLower.includes('return')) initStatusBadgeCls = 'bg-danger-subtle text-danger';
+                    else if (initStatusLower.includes('draft') || initStatusLower.includes('transfer')) initStatusBadgeCls = 'bg-secondary-subtle text-secondary';
+                  %>
+                  <!-- Existing Order Status Bar (Edit Mode) -->
+                  <div class="col-12">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pb-2 border-bottom">
+                      <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+                        <span class="badge bg-primary-subtle text-primary border rounded-pill fs-11 fw-semibold">
+                          <i class="fa fa-edit me-1"></i>Editing #<%= cart.order_id %>
+                        </span>
+                        <span class="badge <%= initStatusBadgeCls %> border rounded-pill fs-11 fw-semibold" id="posEditOrderStatusBadge">
+                          <%= currentOrderStatusName %>
+                        </span>
+                        <span class="spinner-border spinner-border-sm text-primary d-none" id="posEditOrderStatusSpinner" role="status" aria-hidden="true"></span>
+                      </div>
+                      <div class="d-flex align-items-center gap-2">
+                        <label class="pos-field-label mb-0 text-nowrap" for="pos_edit_order_status">
+                          <%= (language && language.Order_Status) ? language.Order_Status : 'Order Status' %>
+                        </label>
+                        <select class="form-select form-select-sm pos-input-sm fw-semibold w-auto" id="pos_edit_order_status" data-order-id="<%= cart.id %>" data-prev-status="<%= currentOrderStatusId %>" <%= canEditOrderStatus ? '' : 'disabled' %> title="Change order status">
+                          <% safeOrderStatusList.forEach(function(st) { %>
+                          <option value="<%= st.id %>" <%= Number(st.id) === currentOrderStatusId ? 'selected' : '' %>><%= st.status %></option>
+                          <% }); %>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <% } %>
+
                   <!-- Mobile / Tablet Collapsible Trigger for Order #, Order Date, Ready Schedule -->
                   <div class="col-12 d-xl-none">
                     <button type="button" class="pos-mobile-meta-toggle w-100 d-flex align-items-center justify-content-between gap-2" id="posMobileOrderMetaToggle" data-bs-toggle="collapse" data-bs-target="#posMobileOrderMetaCollapse" aria-expanded="false" aria-controls="posMobileOrderMetaCollapse">
@@ -741,10 +801,19 @@
                       <div class="row g-2 g-md-3 pos-mobile-meta-collapse-body">
                         <!-- Order Number -->
                         <div class="col-6 col-sm-4 col-xl-3">
-                          <label class="pos-field-label mb-0">
+                          <label class="pos-field-label mb-0" for="pos_order_id">
                             <%= language.Order_No || 'Order #' %> <span class="text-danger">*</span>
                           </label>
-                          <input type="text" id="pos_order_id" class="form-control pos-input-sm w-100 fw-bold text-dark" value="<%= cart.order_id %>" readonly title="Order ID">
+                          <% if (login !== 'customer') { %>
+                          <div class="input-group input-group-sm">
+                            <input type="text" id="pos_order_id" class="form-control pos-input-sm fw-bold text-dark" value="<%= cart.order_id %>" data-original-order-id="<%= cart.order_id %>" placeholder="Order #" autocomplete="off" title="Enter an order number and click search to open it in POS">
+                            <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btn_pos_search_order" title="Search & Open Order">
+                              <i class="fa fa-search fs-11"></i>
+                            </button>
+                          </div>
+                          <% } else { %>
+                          <input type="text" id="pos_order_id" class="form-control pos-input-sm w-100 fw-bold text-dark" value="<%= cart.order_id %>" data-original-order-id="<%= cart.order_id %>" readonly title="Order ID">
+                          <% } %>
                         </div>
 
                         <!-- Order Date -->
@@ -779,90 +848,8 @@
               <!-- Card 4 (Mobile/Tablet): Customer, Selected Service, Stats, Memo & Route Dates -->
               <div class="pos-mobile-card pos-mobile-card-details">
                 <div class="row g-2 g-md-3">
-                  <!-- Customer -->
+                <!-- Customer -->
                 <div class="col-12 col-md-6">
-                  <% if (isEditMode) { %>
-                    <label class="pos-field-label mb-0"><%= language.Customer || 'Customer' %></label>
-                    <div class="input-group input-group-sm">
-                      <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
-                        <i class="fa fa-user"></i>
-                      </span>
-                      <input type="text" class="form-control pos-input-sm border-start-0 ps-1 fw-semibold text-dark" value="<%= (typeof order_date !== 'undefined' && order_date[0] && order_date[0].customer_name) ? order_date[0].customer_name : ((customerList.find(c => c.id == cart.customer_id) || {}).name || 'Customer') %>" readonly>
-                    </div>
-                    <input type="hidden" id="single-select" name="customer" value="<%= cart.customer_id %>">
-                    <input type="hidden" id="customer_id" value="<%= cart.customer_id %>">
-                    <input type="hidden" name="store" id="pos_store_id" value="<%= cart.store_id %>">
-                    <input type="hidden" id="pos_staff_store_id" value="<%= cart.store_id %>">
-                  <% } else if (login === 'customer') { %>
-                    <label class="pos-field-label mb-0"><%= language.Customer || 'Customer' %></label>
-                    <div class="input-group input-group-sm">
-                      <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
-                        <i class="fa fa-user"></i>
-                      </span>
-                      <input type="text" class="form-control pos-input-sm border-start-0 ps-1 fw-semibold text-dark" value="<%= (customerList && customerList[0] && customerList[0].name) ? customerList[0].name : 'Customer' %>" readonly>
-                    </div>
-                    <input type="hidden" name="store" id="pos_store_id" value="<%= typeof assignedStoreId !== 'undefined' ? assignedStoreId : '' %>">
-                    <input type="hidden" id="pos_staff_store_id" value="<%= typeof assignedStoreId !== 'undefined' ? assignedStoreId : '' %>">
-                    <input type="hidden" id="single-select" name="customer" value="<%= (customerList && customerList[0]) ? customerList[0].id : (cart.customer_id || 0) %>">
-                  <% } else { %>
-                    <%
-                      let selectedCustomerObj = null;
-                      if (cart.customer_id && Number(cart.customer_id) > 0) {
-                        customerList.forEach(function(x) {
-                          if (String(cart.customer_id) === String(x.id)) {
-                            selectedCustomerObj = x;
-                          }
-                        });
-                      }
-                      let initialCustomerDisplayText = '';
-                      if (selectedCustomerObj) {
-                        let cName = (selectedCustomerObj.last_name && selectedCustomerObj.first_name)
-                          ? (selectedCustomerObj.last_name + ', ' + selectedCustomerObj.first_name)
-                          : (selectedCustomerObj.name || '');
-                        let cPhone = selectedCustomerObj.number || '';
-                        initialCustomerDisplayText = cPhone ? (cName + ' (' + cPhone + ')') : cName;
-                      }
-                      let isStoreUnselected = (typeof showStoreSelect !== 'undefined' && showStoreSelect && (!cart.store_id || cart.store_id == 0));
-                    %>
-                    <div class="d-flex align-items-center justify-content-between" style="margin-bottom: 5px">
-                      <label class="pos-field-label mb-0">
-                        <%= language.Select_Customer || 'Select Customer' %> <span class="text-danger">*</span>
-                      </label>
-                      <div class="d-flex align-items-center gap-1">
-                        <a href="javascript:void(0)" class="btn btn-xs btn-primary-subtle text-primary border rounded-pill px-2 py-0 fw-semibold d-inline-flex align-items-center gap-1 fs-11" data-bs-toggle="modal" data-bs-target="#addcustomer">
-                          <i class="fa fa-plus fs-10"></i> <%= language.Add || 'New Customer' %>
-                        </a>
-                      </div>
-                    </div>
-                    <div class="input-group input-group-sm pos-cust-selector-trigger" id="pos_customer_trigger_box" role="button" tabindex="0" title="Click to search and select customer">
-                      <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
-                        <i class="fa fa-user"></i>
-                      </span>
-                      <input type="text" id="pos_customer_display_input" class="form-control pos-input-sm border-start-0 border-end-0 ps-1 fw-bold text-dark" readonly placeholder="<%= isStoreUnselected ? (language.Select_Store_First || 'Select Store First') : (language.Select_Customer || 'Click to select customer...') %>" value="<%= initialCustomerDisplayText %>">
-                      <span class="input-group-text bg-light-subtle border-start-0 py-0 px-2 text-primary">
-                        <i class="fa fa-search fs-11"></i>
-                      </span>
-                    </div>
-                    <select id="single-select" name="customer" class="d-none" required <%= isStoreUnselected ? 'disabled' : '' %>>
-                      <option value="0" disabled <%= (!selectedCustomerObj) ? 'selected' : '' %>>
-                        <%= isStoreUnselected ? (language.Select_Store_First || 'Select Store First') : (language.Select_Customer || 'Select Customer') %>
-                      </option>
-                      <% customerList.forEach(function(x) { %>
-                      <%
-                        let showExtra = "";
-                        if ((!x.username) && (!x.email) && (!x.number)) {
-                          if (accessdata.logas != 'store') { showExtra = x.store_name; }
-                        } else {
-                          showExtra = x.number;
-                        }
-                        let isSelected = (selectedCustomerObj && selectedCustomerObj.id == x.id) ? 'selected' : '';
-                      %>
-                      <option value="<%= x.id %>" data-customer-type="<%= x.customer_type || 'Counter • Counter' %>" data-address="<%= x.address || '' %>" data-city="<%= x.city || '' %>" data-state="<%= x.state || '' %>" data-zipcode="<%= x.zipcode || '' %>" data-comm-pref-id="<%= x.communication_preference_id || '' %>" data-comm-pref-code="<%= x.communication_preference_code || '' %>" data-comm-pref-name="<%= x.communication_preference_name || '' %>" <%= isSelected %>>
-                        <%= x.name %><% if (showExtra) { %> (<%= showExtra %>)<% } %>
-                      </option>
-                      <% }); %>
-                    </select>
-                  <% } %>
                   <%
                     const safeCustomerTypes = (typeof customer_types !== 'undefined' && Array.isArray(customer_types)) ? customer_types : [];
                     const formatCtShortCode = (ctObj) => {
@@ -888,43 +875,138 @@
                     const activeCtCode = activeCtObj ? formatCtShortCode(activeCtObj) : 'C • C';
                     const isActiveCtRoute = /route|pick-?up|delivery|\bR\b/i.test(activeCtCode) || /route|pick-?up|delivery/i.test(activeCtName);
                   %>
+                  <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-1">
+                    <label class="pos-field-label mb-0">
+                      <% if (isEditMode || login === 'customer') { %>
+                        <%= language.Customer || 'Customer' %>
+                      <% } else { %>
+                        <%= language.Select_Customer || 'Select Customer' %> <span class="text-danger">*</span>
+                      <% } %>
+                    </label>
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                      <% if (!isEditMode && login !== 'customer') { %>
+                        <a href="javascript:void(0)" class="btn btn-xs btn-primary-subtle text-primary border rounded-pill px-2 py-0 fw-semibold d-inline-flex align-items-center gap-1 fs-11" data-bs-toggle="modal" data-bs-target="#addcustomer">
+                          <i class="fa fa-plus fs-10"></i> <%= language.Add || 'New Customer' %>
+                        </a>
+                      <% } %>
+                      <div class="dropdown pos-order-type-dropdown" id="pos_order_type_dropdown">
+                        <button type="button" class="btn btn-xs dropdown-toggle pos-order-type-btn <%= isActiveCtRoute ? 'is-route' : '' %>" id="pos_order_type_btn" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="<%= activeCtName %>" <%= login === 'customer' ? 'disabled' : '' %>>
+                          <i class="fa fa-exchange-alt me-1 fs-10"></i><span id="pos_order_type_code_text"><%= activeCtCode %></span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end pos-order-type-menu shadow-sm py-1" aria-labelledby="pos_order_type_btn">
+                          <% safeCustomerTypes.forEach(function(ct) {
+                            const ctShort = formatCtShortCode(ct);
+                            const isOptActive = activeCtObj && activeCtObj.name === ct.name;
+                            const optIsRoute = /route|pick-?up|delivery|\bR\b/i.test(ctShort) || /route|pick-?up|delivery/i.test(ct.name || '');
+                          %>
+                          <li>
+                            <button type="button" class="dropdown-item pos-order-type-option d-flex align-items-start gap-2 <%= isOptActive ? 'active' : '' %>" data-value="<%= ct.name %>" data-code="<%= ctShort %>" data-name="<%= ct.name || ctShort %>">
+                              <span class="badge <%= optIsRoute ? 'bg-info-subtle text-info' : 'bg-secondary-subtle text-secondary' %> flex-shrink-0 mt-1"><%= ctShort %></span>
+                              <span class="d-flex flex-column text-start lh-sm">
+                                <span class="fw-semibold fs-12"><%= ct.name || ctShort %></span>
+                                <% if (ct.description) { %>
+                                <small class="text-muted fs-10 text-wrap"><%= ct.description %></small>
+                                <% } %>
+                              </span>
+                            </button>
+                          </li>
+                          <% }); %>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                  <% if (isEditMode) { %>
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
+                        <i class="fa fa-user"></i>
+                      </span>
+                      <input type="text" class="form-control pos-input-sm border-start-0 ps-1 fw-semibold text-dark" value="<%= (typeof order_date !== 'undefined' && order_date[0] && order_date[0].customer_name) ? order_date[0].customer_name : ((customerList.find(c => c.id == cart.customer_id) || {}).name || 'Customer') %>" readonly>
+                      <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btn_pos_view_customer_details" title="View Customer Details & Recent Orders" aria-label="View Customer Details">
+                        <i class="fa fa-id-card fs-12"></i>
+                      </button>
+                    </div>
+                    <input type="hidden" id="single-select" name="customer" value="<%= cart.customer_id %>">
+                    <input type="hidden" id="customer_id" value="<%= cart.customer_id %>">
+                    <input type="hidden" name="store" id="pos_store_id" value="<%= cart.store_id %>">
+                    <input type="hidden" id="pos_staff_store_id" value="<%= cart.store_id %>">
+                  <% } else if (login === 'customer') { %>
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
+                        <i class="fa fa-user"></i>
+                      </span>
+                      <input type="text" class="form-control pos-input-sm border-start-0 ps-1 fw-semibold text-dark" value="<%= (customerList && customerList[0] && customerList[0].name) ? customerList[0].name : 'Customer' %>" readonly>
+                      <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btn_pos_view_customer_details" title="View Customer Details & Recent Orders" aria-label="View Customer Details">
+                        <i class="fa fa-id-card fs-12"></i>
+                      </button>
+                    </div>
+                    <input type="hidden" name="store" id="pos_store_id" value="<%= typeof assignedStoreId !== 'undefined' ? assignedStoreId : '' %>">
+                    <input type="hidden" id="pos_staff_store_id" value="<%= typeof assignedStoreId !== 'undefined' ? assignedStoreId : '' %>">
+                    <input type="hidden" id="single-select" name="customer" value="<%= (customerList && customerList[0]) ? customerList[0].id : (cart.customer_id || 0) %>">
+                  <% } else { %>
+                    <%
+                      let selectedCustomerObj = null;
+                      if (cart.customer_id && Number(cart.customer_id) > 0) {
+                        customerList.forEach(function(x) {
+                          if (String(cart.customer_id) === String(x.id)) {
+                            selectedCustomerObj = x;
+                          }
+                        });
+                      }
+                      let initialCustomerDisplayText = '';
+                      if (selectedCustomerObj) {
+                        let cName = (selectedCustomerObj.last_name && selectedCustomerObj.first_name)
+                          ? (selectedCustomerObj.last_name + ', ' + selectedCustomerObj.first_name)
+                          : (selectedCustomerObj.name || '');
+                        let cPhone = selectedCustomerObj.number || '';
+                        initialCustomerDisplayText = cPhone ? (cName + ' (' + cPhone + ')') : cName;
+                      }
+                      let isStoreUnselected = (typeof showStoreSelect !== 'undefined' && showStoreSelect && (!cart.store_id || cart.store_id == 0));
+                    %>
+                    <div class="input-group input-group-sm pos-cust-selector-trigger" id="pos_customer_trigger_box" role="button" tabindex="0" title="Click to search and select customer">
+                      <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
+                        <i class="fa fa-user"></i>
+                      </span>
+                      <input type="text" id="pos_customer_display_input" class="form-control pos-input-sm border-start-0 border-end-0 ps-1 fw-bold text-dark" readonly placeholder="<%= isStoreUnselected ? (language.Select_Store_First || 'Select Store First') : (language.Select_Customer || 'Click to select customer...') %>" value="<%= initialCustomerDisplayText %>">
+                      <span class="input-group-text bg-light-subtle border-start-0 py-0 px-2 text-primary">
+                        <i class="fa fa-search fs-11"></i>
+                      </span>
+                      <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btn_pos_view_customer_details" title="View Customer Details & Recent Orders" aria-label="View Customer Details" <%= !selectedCustomerObj ? 'disabled' : '' %>>
+                        <i class="fa fa-id-card fs-12"></i>
+                      </button>
+                    </div>
+                    <select id="single-select" name="customer" class="d-none" required <%= isStoreUnselected ? 'disabled' : '' %>>
+                      <option value="0" disabled <%= (!selectedCustomerObj) ? 'selected' : '' %>>
+                        <%= isStoreUnselected ? (language.Select_Store_First || 'Select Store First') : (language.Select_Customer || 'Select Customer') %>
+                      </option>
+                      <% customerList.forEach(function(x) { %>
+                      <%
+                        let showExtra = "";
+                        if ((!x.username) && (!x.email) && (!x.number)) {
+                          if (accessdata.logas != 'store') { showExtra = x.store_name; }
+                        } else {
+                          showExtra = x.number;
+                        }
+                        let isSelected = (selectedCustomerObj && selectedCustomerObj.id == x.id) ? 'selected' : '';
+                      %>
+                      <option value="<%= x.id %>" data-customer-type="<%= x.customer_type || 'Counter • Counter' %>" data-address="<%= x.address || '' %>" data-city="<%= x.city || '' %>" data-state="<%= x.state || '' %>" data-zipcode="<%= x.zipcode || '' %>" data-comm-pref-id="<%= x.communication_preference_id || '' %>" data-comm-pref-code="<%= x.communication_preference_code || '' %>" data-comm-pref-name="<%= x.communication_preference_name || '' %>" <%= isSelected %>>
+                        <%= x.name %><% if (showExtra) { %> (<%= showExtra %>)<% } %>
+                      </option>
+                      <% }); %>
+                    </select>
+                  <% } %>
                   <select class="d-none" id="<%= isEditMode ? 'edit_pos_order_type' : 'pos_order_type' %>" name="<%= isEditMode ? 'edit_pos_order_type' : 'order_type' %>" <%= login === 'customer' ? 'disabled' : '' %>>
                     <option value="" disabled <%= (!cart.order_type || cart.order_type === '') ? 'selected' : '' %>><%= language.Select_Customer_Type || 'Select Customer Type' %></option>
                     <% safeCustomerTypes.forEach(function(ct, idx) { %>
                     <option value="<%= ct.name %>" data-code="<%= formatCtShortCode(ct) %>" title="<%= ct.name %><%= ct.description ? ' - ' + ct.description : '' %>" <%= (activeCtObj && activeCtObj.name === ct.name) ? 'selected' : '' %>><%= ct.name || ct.code %></option>
                     <% }); %>
                   </select>
-                  <div class="d-flex align-items-center justify-content-between gap-2 mt-1 flex-wrap">
-                    <% if (!isEditMode && login !== 'customer') { %>
-                    <span id="pos_cust_comm_pref_badge" class="badge bg-light text-muted border fs-11 fw-normal" title="Customer communication channel preference">
+                  <% if (!isEditMode && login !== 'customer') { %>
+                  <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+                    <span id="pos_cust_comm_pref_badge" class="badge bg-light-subtle text-muted border fs-11 fw-normal" title="Customer communication channel preference">
                       <i class="fa fa-paper-plane me-1"></i><span class="comm-pref-text">Customer Type: Not Set</span>
                     </span>
-                    <% } %>
-                    <div class="dropdown pos-order-type-dropdown <%= (isEditMode || login === 'customer') ? '' : 'ms-auto' %>" id="pos_order_type_dropdown">
-                      <button type="button" class="btn btn-xs dropdown-toggle pos-order-type-btn <%= isActiveCtRoute ? 'is-route' : '' %>" id="pos_order_type_btn" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" title="<%= activeCtName %>" <%= login === 'customer' ? 'disabled' : '' %>>
-                        <i class="fa fa-exchange-alt me-1 fs-10"></i><span id="pos_order_type_code_text"><%= activeCtCode %></span>
-                      </button>
-                      <ul class="dropdown-menu dropdown-menu-end pos-order-type-menu shadow-sm py-1" aria-labelledby="pos_order_type_btn">
-                        <% safeCustomerTypes.forEach(function(ct) {
-                          const ctShort = formatCtShortCode(ct);
-                          const isOptActive = activeCtObj && activeCtObj.name === ct.name;
-                          const optIsRoute = /route|pick-?up|delivery|\bR\b/i.test(ctShort) || /route|pick-?up|delivery/i.test(ct.name || '');
-                        %>
-                        <li>
-                          <button type="button" class="dropdown-item pos-order-type-option d-flex align-items-start gap-2 <%= isOptActive ? 'active' : '' %>" data-value="<%= ct.name %>" data-code="<%= ctShort %>" data-name="<%= ct.name || ctShort %>">
-                            <span class="badge <%= optIsRoute ? 'bg-info-subtle text-info' : 'bg-secondary-subtle text-secondary' %> flex-shrink-0 mt-1"><%= ctShort %></span>
-                            <span class="d-flex flex-column text-start lh-sm">
-                              <span class="fw-semibold fs-12"><%= ct.name || ctShort %></span>
-                              <% if (ct.description) { %>
-                              <small class="text-muted fs-10 text-wrap"><%= ct.description %></small>
-                              <% } %>
-                            </span>
-                          </button>
-                        </li>
-                        <% }); %>
-                      </ul>
-                    </div>
                   </div>
+                  <% } %>
                 </div>
 
                 <!-- Selected Service (POS-2) -->
@@ -1160,7 +1242,7 @@
                                 <% }); %>
                               </ul>
                             </div>
-                            <button type="button" class="btn btn-xs pos-item-addons-btn <%= parsedRowAddons.length > 0 ? 'has-addons' : '' %>" data-id="<%= x.id %>" data-item-name="<%= x.service_name %>" data-qty="<%= x.service_quntity || 1 %>" data-addons='<%= JSON.stringify(parsedRowAddons) %>' <%= isEditMode ? ('data-order_id="' + cart.id + '"') : '' %> title="<%= addonsTooltip %>" <%= (login !== 'customer') ? '' : 'disabled' %>>
+                            <button type="button" class="btn btn-xs pos-item-addons-btn <%= parsedRowAddons.length > 0 ? 'has-addons' : '' %>" data-id="<%= x.id %>" data-job-type-id="<%= x.service_type_id || '' %>" data-item-name="<%= x.service_name %>" data-qty="<%= x.service_quntity || 1 %>" data-addons='<%= JSON.stringify(parsedRowAddons) %>' <%= isEditMode ? ('data-order_id="' + cart.id + '"') : '' %> title="<%= addonsTooltip %>" <%= (login !== 'customer') ? '' : 'disabled' %>>
                               <% if (parsedRowAddons.length > 0) { %>
                                 <i class="fa fa-puzzle-piece me-1"></i><span class="pos-item-addons-names"><%= visibleAddonNames %></span><% if (hiddenAddonCount > 0) { %><span class="badge bg-primary text-white ms-1 pos-item-addons-more">+<%= hiddenAddonCount %></span><% } %>
                               <% } else { %>
@@ -1275,24 +1357,24 @@
                         </button>
                       </div>
                       <div class="col">
+                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="edit_btn_pos_void">
+                          <i class="fa fa-ban me-1"></i><%= language.Void || 'Void' %>
+                        </button>
+                      </div>
+                      <div class="col">
                         <button type="button" class="btn btn-primary pos-btn-mini w-100" id="edit_direct_save_btn">
                           <i class="fa fa-save me-1"></i><%= language.Save || 'Save Order' %>
                         </button>
                       </div>
                       <div class="col">
-                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="edit_btn_pos_void">
-                          <i class="fa fa-ban me-1"></i><%= language.Void || 'Void' %>
+                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="edit_btn_pos_print">
+                          <i class="fa fa-print me-1"></i><span><%= language.Print || 'Print' %></span>
                         </button>
                       </div>
                       <div class="col">
                         <a class="btn btn-primary pos-btn-mini w-100" href="<%= safePosBaseUrl %>">
                           <i class="fa fa-plus me-1"></i><%= language.New || 'New Order' %>
                         </a>
-                      </div>
-                      <div class="col">
-                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="edit_btn_pos_print">
-                          <i class="fa fa-print me-1"></i><span><%= language.Print || 'Print' %></span>
-                        </button>
                       </div>
                     <% } else { %>
                       <div class="col">
@@ -1306,11 +1388,6 @@
                         </button>
                       </div>
                       <div class="col">
-                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="btn_pos_new_order">
-                          <i class="fa fa-plus me-1"></i><span>New Order</span>
-                        </button>
-                      </div>
-                      <div class="col">
                         <button type="button" class="btn btn-primary pos-btn-mini w-100" id="btn_pos_save_draft">
                           <i class="fa fa-save me-1"></i><span>Save Order</span>
                         </button>
@@ -1318,6 +1395,11 @@
                       <div class="col">
                         <button type="button" class="btn btn-primary pos-btn-mini w-100" id="btn_pos_direct_print">
                           <i class="fa fa-print me-1"></i><span><%= language.Print || 'Print' %></span>
+                        </button>
+                      </div>
+                      <div class="col">
+                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="btn_pos_new_order">
+                          <i class="fa fa-plus me-1"></i><span>New Order</span>
                         </button>
                       </div>
                     <% } %>
@@ -3786,11 +3868,13 @@
 
         // Trigger Modal when clicking on Customer display input or trigger box
         $(document).on('click', '#pos_customer_trigger_box, #pos_customer_display_input', function(e) {
+          if ($(e.target).closest('#btn_pos_view_customer_details').length) return;
           e.preventDefault();
           window.openPosCustomerSelectModal();
         });
 
         $(document).on('keydown', '#pos_customer_trigger_box, #pos_customer_display_input', function(e) {
+          if ($(e.target).closest('#btn_pos_view_customer_details').length) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             window.openPosCustomerSelectModal();
@@ -4446,6 +4530,508 @@
     </div>
   </div>
 
+  <!-- Order Not Found Modal (POS-2 Order Number Search) -->
+  <div class="modal fade" id="pos2OrderNotFoundModal" tabindex="-1" aria-labelledby="pos2OrderNotFoundModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+      <div class="modal-content border-0 shadow-lg rounded-3">
+        <div class="modal-header bg-warning-subtle text-warning border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-0" id="pos2OrderNotFoundModalLabel">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning text-dark flex-shrink-0" style="width: 32px; height: 32px;">
+              <i class="fa fa-search"></i>
+            </span>
+            <span>Order Not Found</span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4 text-center">
+          <div class="mb-3">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning-subtle text-warning border border-warning-subtle fs-3" style="width: 60px; height: 60px;">
+              <i class="fa fa-exclamation-triangle"></i>
+            </span>
+          </div>
+          <h5 class="fw-bold mb-2">No Matching Order Found</h5>
+          <p class="text-muted mb-0">
+            We couldn't find any order with number
+            <strong class="text-primary" id="pos2OrderNotFoundNumber"></strong>.
+            Please double-check the order number and try again.
+          </p>
+        </div>
+        <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPos2RestoreOrderNo" data-bs-dismiss="modal">
+            <i class="fa fa-undo me-1"></i>Restore Current (#<span id="pos2OrderNotFoundOriginal"><%= cart.order_id %></span>)
+          </button>
+          <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" id="btnPos2RetryOrderSearch" data-bs-dismiss="modal">
+            <i class="fa fa-search me-1"></i>Try Another Number
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Read-Only Customer Complete Details & Recent Orders Modal -->
+  <div class="modal fade" id="posCustomerDetailsModal" tabindex="-1" aria-labelledby="posCustomerDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable modal-fullscreen-md-down" role="document">
+      <div class="modal-content border-0 shadow-lg rounded-3">
+        <div class="modal-header border-bottom py-3 px-4">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle text-primary bg-primary-subtle flex-shrink-0" style="width: 38px; height: 38px;">
+              <i class="fa fa-id-card"></i>
+            </span>
+            <div class="min-w-0">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h5 class="modal-title fw-bold mb-0 text-truncate" id="posCustomerDetailsModalLabel">Customer Details</h5>
+                <span class="badge bg-secondary-subtle text-secondary border rounded-pill fs-10 fw-semibold">
+                  <i class="fa fa-lock me-1"></i>Read Only
+                </span>
+                <span class="badge bg-success-subtle text-success border rounded-pill fs-10 fw-semibold d-none" id="posCustDetStatusBadge">Active</span>
+              </div>
+              <small class="text-muted d-block text-truncate" id="posCustDetSubtitle">Complete customer profile &amp; recent order history</small>
+            </div>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <!-- Loading State -->
+          <div id="posCustDetailsLoading" class="text-center py-5">
+            <div class="spinner-border text-primary mb-2" role="status"></div>
+            <div class="text-muted small">Loading customer details...</div>
+          </div>
+
+          <!-- Error State -->
+          <div id="posCustDetailsError" class="alert alert-danger d-none mb-0" role="alert">
+            <i class="fa fa-exclamation-circle me-2"></i>
+            <span id="posCustDetailsErrorText">Unable to load customer details.</span>
+          </div>
+
+          <!-- Content -->
+          <div id="posCustDetailsContent" class="d-none">
+            <!-- Summary KPI Cards -->
+            <div class="row g-2 mb-3">
+              <div class="col-6 col-md-3">
+                <div class="card border h-100 mb-0">
+                  <div class="card-body py-2 px-3">
+                    <div class="text-muted text-uppercase fw-semibold fs-10">Total Orders</div>
+                    <div class="fs-5 fw-bold text-primary" id="posCustDetTotalOrders">0</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="card border h-100 mb-0">
+                  <div class="card-body py-2 px-3">
+                    <div class="text-muted text-uppercase fw-semibold fs-10">Unpaid Orders</div>
+                    <div class="fs-5 fw-bold text-warning" id="posCustDetUnpaidOrders">0</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="card border h-100 mb-0">
+                  <div class="card-body py-2 px-3">
+                    <div class="text-muted text-uppercase fw-semibold fs-10">Balance Due</div>
+                    <div class="fs-5 fw-bold text-danger" id="posCustDetTotalDues">$0.00</div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="card border h-100 mb-0">
+                  <div class="card-body py-2 px-3">
+                    <div class="text-muted text-uppercase fw-semibold fs-10">Total Spent</div>
+                    <div class="fs-5 fw-bold text-success" id="posCustDetTotalSpent">$0.00</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Customer Profile Sections -->
+            <div class="row g-3 mb-3">
+              <!-- Personal & Contact Info -->
+              <div class="col-12 col-lg-6">
+                <div class="card border h-100 mb-0">
+                  <div class="card-header bg-transparent border-bottom py-2 px-3">
+                    <h6 class="fw-bold mb-0 small text-uppercase text-primary">
+                      <i class="fa fa-user me-1"></i>Personal &amp; Contact Information
+                    </h6>
+                  </div>
+                  <div class="card-body p-3">
+                    <div class="row g-2 small">
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Full Name</div>
+                        <div class="fw-semibold" id="posCustDetName">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Phone Number</div>
+                        <div class="fw-semibold" id="posCustDetPhone">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Email Address</div>
+                        <div class="fw-semibold text-break" id="posCustDetEmail">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Username</div>
+                        <div class="fw-semibold" id="posCustDetUsername">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Date of Birth</div>
+                        <div class="fw-semibold" id="posCustDetDob">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Tax Number</div>
+                        <div class="fw-semibold" id="posCustDetTaxNo">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Assigned Store</div>
+                        <div class="fw-semibold" id="posCustDetStore">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Member Since</div>
+                        <div class="fw-semibold" id="posCustDetCreatedAt">—</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Address, Preferences & Memo -->
+              <div class="col-12 col-lg-6">
+                <div class="card border h-100 mb-0">
+                  <div class="card-header bg-transparent border-bottom py-2 px-3">
+                    <h6 class="fw-bold mb-0 small text-uppercase text-primary">
+                      <i class="fa fa-map-marker-alt me-1"></i>Address, Preferences &amp; Notes
+                    </h6>
+                  </div>
+                  <div class="card-body p-3">
+                    <div class="row g-2 small">
+                      <div class="col-12">
+                        <div class="text-muted fs-11">Address</div>
+                        <div class="fw-semibold" id="posCustDetAddress">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Order / Customer Type</div>
+                        <div class="fw-semibold" id="posCustDetOrderType">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">Communication Preference</div>
+                        <div id="posCustDetCommPref">—</div>
+                      </div>
+                      <div class="col-sm-6">
+                        <div class="text-muted fs-11">SMS Order Notifications</div>
+                        <div id="posCustDetSmsOptIn">—</div>
+                      </div>
+                      <div class="col-12">
+                        <div class="text-muted fs-11 mb-1">Customer Memo / Preferences</div>
+                        <div class="border rounded p-2 bg-body-tertiary small text-break" id="posCustDetMemo">—</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Recent Orders Table -->
+            <div class="card border mb-0">
+              <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <h6 class="fw-bold mb-0 small text-uppercase text-primary">
+                  <i class="fa fa-history me-1"></i>Recent Orders
+                </h6>
+                <span class="badge bg-primary-subtle text-primary rounded-pill fs-11" id="posCustDetRecentCount">0 Orders</span>
+              </div>
+              <div class="card-body p-0">
+                <div class="table-responsive">
+                  <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead>
+                      <tr>
+                        <th class="ps-3">Order #</th>
+                        <th>Order Date</th>
+                        <th>Ready / Delivery</th>
+                        <th>Service / Type</th>
+                        <th>Status</th>
+                        <th class="text-end">Total</th>
+                        <th class="text-end">Paid</th>
+                        <th class="text-end">Balance</th>
+                        <th class="text-end pe-3" id="posCustDetActionColHeader">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody id="posCustDetRecentOrdersBody">
+                      <tr>
+                        <td colspan="9" class="text-center text-muted py-4">No recent orders found.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer border-top py-2 px-4">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-1"></i>Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const currencySymbol = <%- JSON.stringify((accessdata && accessdata.symbol) ? accessdata.symbol : '$') %>;
+      const currencyAfter = Number(<%- JSON.stringify((accessdata && accessdata.plac) ? accessdata.plac : 0) %>) === 1;
+      const currentEditOrderId = <%- JSON.stringify(isEditMode && cart && cart.id ? String(cart.id) : '') %>;
+
+      function escapeHtml(val) {
+        return String(val === null || val === undefined ? '' : val)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function fmtMoney(num) {
+        const val = (Number(num) || 0).toFixed(2);
+        return currencyAfter ? (val + ' ' + currencySymbol) : (currencySymbol + val);
+      }
+
+      function getStatusBadgeClass(statusName) {
+        const s = String(statusName || '').toLowerCase();
+        if (s.includes('deliver') && !s.includes('ready')) return 'bg-success-subtle text-success';
+        if (s.includes('ready')) return 'bg-info-subtle text-info';
+        if (s.includes('process') || s.includes('accept')) return 'bg-primary-subtle text-primary';
+        if (s.includes('cancel') || s.includes('return')) return 'bg-danger-subtle text-danger';
+        if (s.includes('draft')) return 'bg-secondary-subtle text-secondary';
+        return 'bg-warning-subtle text-warning';
+      }
+
+      function getSelectedCustomerId() {
+        const fromHidden = $('#customer_id').length ? String($('#customer_id').val() || '').trim() : '';
+        const fromSelect = $('#single-select').length ? String($('#single-select').val() || '').trim() : '';
+        const id = fromHidden || fromSelect;
+        return (id && id !== '0' && id !== 'null' && id !== 'undefined') ? id : '';
+      }
+
+      function syncViewCustomerDetailsBtn() {
+        const $btn = $('#btn_pos_view_customer_details');
+        if (!$btn.length) return;
+        const cid = getSelectedCustomerId();
+        $btn.prop('disabled', !cid);
+      }
+
+      $(document).on('change', '#single-select', syncViewCustomerDetailsBtn);
+      $(document).ready(syncViewCustomerDetailsBtn);
+
+      // Existing Order Status Dropdown (POS-2 Edit Mode)
+      $(document).on('change', '#pos_edit_order_status', function () {
+        const $sel = $(this);
+        const orderId = String($sel.attr('data-order-id') || '').trim();
+        const prevStatus = String($sel.attr('data-prev-status') || '').trim();
+        const newStatus = String($sel.val() || '').trim();
+        const newLabel = $sel.find('option:selected').text().trim();
+
+        if (!orderId || !newStatus || newStatus === prevStatus) return;
+
+        const $spinner = $('#posEditOrderStatusSpinner');
+        $sel.prop('disabled', true);
+        $spinner.removeClass('d-none');
+
+        const baseUrl = window.location.origin;
+        $.ajax({
+          type: 'GET',
+          url: baseUrl + '/order/changestatus/' + encodeURIComponent(newStatus + ',' + orderId),
+          dataType: 'json',
+          success: function (res) {
+            if (res && res.status === 'success') {
+              $sel.attr('data-prev-status', newStatus);
+              const badgeCls = getStatusBadgeClass(newLabel);
+              $('#posEditOrderStatusBadge')
+                .removeClass('bg-success-subtle text-success bg-info-subtle text-info bg-primary-subtle text-primary bg-danger-subtle text-danger bg-secondary-subtle text-secondary bg-warning-subtle text-warning')
+                .addClass(badgeCls)
+                .text(newLabel);
+              if (typeof toastr !== 'undefined') {
+                toastr.success('Order status updated to "' + newLabel + '".');
+              }
+            } else {
+              $sel.val(prevStatus);
+              const errMsg = (res && (res.messge || res.message)) || 'Unable to change order status.';
+              if (typeof toastr !== 'undefined') toastr.error(errMsg);
+            }
+          },
+          error: function (xhr) {
+            $sel.val(prevStatus);
+            const errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.messge || xhr.responseJSON.message)) || 'Failed to update order status. Please try again.';
+            if (typeof toastr !== 'undefined') toastr.error(errMsg);
+          },
+          complete: function () {
+            $sel.prop('disabled', false);
+            $spinner.addClass('d-none');
+          }
+        });
+      });
+
+      $(document).on('click', '#btn_pos_view_customer_details', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const customerId = getSelectedCustomerId();
+        if (!customerId) {
+          if (typeof toastr !== 'undefined') {
+            toastr.warning('Please select a customer first.');
+          }
+          return;
+        }
+
+        $('#posCustDetailsLoading').removeClass('d-none');
+        $('#posCustDetailsError').addClass('d-none');
+        $('#posCustDetailsContent').addClass('d-none');
+        $('#posCustDetStatusBadge').addClass('d-none');
+        $('#posCustomerDetailsModalLabel').text('Customer Details');
+        $('#posCustDetSubtitle').text('Loading profile & recent orders...');
+
+        const modalEl = document.getElementById('posCustomerDetailsModal');
+        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        } else if (modalEl) {
+          $('#posCustomerDetailsModal').modal('show');
+        }
+
+        const baseUrl = window.location.origin;
+        $.ajax({
+          type: 'GET',
+          url: baseUrl + '/admin/customer-details/' + encodeURIComponent(customerId),
+          dataType: 'json',
+          success: function (res) {
+            if (!res || !res.success || !res.customer) {
+              $('#posCustDetailsLoading').addClass('d-none');
+              $('#posCustDetailsErrorText').text((res && res.message) || 'Customer details not found.');
+              $('#posCustDetailsError').removeClass('d-none');
+              return;
+            }
+
+            const c = res.customer;
+            const st = res.stats || {};
+            const orders = Array.isArray(res.recent_orders) ? res.recent_orders : [];
+            const canOpen = Boolean(res.canOpenInPos);
+
+            $('#posCustomerDetailsModalLabel').text(c.display_name || c.name || 'Customer Details');
+            const subParts = [];
+            if (c.number) subParts.push(c.number);
+            if (c.email) subParts.push(c.email);
+            if (c.store_name) subParts.push(c.store_name);
+            $('#posCustDetSubtitle').text(subParts.length ? subParts.join(' • ') : 'Customer Profile');
+
+            $('#posCustDetStatusBadge')
+              .removeClass('d-none bg-success-subtle text-success bg-secondary-subtle text-secondary')
+              .addClass(c.approved ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary')
+              .text(c.approved ? 'Active' : 'Inactive');
+
+            // Summary KPIs
+            $('#posCustDetTotalOrders').text(st.total_orders || 0);
+            $('#posCustDetUnpaidOrders').text(st.unpaid_orders || 0);
+            $('#posCustDetTotalDues').text(fmtMoney(st.unpaid_amount || 0));
+            $('#posCustDetTotalSpent').text(fmtMoney(st.total_spent || 0));
+
+            // Personal & Contact Info
+            $('#posCustDetName').text(c.display_name || c.name || '—');
+            $('#posCustDetPhone').text(c.number || '—');
+            $('#posCustDetEmail').text(c.email || '—');
+            $('#posCustDetUsername').text(c.username || '—');
+            $('#posCustDetDob').text(c.dob || '—');
+            $('#posCustDetTaxNo').text(c.taxnumber || '—');
+            $('#posCustDetStore').text(c.store_name || '—');
+            $('#posCustDetCreatedAt').text(c.created_at || '—');
+
+            // Address, Preferences & Memo
+            const addrParts = [c.address, c.city, c.state, c.zipcode]
+              .map(function (v) { return String(v || '').trim(); })
+              .filter(Boolean);
+            $('#posCustDetAddress').text(addrParts.length ? addrParts.join(', ') : '—');
+            $('#posCustDetOrderType').text(c.customer_type || '—');
+
+            const commLabel = c.communication_preference_name || 'Not Set';
+            const commHasPref = commLabel.toLowerCase() !== 'not set';
+            $('#posCustDetCommPref').html(
+              '<span class="badge ' + (commHasPref ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary') + ' border fw-semibold">' +
+              '<i class="fa fa-paper-plane me-1"></i>' + escapeHtml(commLabel) +
+              '</span>'
+            );
+
+            $('#posCustDetSmsOptIn').html(
+              c.sms_opt_in
+                ? '<span class="badge bg-success-subtle text-success border fw-semibold"><i class="fa fa-check-circle me-1"></i>Enabled</span>'
+                : '<span class="badge bg-secondary-subtle text-secondary border fw-semibold"><i class="fa fa-ban me-1"></i>Disabled</span>'
+            );
+
+            $('#posCustDetMemo').text(c.memo ? c.memo : 'No memo recorded.');
+
+            // Recent Orders
+            $('#posCustDetRecentCount').text(orders.length + (orders.length === 1 ? ' Order' : ' Orders'));
+            $('#posCustDetActionColHeader').toggleClass('d-none', !canOpen);
+
+            const $tbody = $('#posCustDetRecentOrdersBody');
+            if (!orders.length) {
+              $tbody.html('<tr><td colspan="' + (canOpen ? 9 : 8) + '" class="text-center text-muted py-4">No recent orders found for this customer.</td></tr>');
+            } else {
+              const rowsHtml = orders.map(function (o) {
+                const isCurrent = currentEditOrderId && String(o.id) === currentEditOrderId;
+                const scheduleText = o.ready_date || o.delivery_date || '—';
+                const serviceParts = [];
+                if (o.job_type_name) serviceParts.push(o.job_type_name);
+                if (o.order_type) serviceParts.push(o.order_type);
+                const serviceLabel = serviceParts.length ? serviceParts.join(' • ') : '—';
+                const statusClass = getStatusBadgeClass(o.status_name);
+                const balClass = Number(o.balance_amount) > 0 ? 'text-danger fw-bold' : 'text-success';
+
+                let actionCell = '';
+                if (canOpen) {
+                  if (isCurrent) {
+                    actionCell = '<td class="text-end pe-3"><span class="badge bg-primary-subtle text-primary border fs-10">Current</span></td>';
+                  } else if (o.editUrl) {
+                    actionCell =
+                      '<td class="text-end pe-3">' +
+                      '<a href="' + escapeHtml(o.editUrl) + '" class="btn btn-xs btn-primary d-inline-flex align-items-center gap-1 fw-semibold">' +
+                      '<i class="fa fa-external-link-alt fs-10"></i><span>Open in POS</span>' +
+                      '</a>' +
+                      '</td>';
+                  } else {
+                    actionCell = '<td class="text-end pe-3">—</td>';
+                  }
+                }
+
+                return (
+                  '<tr>' +
+                  '<td class="ps-3 fw-bold">' + escapeHtml(o.order_id || ('#' + o.id)) + '</td>' +
+                  '<td>' + escapeHtml(o.order_date || '—') + '</td>' +
+                  '<td>' + escapeHtml(scheduleText) + '</td>' +
+                  '<td>' + escapeHtml(serviceLabel) + '</td>' +
+                  '<td><span class="badge ' + statusClass + ' border fs-10 fw-semibold">' + escapeHtml(o.status_name || 'Pending') + '</span></td>' +
+                  '<td class="text-end fw-semibold">' + escapeHtml(fmtMoney(o.gross_total)) + '</td>' +
+                  '<td class="text-end">' + escapeHtml(fmtMoney(o.paid_amount)) + '</td>' +
+                  '<td class="text-end ' + balClass + '">' + escapeHtml(fmtMoney(o.balance_amount)) + '</td>' +
+                  actionCell +
+                  '</tr>'
+                );
+              }).join('');
+              $tbody.html(rowsHtml);
+            }
+
+            $('#posCustDetailsLoading').addClass('d-none');
+            $('#posCustDetailsContent').removeClass('d-none');
+          },
+          error: function (xhr) {
+            $('#posCustDetailsLoading').addClass('d-none');
+            let msg = 'Unable to load customer details right now.';
+            if (xhr && xhr.responseJSON && xhr.responseJSON.message) {
+              msg = xhr.responseJSON.message;
+            } else if (xhr && xhr.status === 404) {
+              msg = 'Customer details route is not loaded on the running server. Please restart the Node server and try again.';
+            }
+            $('#posCustDetailsErrorText').text(msg);
+            $('#posCustDetailsError').removeClass('d-none');
+          }
+        });
+      });
+    })();
+  </script>
+
   <%- include('partials/pos2_job_type_modal') -%>
   <script>
     window.POS2_BOOTSTRAP = <%- JSON.stringify({
@@ -4459,7 +5045,7 @@
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=11"></script>
+  <script src="/js/pos2.js?v=12"></script>
 </body>
 
 </html>

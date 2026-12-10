@@ -1,3 +1,4 @@
+const { ensureJobAddonPricesTable } = require("./addonJobPriceHelper");
 const { conn, mySqlQury } = require("./db");
 
 /**
@@ -358,18 +359,51 @@ async function cloneStoreSetupData({
       counts.jobItemPrices = batchValues.length;
     }
 
-    // 4. Service Add-ons
+    // 4. Service Add-ons (+ POS-2 Job Addon Prices when Job Types & Job Prices are cloned)
+    const addonIdMap = new Map();
     if (opts.importAddons) {
       const [srcAddons] = await dbConn.query(
-        `SELECT addon, price, status FROM tbl_addons WHERE store_ID = ? ORDER BY id ASC`,
+        `SELECT id, addon, price, status FROM tbl_addons WHERE store_ID = ? ORDER BY id ASC`,
         [String(srcId)]
       );
       for (const a of srcAddons || []) {
-        await dbConn.query(
+        const [ins] = await dbConn.query(
           `INSERT INTO tbl_addons (addon, price, status, store_ID) VALUES (?, ?, ?, ?)`,
           [a.addon || "", Number(a.price) || 0, a.status !== undefined ? String(a.status) : "0", String(dstId)]
         );
+        addonIdMap.set(Number(a.id), Number(ins.insertId));
         counts.addons++;
+      }
+
+      if (opts.importJobPrices && opts.importJobTypes && jobTypeIdMap.size > 0 && addonIdMap.size > 0) {
+        await ensureJobAddonPricesTable();
+        const [srcAddonPrices] = await dbConn.query(
+          `SELECT job_type_id, addon_id, price
+           FROM tbl_job_addon_prices
+           WHERE store_id = ? AND price > 0`,
+          [srcId]
+        );
+        const addonPriceBatch = [];
+        for (const ap of srcAddonPrices || []) {
+          const newJt = jobTypeIdMap.get(Number(ap.job_type_id));
+          const newAddon = addonIdMap.get(Number(ap.addon_id));
+          const numPrice = Number(parseFloat(ap.price));
+          if (!newJt || !newAddon || !Number.isFinite(numPrice) || numPrice <= 0) continue;
+          addonPriceBatch.push([dstId, newJt, newAddon, Number(numPrice.toFixed(2))]);
+        }
+        for (let i = 0; i < addonPriceBatch.length; i += 250) {
+          const chunk = addonPriceBatch.slice(i, i + 250);
+          await dbConn.query(
+            `INSERT INTO tbl_job_addon_prices (store_id, job_type_id, addon_id, price)
+             VALUES ?
+             ON DUPLICATE KEY UPDATE
+               store_id = VALUES(store_id),
+               price = VALUES(price),
+               updated_at = CURRENT_TIMESTAMP`,
+            [chunk]
+          );
+        }
+        counts.jobAddonPrices = addonPriceBatch.length;
       }
     }
 

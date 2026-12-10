@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="author" content="iCleaners">
+<meta name="author" content="Green Process">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
   (function() {
@@ -104,10 +104,10 @@
   }
 </script>
 <title>
-  <%= accessdata?.masterstore?.app_name %>
+  <%= accessdata?.masterstore?.app_name || 'Green Process' %>
 </title>
 <!-- Favicon icon -->
-<link rel="icon" type="image/png" sizes="16x16" href="/uploads/<%= accessdata?.masterstore?.app_favicon %>">
+<link rel="icon" type="image/png" sizes="16x16" href="<%= accessdata?.masterstore?.app_favicon ? ('/uploads/' + accessdata.masterstore.app_favicon) : '/images/green-process-favicon.png' %>">
 <!-- Datatable -->
 <link href="/vendor/datatables/css/jquery.dataTables.min.css" rel="stylesheet">
 <link href="/vendor/datatables/css/rowReorder.dataTables.min.css" rel="stylesheet">
