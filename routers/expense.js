@@ -3,7 +3,9 @@ const router = express.Router();
 const auth = require("../middelwer/auth");
 const access = require("../middelwer/access");
 var {DataDelete,DataUpdate,DataInsert,DataFind} = require("../middelwer/databaseQurey");
+const { conn } = require("../middelwer/db");
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
+const { logSecurityAuditEvent } = require("../middelwer/auditLogHelper");
 
 // Expence Category Type
 router.get("/categorytype", auth, async (req, res) => {
@@ -1299,9 +1301,9 @@ router.get("/deletexpe/:id", auth, async (req, res) => {
       return res.redirect("/expense/list");
     }
 
-    const expense = await DataFind(`SELECT * FROM tbl_expense WHERE id = ${cleanId}`);
+    const expense = await DataFind(`SELECT * FROM tbl_expense WHERE id = ${cleanId} AND delet_flage = 0`);
     if (!expense || expense.length === 0) {
-      req.flash("error", "Expense not found");
+      req.flash("error", "Expense not found or already deleted");
       return res.redirect("/expense/list");
     }
 
@@ -1320,17 +1322,91 @@ router.get("/deletexpe/:id", auth, async (req, res) => {
       return res.redirect("/expense/list");
     }
 
-    if (await DataUpdate(
-      `tbl_expense`,
-      `delet_flage=1`,
-      `id=${cleanId}`,
-      req.hostname, req.protocol) == -1) {
-      req.flash("error", "Action failed, please check input and try again");
-      return res.redirect("/expense/list");
+    const expRow = expense[0];
+    const expAmount = Math.round(((parseFloat(expRow.amount) || 0) + Number.EPSILON) * 100) / 100;
+    const expAccountId = parseInt(expRow.payment_mode, 10) || 0;
+    const accessdata = await access(req.user);
+
+    // Atomic transaction: restore tbl_account.balance + insert EXPENSE_REVERSAL credit ledger entry + soft-delete expense
+    const poolConn = await conn.promise().getConnection();
+    let balanceBefore = null;
+    let balanceAfter = null;
+    try {
+      await poolConn.beginTransaction();
+
+      const [lockedExp] = await poolConn.query(
+        "SELECT id, amount, payment_mode, store_ID, towards, delet_flage FROM tbl_expense WHERE id = ? FOR UPDATE",
+        [Number(cleanId)]
+      );
+      if (!lockedExp || lockedExp.length === 0 || Number(lockedExp[0].delet_flage) === 1) {
+        await poolConn.rollback();
+        req.flash("error", "Expense was already deleted");
+        return res.redirect("/expense/list");
+      }
+
+      if (expAccountId > 0 && expAmount > 0) {
+        const [acctRows] = await poolConn.query(
+          "SELECT id, store_ID, balance FROM tbl_account WHERE id = ? FOR UPDATE",
+          [expAccountId]
+        );
+        if (acctRows && acctRows.length > 0) {
+          balanceBefore = Math.round(((parseFloat(acctRows[0].balance) || 0) + Number.EPSILON) * 100) / 100;
+          balanceAfter = Math.round(((balanceBefore + expAmount) + Number.EPSILON) * 100) / 100;
+
+          await poolConn.query(
+            "UPDATE tbl_account SET balance = ? WHERE id = ?",
+            [balanceAfter, expAccountId]
+          );
+
+          const revDetail = `Expense Reversal #${cleanId}${expRow.towards ? ` (${String(expRow.towards).trim()})` : ""}`.slice(0, 255);
+          await poolConn.query(
+            `INSERT INTO tbl_transections
+              (account_id, store_ID, transec_detail, transec_type, debit_amount, credit_amount, balance_amount, date, customer_id)
+             VALUES (?, ?, ?, 'EXPENSE_REVERSAL', 0, ?, ?, NOW(), '0')`,
+            [
+              String(expAccountId),
+              String(acctRows[0].store_ID || expRow.store_ID || ""),
+              revDetail,
+              expAmount,
+              balanceAfter,
+            ]
+          );
+        }
+      }
+
+      await poolConn.query(
+        "UPDATE tbl_expense SET delet_flage = 1 WHERE id = ?",
+        [Number(cleanId)]
+      );
+
+      await poolConn.commit();
+    } catch (txErr) {
+      try { await poolConn.rollback(); } catch (_) {}
+      throw txErr;
+    } finally {
+      poolConn.release();
     }
 
-    req.flash("success", "Expense Deleted Successfully");
-    res.redirect("/expense/list");
+    logSecurityAuditEvent({
+      storeId: Number(expRow.store_ID) || 0,
+      eventType: "expense_deleted",
+      severity: "warning",
+      req,
+      accessdata,
+      amountBefore: expAmount,
+      amountAfter: 0,
+      amountDelta: expAmount,
+      reason: `Deleted expense #${cleanId} (${expRow.towards || "No note"}) — account balance restored`,
+      metadata: {
+        expense_id: Number(cleanId),
+        account_id: expAccountId,
+        account_balance_before: balanceBefore,
+        account_balance_after: balanceAfter,
+      },
+    }).catch(() => {});
+
+    req.flash("success", "Expense deleted and account balance restored successfully");
+    return res.redirect("/expense/list");
   } catch (error) {
     console.log(error);
     req.flash("error", "Something went wrong");

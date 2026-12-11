@@ -1361,6 +1361,34 @@
                         </tr>
                         <% } %>
 
+                        <%
+                          const receiptPayments = (typeof paymentHistory !== 'undefined' && Array.isArray(paymentHistory))
+                            ? paymentHistory.filter(p => !p.is_voided && Number(p.payment_amount) > 0)
+                            : [];
+                        %>
+                        <% if (receiptPayments.length > 0) { %>
+                        <tr>
+                          <td colspan="2" style="padding-top: 4px; border-top: 1px dashed #666; font-size: 11px; font-weight: 700; text-align: left;">
+                            Payment History:
+                          </td>
+                        </tr>
+                        <% receiptPayments.forEach(function(rp) {
+                          const rpDateShort = rp.payment_date_formatted ? rp.payment_date_formatted.slice(0, 10) : '';
+                          const rpAmtStr = accessdata.plac == "1"
+                            ? (parseFloat(rp.payment_amount).toFixed(2) + ' ' + accessdata.symbol)
+                            : (accessdata.symbol + parseFloat(rp.payment_amount).toFixed(2));
+                        %>
+                        <tr>
+                          <td class="text-start" style="font-size: 10px;">
+                            <%= rpDateShort %> &bull; <%= rp.payment_method || rp.ac_name || 'Payment' %>
+                          </td>
+                          <td class="text-end" style="font-size: 10px;">
+                            <%= rpAmtStr %>
+                          </td>
+                        </tr>
+                        <% }); %>
+                        <% } %>
+
                         <% 
                           const hasRoutePickup = (order.order_type === 'Route • Counter' || order.order_type === 'Route • Route' || order.order_type === 'R • C' || order.order_type === 'R • R' || order.order_type === 'Pick-up & Counter' || order.order_type === 'Pick-up & Delivery' || order.order_type === 'Store collection & Store delivery' || order.order_type === 'Store collection & Customer pick-up');
                           const hasRouteDelivery = (order.order_type === 'Counter • Route' || order.order_type === 'Route • Route' || order.order_type === 'C • R' || order.order_type === 'R • R' || order.order_type === 'Counter & Delivery' || order.order_type === 'Pick-up & Delivery' || order.order_type === 'Customer drop-off & Store delivery' || order.order_type === 'Store collection & Store delivery');

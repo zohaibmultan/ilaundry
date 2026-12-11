@@ -538,6 +538,34 @@
                         </tr>
                         <% } %>
 
+                        <%
+                          const orderReceiptPayments = (typeof paymentHistory !== 'undefined' && Array.isArray(paymentHistory))
+                            ? paymentHistory.filter(p => !p.is_voided && Number(p.payment_amount) > 0)
+                            : [];
+                        %>
+                        <% if (orderReceiptPayments.length > 0) { %>
+                          <tr>
+                            <td colspan="2" style="padding-top: 4px; border-top: 1px dashed #666; font-size: 10px; font-weight: 700; text-align: left;">
+                              Payment History:
+                            </td>
+                          </tr>
+                          <% orderReceiptPayments.forEach(function(rp) {
+                            const rpDateShort = rp.payment_date_formatted ? rp.payment_date_formatted.slice(0, 10) : '';
+                            const rpAmtStr = accessdata.plac == "1"
+                              ? (parseFloat(rp.payment_amount).toFixed(2) + ' ' + accessdata.symbol)
+                              : (accessdata.symbol + parseFloat(rp.payment_amount).toFixed(2));
+                          %>
+                          <tr>
+                            <td class="text-start" style="font-size: 10px;">
+                              <%= rpDateShort %> &bull; <%= rp.payment_method || rp.ac_name || 'Payment' %>
+                            </td>
+                            <td class="text-end" style="font-size: 10px;">
+                              <%= rpAmtStr %>
+                            </td>
+                          </tr>
+                          <% }); %>
+                        <% } %>
+
                           <% if (order.reference_number && order.reference_number.trim()) { %>
                             <tr>
                               <td class="text-start">Ref / Txn No:</td>

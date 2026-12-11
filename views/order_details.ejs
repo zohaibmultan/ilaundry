@@ -140,12 +140,19 @@
 
                     <% if (accessdata.logas !='custmor' &&
                                                 accessdata.roll.orders.includes('edit')) { %>
+                    <% const safeHasAnyDeposit = Boolean((typeof hasAnyDeposit !== 'undefined' && hasAnyDeposit) || Number(order.paid_amount || 0) > 0.009); %>
                     <ul class="dropdown-menu shadow-lg border-0" style="z-index: 1060;">
                       <% Ordersatus.forEach(function(data) { %>
                       <li>
+                        <% if (Number(data.id) === 6 && safeHasAnyDeposit) { %>
+                        <span class="dropdown-item disabled text-muted" title="Order cannot be voided/cancelled once a deposit or payment has been recorded">
+                          <i class="fa fa-lock me-1"></i><%= data.status %> <small>(Deposit Recorded)</small>
+                        </span>
+                        <% } else { %>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="handleOrderDetailStatusClick('<%= data.id %>', '<%= String(data.status || '').replace(/'/g, "\\'") %>', '<%= order.id %>')">
                           <%= data.status %>
                         </a>
+                        <% } %>
                       </li>
                       <% }); %>
                       <li>
@@ -159,6 +166,29 @@
                     </ul>
                     <% } %>
                   </div>
+
+                  <%
+                    const odGross = Number(order.gross_total) || 0;
+                    const odPaid = Number(order.paid_amount) || 0;
+                    const odBal = Math.max(0, Number(order.balance_amount) || 0);
+                    const safePayStatus = (typeof paymentStatus !== 'undefined' && paymentStatus)
+                      ? paymentStatus
+                      : (odGross <= 0 || odBal <= 0.009
+                          ? { code: 'paid', label: 'Paid', badgeClass: 'bg-success-subtle text-success border border-success-subtle' }
+                          : (odPaid > 0.009
+                              ? { code: 'partial', label: 'Partially Paid', badgeClass: 'bg-warning-subtle text-warning border border-warning-subtle' }
+                              : { code: 'unpaid', label: 'Unpaid', badgeClass: 'bg-danger-subtle text-danger border border-danger-subtle' }));
+                    const safeCanVoidPayment = Boolean(typeof canVoidPayment !== 'undefined' && canVoidPayment);
+                    const safePaymentsList = (typeof payments !== 'undefined' && Array.isArray(payments)) ? payments : [];
+                    const activePaymentsList = safePaymentsList.filter(p => !p.is_voided);
+                  %>
+                  <span class="badge <%= safePayStatus.badgeClass %> py-1 px-2 d-inline-flex align-items-center gap-1 fw-semibold" title="Order payment status">
+                    <i class="fa fa-wallet"></i>
+                    <span><%= safePayStatus.label %></span>
+                    <% if (odBal > 0.009) { %>
+                    <span class="ms-1">(<%= accessdata.plac == "1" ? (odBal.toFixed(2) + ' ' + accessdata.symbol) : (accessdata.symbol + odBal.toFixed(2)) %> due)</span>
+                    <% } %>
+                  </span>
 
                   <% if (orderAssignedRacks.length > 0) { %>
                   <div class="d-inline-flex align-items-center flex-wrap gap-1 ms-1" id="header_assigned_racks_wrap">
@@ -671,6 +701,125 @@
                 </div>
               </div>
 
+              <!-- Payment History Card -->
+              <div class="card border rounded-3 shadow-none mt-4 mb-0">
+                <div class="card-header bg-light-subtle border-bottom py-2.5 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h6 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                      <i class="fa fa-receipt text-primary"></i>
+                      <span>Payment History</span>
+                    </h6>
+                    <span class="badge bg-primary-subtle text-primary border rounded-pill fs-11">
+                      <%= activePaymentsList.length %> <%= activePaymentsList.length === 1 ? 'Payment' : 'Payments' %>
+                    </span>
+                    <span class="badge <%= safePayStatus.badgeClass %> rounded-pill fs-11 fw-semibold">
+                      <%= safePayStatus.label %>
+                    </span>
+                  </div>
+                  <div class="d-flex align-items-center gap-2 flex-wrap small">
+                    <span class="text-muted">Paid: <strong class="text-success symbol"><%= odPaid.toFixed(2) %></strong></span>
+                    <span class="text-muted">|</span>
+                    <span class="text-muted">Balance: <strong class="<%= odBal > 0.009 ? 'text-danger' : 'text-success' %> symbol"><%= odBal.toFixed(2) %></strong></span>
+                    <% const isOrderPayableStatus = ![6, 8, 9].includes(Number(order.order_status)); %>
+                    <% if (canCollectPayment && isOrderPayableStatus && odBal > 0.009) { %>
+                    <button type="button" class="btn btn-xs btn-primary fw-semibold ms-1" data-bs-toggle="modal" data-bs-target="#addpaymentmodel">
+                      <i class="fa fa-plus me-1"></i>Add Payment
+                    </button>
+                    <% } %>
+                  </div>
+                </div>
+                <div class="card-body p-0">
+                  <% if (safePaymentsList.length > 0) { %>
+                  <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                      <thead>
+                        <tr>
+                          <th class="ps-3">#</th>
+                          <th>Date &amp; Time</th>
+                          <th>Method</th>
+                          <th>Reference</th>
+                          <th>Note</th>
+                          <th>Collected By</th>
+                          <th class="text-end">Amount Paid</th>
+                          <th class="text-end">Balance After</th>
+                          <% if (safeCanVoidPayment) { %>
+                          <th class="text-end pe-3">Action</th>
+                          <% } %>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <% safePaymentsList.forEach(function(pay, pIdx) { %>
+                        <tr class="<%= pay.is_voided ? 'text-muted opacity-75' : '' %>">
+                          <td class="ps-3"><%= pIdx + 1 %></td>
+                          <td class="text-nowrap <%= pay.is_voided ? 'text-decoration-line-through' : '' %>">
+                            <%= pay.payment_date_formatted || '' %>
+                          </td>
+                          <td>
+                            <span class="badge <%= pay.is_voided ? 'bg-secondary-subtle text-secondary' : 'bg-primary-subtle text-primary' %> border fs-11">
+                              <%= pay.payment_method || pay.ac_name || 'Payment' %>
+                            </span>
+                            <% if (pay.is_voided) { %>
+                            <span class="badge bg-danger-subtle text-danger border fs-10 ms-1" title="Voided by <%= pay.voided_by || 'Admin' %> on <%= pay.voided_at_formatted || '' %>: <%= pay.void_reason || '' %>">
+                              Voided
+                            </span>
+                            <% } %>
+                          </td>
+                          <td class="<%= pay.is_voided ? 'text-decoration-line-through' : '' %>">
+                            <%= pay.reference_number || '—' %>
+                          </td>
+                          <td class="text-break">
+                            <% if (pay.is_voided && pay.void_reason) { %>
+                              <span class="text-danger fs-11"><i class="fa fa-ban me-1"></i><%= pay.void_reason %></span>
+                            <% } else { %>
+                              <%= pay.note || '—' %>
+                            <% } %>
+                          </td>
+                          <td><%= pay.received_by_name || '—' %></td>
+                          <td class="text-end fw-bold <%= pay.is_voided ? 'text-decoration-line-through text-muted' : 'text-success' %>">
+                            <span class="symbol"><%= Number(pay.payment_amount || 0).toFixed(2) %></span>
+                          </td>
+                          <td class="text-end fw-semibold">
+                            <% if (pay.is_voided) { %>
+                              <span class="text-muted">—</span>
+                            <% } else if (pay.balance_after !== null && pay.balance_after !== undefined) { %>
+                              <span class="symbol <%= Number(pay.balance_after) > 0.009 ? 'text-danger' : 'text-success' %>"><%= Number(pay.balance_after).toFixed(2) %></span>
+                            <% } else { %>
+                              —
+                            <% } %>
+                          </td>
+                          <% if (safeCanVoidPayment) { %>
+                          <td class="text-end pe-3">
+                            <% if (!pay.is_voided) { %>
+                            <button type="button" class="btn btn-xs btn-outline-danger btn-void-payment"
+                              data-payment-id="<%= pay.id %>"
+                              data-payment-amount="<%= Number(pay.payment_amount || 0).toFixed(2) %>"
+                              data-payment-method="<%= pay.payment_method || pay.ac_name || 'Payment' %>"
+                              data-payment-date="<%= pay.payment_date_formatted || '' %>"
+                              title="Void / Reverse this payment">
+                              <i class="fa fa-undo me-1"></i>Void
+                            </button>
+                            <% } else { %>
+                            <span class="text-muted fs-11">Reversed</span>
+                            <% } %>
+                          </td>
+                          <% } %>
+                        </tr>
+                        <% }); %>
+                      </tbody>
+                    </table>
+                  </div>
+                  <% } else { %>
+                  <div class="text-center text-muted py-4 small">
+                    <i class="fa fa-wallet fs-4 d-block mb-2 opacity-50"></i>
+                    No payments recorded yet.
+                    <% if (odBal > 0.009) { %>
+                    Remaining balance: <strong class="text-danger symbol"><%= odBal.toFixed(2) %></strong>
+                    <% } %>
+                  </div>
+                  <% } %>
+                </div>
+              </div>
+
             </div>
           </div>
         </div>
@@ -775,7 +924,7 @@
                       </li>
                       <% } else { %>
                       <li>
-                        <% const isCounterDelivered = (order.order_status == 4 || String(order.status).toLowerCase().includes('delivered')); %>
+                        <% const isCounterDelivered = (Number(order.order_status) === 4 || String(order.is_delivered) === '1'); %>
                         <div class="timeline-badge <%= isCounterDelivered ? 'success' : 'primary' %>"></div>
                         <div class="timeline-panel">
                           <span><%= isCounterDelivered ? 'Completed' : ('Ready: ' + formatNiceDateTime(order.ready_date || order.delivery_date)) %></span>
@@ -791,24 +940,20 @@
                       <% } %>
 
                       <!-- 5. Payment Milestones -->
-                      <% if (payments && payments.length > 0) { %>
-                      <% payments.forEach(function(pay) { %>
-                      <%
-                                                                    let pDate = new Date(pay.payment_date);
-                                                                    let pDay = (pDate.getDate() < 10 ? '0' : '') + pDate.getDate();
-                                                                    let pMonth = ((pDate.getMonth() + 1) < 10 ? '0' : '') + (pDate.getMonth() + 1);
-                                                                    let pYear = pDate.getFullYear();
-                                                                    let pFullDate = `${pYear}-${pMonth}-${pDay}`;
-                                                                %>
+                      <% if (activePaymentsList && activePaymentsList.length > 0) { %>
+                      <% activePaymentsList.forEach(function(pay) { %>
                       <li>
                         <div class="timeline-badge success"></div>
                         <div class="timeline-panel">
-                          <span><%= pFullDate %></span>
+                          <span><%= pay.payment_date_formatted || '' %></span>
                           <h6 class="mb-0 fw-bold text-success">
-                            <i class="fa fa-money-bill-wave me-1"></i> <%= language.Paid || 'Paid' %>: <strong class="symbol"><%= pay.payment_amount %></strong>
+                            <i class="fa fa-money-bill-wave me-1"></i> <%= language.Paid || 'Paid' %>: <strong class="symbol"><%= Number(pay.payment_amount || 0).toFixed(2) %></strong>
                           </h6>
                           <p class="mb-0 text-muted fs-12">
-                            Account: <strong>[<%= pay.ac_name %>]</strong>
+                            Method: <strong><%= pay.payment_method || pay.ac_name || 'Payment' %></strong>
+                            <% if (pay.balance_after !== null && pay.balance_after !== undefined) { %>
+                            &bull; Bal: <strong class="symbol"><%= Number(pay.balance_after).toFixed(2) %></strong>
+                            <% } %>
                           </p>
                         </div>
                       </li>
@@ -834,7 +979,7 @@
                         </a>
                       </div>
                       <% } %>
-                      <% if (canCollectPayment) { %>
+                      <% if (canCollectPayment && ![6, 8, 9].includes(Number(order.order_status))) { %>
                       <div class="col-12">
                         <button data-bs-toggle="modal" data-bs-target="#addpaymentmodel" type="button" class="btn btn-primary mb-3 w-100" <%= order.balance_amount > 0 ? '' : 'disabled' %>>
                           <i class="fa fa-plus me-2"></i>
@@ -872,13 +1017,6 @@
                         <button type="button" class="btn btn-outline-success mb-2 w-100" id="btn_order_whatsapp_invoice" onclick="openSendInvoiceModal('whatsapp')">
                           <i class="fab fa-whatsapp me-2"></i> <%= language.WhatsApp_Invoice || 'WhatsApp Invoice' %>
                           <% if (prefCode === 'chat') { %><span class="badge bg-success ms-1">Preferred</span><% } %>
-                        </button>
-                      </div>
-                      <% } %>
-                      <% if (canDeleteOrder) { %>
-                      <div class="col-12">
-                        <button type="button" class="btn btn-danger w-100" data-bs-toggle="modal" data-bs-target="#deleteOrderModal" data-id="<%= order.id %>" data-orderid="<%= order.order_id %>">
-                          <i class="fa fa-trash me-2"></i> <%= language.Delete_Order || 'Delete Order' %>
                         </button>
                       </div>
                       <% } %>
@@ -947,129 +1085,141 @@
     <!--********** Content body end **********-->
 
     <!-- Modal add -->
-    <div class="modal fade" id="addpaymentmodel">
-      <div class="modal-dialog  modal-dialog-scrollable" role="document">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">
-              <%= language.Add_Payment %>
+    <div class="modal fade" id="addpaymentmodel" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+        <form id="add_order_payment" method="post" class="modal-content need-validation">
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
+              <i class="fa fa-money-bill-wave text-primary"></i>
+              <span><%= language.Add_Payment %></span>
             </h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
 
           <div class="modal-body">
-            <form id="add_order_payment" method="post" class="need-validation">
-              <div class="row g-2 align-items-center">
-                <div class=" col-12">
-
-                  <div class="row mb-50 align-items-center">
-                    <div class="col text-sm">
-                      <%= language.Customer_Name %> :
-                    </div>
-                    <div class="col-auto text-sm">
-                      <%= (customer && customer.name) ? customer.name : 'Unknown Customer' %>
-                    </div>
+            <div class="card border shadow-none mb-3">
+              <div class="card-body p-3 small">
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted"><%= language.Customer_Name %>:</span>
+                  <strong class="text-end"><%= (customer && customer.name) ? customer.name : 'Unknown Customer' %></strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted"><%= language.Order_ID %>:</span>
+                  <strong><%= order.order_id %></strong>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                  <span class="text-muted"><%= language.Order_Date %>:</span>
+                  <span><%= Order_fullDate %></span>
+                </div>
+                <div class="row g-2 text-center border-top pt-2">
+                  <div class="col-4">
+                    <div class="text-muted fs-11"><%= language.Order_Amount %></div>
+                    <div class="fw-bold symbol"><%= Number(order.gross_total || 0).toFixed(2) %></div>
                   </div>
-
-                  <div class="row mb-50 align-items-center">
-                    <div class="col text-sm">
-                      <%= language.Order_ID %> :
-                    </div>
-                    <div class="col-auto text-sm">
-                      <%=order.order_id %>
-                    </div>
+                  <div class="col-4 border-start border-end">
+                    <div class="text-muted fs-11">Already Paid</div>
+                    <div class="fw-bold text-success symbol"><%= Number(order.paid_amount || 0).toFixed(2) %></div>
                   </div>
-
-                  <div class="row mb-50 align-items-center">
-                    <div class="col text-sm">
-                      <%= language.Order_Date %> :
-                    </div>
-                    <div class="col-auto text-sm">
-                      <%=Order_fullDate %>
-                    </div>
-                  </div>
-
-                  <div class="row mb-50 align-items-center">
-                    <div class="col text-sm">
-                      <%= orderDateLabel %> :
-                    </div>
-                    <div class="col-auto text-sm">
-                      <%=Delivery_fullDate %>
-                    </div>
-                  </div>
-
-                  <hr>
-
-                  <div class="row mb-50 align-items-center">
-                    <div class="col text-sm">
-                      <%= language.Order_Amount %> :
-                    </div>
-                    <div class="col-auto text-sm symbol">
-                      <%=order.gross_total.toFixed(2) %>
-                    </div>
-                  </div>
-
-                  <div class="row mb-50 align-items-center">
-                    <div class="col text-sm">
-                      <%= language.Paid_Amount %> :
-                    </div>
-                    <div class="col-auto text-sm symbol">
-                      <%=order.paid_amount.toFixed(2) %>
-                    </div>
-                  </div>
-
-                  <hr>
-
-                  <div class="row align-items-center">
-                    <div class="col text-sm">
-                      <%= language.Balance %> :
-                    </div>
-                    <div class="col-auto text-sm symbol">
-                      <%=order.balance_amount.toFixed(2) %>
-                    </div>
-                  </div>
-
-                  <hr>
-
-                  <div class="row align-items-center">
-                    <div class="col-md-6 mb-1">
-                      <label class="form-label">
-                        <%= language.Paid_Amount %>
-                      </label>
-                      <input type="flot" class="form-control" placeholder="Enter Amount" name="paid" value="0">
-                      <input type="hidden" name="orderid" value="<%=order.id%>">
-                      <input type="hidden" name="balan" value="<%=order.balance_amount %>">
-                    </div>
-                    <div class="col-md-6 mb-1">
-                      <label class="form-label">
-                        <%= language.Payment_Type %>
-                      </label>
-                      <select class=" form-control wide" name="payment" id="payment">
-                        <option value disabled>Choose Payment Type</option>
-                        <% if (typeof account !== 'undefined' && account && account.length > 0) { account.forEach(function(data){ %>
-                        <option value="<%=data.id %>">
-                          <%=data.ac_name %>
-                        </option>
-                        <% }) } %>
-                      </select>
-                    </div>
+                  <div class="col-4">
+                    <div class="text-muted fs-11"><%= language.Balance %></div>
+                    <div class="fw-bold text-danger symbol"><%= Number(order.balance_amount || 0).toFixed(2) %></div>
                   </div>
                 </div>
               </div>
+            </div>
+
+            <input type="hidden" name="orderid" value="<%= order.id %>">
+            <input type="hidden" name="balan" id="od_payment_current_balance" value="<%= Number(order.balance_amount || 0).toFixed(2) %>">
+            <input type="hidden" name="source" value="order_details">
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <label class="form-label fw-semibold mb-0" for="od_paid_amount_input">Payment Amount <span class="text-danger">*</span></label>
+                  <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold fs-11" id="btn_od_pay_full_balance">
+                    Pay Full
+                  </button>
+                </div>
+                <input type="number" class="form-control" id="od_paid_amount_input" placeholder="0.00" name="paid" min="0.01" max="<%= Number(order.balance_amount || 0).toFixed(2) %>" step="0.01" required>
+                <small class="text-muted fs-11">
+                  Remaining after payment: <strong id="od_balance_after_preview" class="text-primary"><%= Number(order.balance_amount || 0).toFixed(2) %></strong>
+                </small>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="payment"><%= language.Payment_Type %> <span class="text-danger">*</span></label>
+                <select class="form-control wide" name="payment" id="payment" required>
+                  <option value="" disabled>Choose Payment Type</option>
+                  <% if (typeof account !== 'undefined' && account && account.length > 0) { account.forEach(function(data, idx){ %>
+                  <option value="<%= data.id %>" <%= idx === 0 ? 'selected' : '' %>><%= data.ac_name %></option>
+                  <% }) } %>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="od_payment_ref_input">Reference No. <span class="text-muted fw-normal fs-12">(Optional)</span></label>
+                <input type="text" class="form-control" id="od_payment_ref_input" name="reference_number" placeholder="Card / Check / Txn Ref">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold" for="od_payment_note_input">Payment Note <span class="text-muted fw-normal fs-12">(Optional)</span></label>
+                <input type="text" class="form-control" id="od_payment_note_input" name="note" placeholder="e.g. Partial payment, paid on pickup">
+              </div>
+            </div>
           </div>
 
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-              <i class="fa fa-times me-2"></i><%= language.Cancel %>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">
+              <i class="fa fa-times me-1"></i><%= language.Cancel %>
             </button>
-            <button type="submit" value="submit" class="btn btn-primary" id="add_order_payment_submit">
-              <i class="fa fa-save me-2"></i><%= language.Save %>
+            <button type="submit" value="submit" class="btn btn-sm btn-primary fw-semibold px-3" id="add_order_payment_submit">
+              <i class="fa fa-save me-1"></i>Record Payment
             </button>
           </div>
-          </form>
+        </form>
+      </div>
+    </div>
+
+    <% if (safeCanVoidPayment) { %>
+    <!-- Modal Void / Reverse Payment (Admin Only) -->
+    <div class="modal fade" id="voidPaymentConfirmModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+          <div class="modal-header border-bottom">
+            <h5 class="modal-title fw-bold d-flex align-items-center gap-2 text-danger">
+              <i class="fa fa-undo"></i>
+              <span>Void / Reverse Payment</span>
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body p-4">
+            <input type="hidden" id="voidPaymentTargetId" value="">
+            <div class="alert alert-warning py-2 px-3 small mb-3">
+              <i class="fa fa-exclamation-triangle me-1"></i>
+              Voiding this payment will reverse the account balance and add the amount back to this order's balance due. The entry will remain visible in Payment History as <strong>Voided</strong> for audit tracking.
+            </div>
+            <div class="card border shadow-none mb-3">
+              <div class="card-body py-2 px-3 small">
+                <div class="d-flex justify-content-between">
+                  <span class="text-muted">Payment:</span>
+                  <strong id="voidPaymentSummaryText">—</strong>
+                </div>
+                <div class="d-flex justify-content-between mt-1">
+                  <span class="text-muted">Date:</span>
+                  <span id="voidPaymentDateText">—</span>
+                </div>
+              </div>
+            </div>
+            <label class="form-label fw-semibold small" for="voidPaymentReasonInput">Reason for Voiding <span class="text-danger">*</span></label>
+            <input type="text" class="form-control form-control-sm" id="voidPaymentReasonInput" placeholder="e.g. Entered wrong amount or wrong payment method" maxlength="250" required>
+          </div>
+          <div class="modal-footer border-top">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-sm btn-danger fw-semibold" id="btnConfirmVoidPayment">
+              <i class="fa fa-ban me-1"></i>Confirm Void Payment
+            </button>
+          </div>
         </div>
       </div>
     </div>
+    <% } %>
 
     <!-- Modal invoice -->
     <div class="modal fade" id="invoice">
@@ -1417,36 +1567,6 @@
     </div>
   </div>
 
-  <!-- Delete Order Confirmation Modal -->
-  <% if (canDeleteOrder) { %>
-  <div class="modal fade" id="deleteOrderModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
-      <div class="modal-content text-center p-3" style="border-radius: 16px;">
-        <div class="modal-body pt-4">
-          <div class="mb-3">
-            <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(239, 68, 68, 0.12); display: inline-flex; align-items: center; justify-content: center; color: #ef4444; font-size: 28px;">
-              <i class="fa fa-exclamation-triangle"></i>
-            </div>
-          </div>
-          <h4 class="mb-2 fw-bold text-dark"><%= language.Delete_Order || 'Delete Order' %></h4>
-          <p class="text-muted mb-1"><%= language.Are_you_sure_delete || 'Are you sure you want to delete this order?' %></p>
-          <p class="fw-bold text-danger fs-5 mb-3"><%= order.order_id %></p>
-          <p class="text-xs text-muted mb-4"><%= language.Action_cannot_be_undone || 'This action will remove the order, related payments, and ledger transactions permanently.' %></p>
-          <div class="d-flex gap-2 justify-content-center">
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-              <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
-            </button>
-            <a href="/order/delete/<%= order.id %>" class="btn btn-danger">
-              <i class="fa fa-trash me-2"></i> <%= language.Delete || 'Yes, Delete' %>
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <% } %>
-
-
   <!-- Send Invoice Confirmation Modal (Email, SMS, WhatsApp) -->
   <div class="modal fade" id="sendInvoiceModal" tabindex="-1" aria-labelledby="sendInvoiceModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 490px;">
@@ -1739,12 +1859,80 @@
   <%- include('templet/script')-%>
   <script>
     $('#addpaymentmodel').on('shown.bs.modal', function() {
-
       $('#payment').select2({
         dropdownParent: $('#addpaymentmodel'),
-        placeholder: 'Select account(a)',
+        placeholder: 'Select payment method',
         width: '100%',
-        allowClear: true
+        allowClear: false
+      });
+      var curBal = Number($('#od_payment_current_balance').val()) || 0;
+      $('#od_paid_amount_input').val('').attr('max', curBal.toFixed(2)).trigger('focus');
+      $('#od_balance_after_preview').text(curBal.toFixed(2));
+    });
+
+    $(document).on('input', '#od_paid_amount_input', function() {
+      var curBal = Number($('#od_payment_current_balance').val()) || 0;
+      var entered = Number($(this).val()) || 0;
+      var remaining = Math.max(0, Number((curBal - entered).toFixed(2)));
+      $('#od_balance_after_preview').text(remaining.toFixed(2));
+    });
+
+    $(document).on('click', '#btn_od_pay_full_balance', function() {
+      var curBal = Number($('#od_payment_current_balance').val()) || 0;
+      $('#od_paid_amount_input').val(curBal.toFixed(2)).trigger('input');
+    });
+
+    $(document).on('click', '.btn-void-payment', function() {
+      var pid = $(this).attr('data-payment-id');
+      var amt = $(this).attr('data-payment-amount') || '0.00';
+      var method = $(this).attr('data-payment-method') || 'Payment';
+      var dt = $(this).attr('data-payment-date') || '—';
+      var sym = '<%= (accessdata && accessdata.symbol) ? accessdata.symbol : "$" %>';
+      var plac = '<%= (accessdata && accessdata.plac) ? accessdata.plac : "0" %>';
+      var amtStr = plac === '1' ? (amt + ' ' + sym) : (sym + amt);
+      $('#voidPaymentTargetId').val(pid);
+      $('#voidPaymentSummaryText').text(amtStr + ' (' + method + ')');
+      $('#voidPaymentDateText').text(dt);
+      $('#voidPaymentReasonInput').val('');
+      var modalEl = document.getElementById('voidPaymentConfirmModal');
+      if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      } else if (modalEl) {
+        $('#voidPaymentConfirmModal').modal('show');
+      }
+    });
+
+    $(document).on('click', '#btnConfirmVoidPayment', function() {
+      var pid = $('#voidPaymentTargetId').val();
+      var reason = String($('#voidPaymentReasonInput').val() || '').trim();
+      if (!reason) {
+        if (typeof toastr !== 'undefined') toastr.warning('Please enter a reason for voiding this payment.');
+        $('#voidPaymentReasonInput').trigger('focus');
+        return;
+      }
+      var $btn = $(this);
+      var origHtml = $btn.html();
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i>Voiding...');
+      $.ajax({
+        type: 'POST',
+        url: '/order/void-payment/' + encodeURIComponent(pid),
+        contentType: 'application/json',
+        data: JSON.stringify({ reason: reason }),
+        dataType: 'json',
+        success: function(res) {
+          if (res && res.status === 'success') {
+            if (typeof toastr !== 'undefined') toastr.success(res.message || 'Payment voided.');
+            setTimeout(function() { location.reload(); }, 250);
+          } else {
+            $btn.prop('disabled', false).html(origHtml);
+            if (typeof toastr !== 'undefined') toastr.error((res && res.message) || 'Failed to void payment.');
+          }
+        },
+        error: function(xhr) {
+          $btn.prop('disabled', false).html(origHtml);
+          var msg = (xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Error voiding payment.';
+          if (typeof toastr !== 'undefined') toastr.error(msg);
+        }
       });
     });
 

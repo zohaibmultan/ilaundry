@@ -4,6 +4,9 @@ const auth = require("../middelwer/auth");
 const access = require("../middelwer/access");
 var Excel = require("exceljs");
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
+const { mySqlQury } = require("../middelwer/db");
+const { ensureAuditSchema } = require("../middelwer/auditLogHelper");
+const { resolveUserStoreScope } = require("../middelwer/posSecurityHelper");
 var {
   DataDelete,
   DataUpdate,
@@ -1398,6 +1401,248 @@ router.get("/communication-logs/data", auth, async (req, res) => {
   } catch (error) {
     console.error("Communication logs report data error:", error);
     return res.status(500).json({ error: error.message, data: [] });
+  }
+});
+
+// =========================================================================
+// Cashier Reconciliation & Anti-Theft Audit Report
+// =========================================================================
+router.get("/cash-audit", auth, async (req, res) => {
+  try {
+    const { store, loginas } = req.user;
+    if (Number(loginas) === 0) {
+      req.flash("error", "You are not authorized for this report.");
+      return res.redirect("/");
+    }
+
+    const accessdata = await access(req.user);
+    if (!accessdata || accessdata.logas === "custmor") {
+      req.flash("error", "You are not authorized for this report.");
+      return res.redirect("/");
+    }
+
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    const hasAccess =
+      scope.isMaster ||
+      scope.isStoreOwner ||
+      String(accessdata.roll?.financial_reports || "").includes("read");
+
+    if (!hasAccess) {
+      req.flash("error", "You do not have permission to view the Cashier Audit & Reconciliation report.");
+      return res.redirect(req.get("Referrer") || "/");
+    }
+
+    await ensureAuditSchema();
+
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    let storeList = [];
+    if (scope.isGlobalMaster) {
+      storeList = await mySqlQury(
+        "SELECT id, name FROM tbl_store WHERE status = 1 AND delete_flage = 0 ORDER BY name ASC"
+      );
+    }
+
+    return res.render("report_cash_audit", {
+      accessdata,
+      isMaster: scope.isGlobalMaster,
+      store: scope.isGlobalMaster ? 0 : (scope.assignedStoreId || Number(store) || 0),
+      storeList: storeList || [],
+      startdate: todayStr,
+      enddate: todayStr,
+      language: req.language_data,
+      language_name: req.language_name,
+    });
+  } catch (error) {
+    console.error("Cash audit report page error:", error);
+    req.flash("error", "Failed to load Cashier Audit report.");
+    return res.redirect(req.get("Referrer") || "/");
+  }
+});
+
+router.get("/cash-audit/data", auth, async (req, res) => {
+  try {
+    const { store, loginas } = req.user;
+    if (Number(loginas) === 0) {
+      return res.status(403).json({ draw: parseInt(req.query.draw, 10) || 1, recordsTotal: 0, recordsFiltered: 0, data: [] });
+    }
+
+    const accessdata = await access(req.user);
+    if (!accessdata || accessdata.logas === "custmor") {
+      return res.status(403).json({ draw: parseInt(req.query.draw, 10) || 1, recordsTotal: 0, recordsFiltered: 0, data: [] });
+    }
+
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    const hasAccess =
+      scope.isMaster ||
+      scope.isStoreOwner ||
+      String(accessdata.roll?.financial_reports || "").includes("read");
+
+    if (!hasAccess) {
+      return res.status(403).json({ draw: parseInt(req.query.draw, 10) || 1, recordsTotal: 0, recordsFiltered: 0, data: [] });
+    }
+
+    await ensureAuditSchema();
+
+    const startDate = String(req.query.start_date || "").trim().replace(/[^0-9-]/g, "");
+    const endDate = String(req.query.end_date || "").trim().replace(/[^0-9-]/g, "");
+    const reqStore = parseInt(req.query.store_id, 10) || 0;
+    const effectiveStoreId = scope.isGlobalMaster ? reqStore : (scope.assignedStoreId || Number(store) || 0);
+    const eventType = String(req.query.event_type || "all").trim().replace(/[^a-zA-Z0-9_]/g, "");
+    const severity = String(req.query.severity || "all").trim().replace(/[^a-zA-Z]/g, "");
+
+    const scopeConditions = [];
+    if (effectiveStoreId > 0) {
+      scopeConditions.push(`tbl_order_audit_log.store_id = ${effectiveStoreId}`);
+    }
+
+    const filterConditions = [];
+    if (startDate) {
+      filterConditions.push(`DATE(tbl_order_audit_log.created_at) >= '${startDate}'`);
+    }
+    if (endDate) {
+      filterConditions.push(`DATE(tbl_order_audit_log.created_at) <= '${endDate}'`);
+    }
+    if (eventType && eventType !== "all") {
+      filterConditions.push(`tbl_order_audit_log.event_type = '${eventType}'`);
+    }
+    if (severity && severity !== "all") {
+      filterConditions.push(`tbl_order_audit_log.severity = '${severity}'`);
+    }
+
+    const result = await paginateDataTable(req, {
+      select: `tbl_order_audit_log.*, COALESCE(tbl_store.name, '') AS store_name`,
+      from: `tbl_order_audit_log LEFT JOIN tbl_store ON tbl_order_audit_log.store_id = tbl_store.id`,
+      searchColumns: [
+        "tbl_order_audit_log.order_code",
+        "tbl_order_audit_log.actor_name",
+        "tbl_order_audit_log.event_type",
+        "tbl_order_audit_log.reason",
+        "tbl_store.name",
+      ],
+      baseWhere: scopeConditions,
+      filterWhere: filterConditions,
+      defaultOrder: "tbl_order_audit_log.id DESC",
+      columnMap: {
+        0: "tbl_order_audit_log.created_at",
+        1: "tbl_store.name",
+        2: "tbl_order_audit_log.order_code",
+        3: "tbl_order_audit_log.event_type",
+        4: "tbl_order_audit_log.severity",
+        5: "tbl_order_audit_log.actor_name",
+        6: "tbl_order_audit_log.amount_delta",
+        7: "tbl_order_audit_log.reason",
+      },
+      postProcess: async (rows) =>
+        rows.map((r) => ({
+          id: r.id,
+          created_at: r.created_at,
+          store_id: r.store_id,
+          store_name: r.store_name || "",
+          order_id: r.order_id,
+          order_code: r.order_code || "",
+          event_type: r.event_type || "",
+          severity: r.severity || "info",
+          actor_id: r.actor_id,
+          actor_name: r.actor_name || "",
+          actor_role: r.actor_role || "",
+          amount_before: r.amount_before !== null ? Number(r.amount_before) : null,
+          amount_after: r.amount_after !== null ? Number(r.amount_after) : null,
+          amount_delta: r.amount_delta !== null ? Number(r.amount_delta) : null,
+          reason: r.reason || "",
+          ip_address: r.ip_address || "",
+        })),
+    });
+
+    // Cashier Shift / Daily Collection Breakdown from tbl_order_payment
+    const payWhere = ["p.payment_amount > 0"];
+    const payParams = [];
+    if (effectiveStoreId > 0) {
+      payWhere.push("o.store_id = ?");
+      payParams.push(effectiveStoreId);
+    }
+    if (startDate) {
+      payWhere.push("DATE(p.payment_date) >= ?");
+      payParams.push(startDate);
+    }
+    if (endDate) {
+      payWhere.push("DATE(p.payment_date) <= ?");
+      payParams.push(endDate);
+    }
+
+    const cashierRows = await mySqlQury(
+      `SELECT
+         COALESCE(NULLIF(TRIM(p.received_by_name), ''), NULLIF(TRIM(p.received_by), ''), 'Unassigned') AS cashier_name,
+         COALESCE(NULLIF(TRIM(p.payment_method), ''), NULLIF(TRIM(a.ac_name), ''), 'Other') AS method_name,
+         COALESCE(s.name, '') AS store_name,
+         COUNT(CASE WHEN COALESCE(p.is_voided, 0) = 0 THEN 1 END) AS tx_count,
+         ROUND(COALESCE(SUM(CASE WHEN COALESCE(p.is_voided, 0) = 0 THEN p.payment_amount ELSE 0 END), 0), 2) AS collected_total,
+         COUNT(CASE WHEN COALESCE(p.is_voided, 0) = 1 THEN 1 END) AS voided_count,
+         ROUND(COALESCE(SUM(CASE WHEN COALESCE(p.is_voided, 0) = 1 THEN p.payment_amount ELSE 0 END), 0), 2) AS voided_total
+       FROM tbl_order_payment p
+       INNER JOIN tbl_order o ON CAST(o.id AS CHAR) = TRIM(COALESCE(p.order_id, ''))
+       LEFT JOIN tbl_account a ON CAST(a.id AS CHAR) = TRIM(COALESCE(p.payment_account, ''))
+       LEFT JOIN tbl_store s ON s.id = o.store_id
+       WHERE ${payWhere.join(" AND ")}
+       GROUP BY cashier_name, method_name, store_name
+       ORDER BY collected_total DESC`,
+      payParams
+    ).catch(() => []);
+
+    let cashCollected = 0;
+    let nonCashCollected = 0;
+    let voidedPaymentTotal = 0;
+    for (const row of cashierRows || []) {
+      const amt = Number(row.collected_total) || 0;
+      const vAmt = Number(row.voided_total) || 0;
+      voidedPaymentTotal += vAmt;
+      if (String(row.method_name || "").toLowerCase().includes("cash")) {
+        cashCollected += amt;
+      } else {
+        nonCashCollected += amt;
+      }
+    }
+
+    // High-risk & warning audit event counts
+    const auditWhereParts = [...scopeConditions];
+    if (startDate) auditWhereParts.push(`DATE(created_at) >= '${startDate}'`);
+    if (endDate) auditWhereParts.push(`DATE(created_at) <= '${endDate}'`);
+    const auditWhereSql = auditWhereParts.length > 0 ? auditWhereParts.join(" AND ") : "1=1";
+
+    const kpiAuditRows = await mySqlQury(`
+      SELECT
+        SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END) AS high_risk_count,
+        SUM(CASE WHEN severity = 'warning' THEN 1 ELSE 0 END) AS warning_count,
+        SUM(CASE WHEN event_type IN ('order_void', 'status_cancelled') THEN 1 ELSE 0 END) AS void_order_count
+      FROM tbl_order_audit_log
+      WHERE ${auditWhereSql}
+    `).catch(() => []);
+
+    result.cashierSummary = (cashierRows || []).map((r) => ({
+      cashier_name: r.cashier_name || "Unassigned",
+      method_name: r.method_name || "Other",
+      store_name: r.store_name || "",
+      tx_count: Number(r.tx_count) || 0,
+      collected_total: Number(r.collected_total) || 0,
+      voided_count: Number(r.voided_count) || 0,
+      voided_total: Number(r.voided_total) || 0,
+    }));
+
+    result.kpi = {
+      cash_collected: Math.round((cashCollected + Number.EPSILON) * 100) / 100,
+      non_cash_collected: Math.round((nonCashCollected + Number.EPSILON) * 100) / 100,
+      voided_payment_total: Math.round((voidedPaymentTotal + Number.EPSILON) * 100) / 100,
+      high_risk_count: Number(kpiAuditRows?.[0]?.high_risk_count || 0),
+      warning_count: Number(kpiAuditRows?.[0]?.warning_count || 0),
+      void_order_count: Number(kpiAuditRows?.[0]?.void_order_count || 0),
+    };
+
+    return res.json(result);
+  } catch (error) {
+    console.error("Cash audit report data error:", error);
+    return res.status(500).json({ error: error.message, data: [], cashierSummary: [] });
   }
 });
 

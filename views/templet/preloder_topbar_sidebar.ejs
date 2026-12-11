@@ -168,6 +168,15 @@
             </li>
             <% } %>
 
+            <!-- POS Rules Guide Quick Help (Staff & Admins Only) -->
+            <% if (accessdata?.logas !== 'custmor') { %>
+            <li class="nav-item me-2">
+              <a class="header-icon-btn" href="/pos-2/rules-guide" target="_blank" title="POS Rules & Operations Guide">
+                <i class="fa fa-book-open fs-5"></i>
+              </a>
+            </li>
+            <% } %>
+
             <!-- Notifications Dropdown -->
             <% const canViewNotifications = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.pickup_requests?.includes('read')); %>
             <% if (canViewNotifications) { %>
@@ -365,6 +374,17 @@
             <i class="fa fa-bolt"></i>
             <span class="nav-text">
               <%= language.POS %>
+            </span>
+          </a>
+        </li>
+        <% } %>
+
+        <% if (accessdata?.logas !== 'custmor') { %>
+        <li>
+          <a href="/pos-2/rules-guide" class="ai-icon" aria-expanded="false">
+            <i class="fa fa-book-open"></i>
+            <span class="nav-text">
+              POS Rules Guide
             </span>
           </a>
         </li>
@@ -612,6 +632,11 @@
           <li>
             <a href="/report/profit-loss">
               <%= language.Profit_Loss_Report || 'Profit & Loss' %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/cash-audit">
+              <%= language.Cashier_Audit_Report || 'Cashier Audit & Reconciliation' %>
             </a>
           </li>
           <% } %>

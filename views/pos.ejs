@@ -314,6 +314,16 @@
             </a>
             <% } %>
 
+            <% if (accessdata?.logas !== 'custmor') { %>
+            <a href="/pos-2/rules-guide" target="_blank" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100 text-decoration-none">
+              <span class="d-flex align-items-center gap-2">
+                <i class="fas fa-book-open text-success"></i>
+                <span>POS Rules &amp; Guide</span>
+              </span>
+              <i class="fas fa-external-link-alt opacity-50 fs-11"></i>
+            </a>
+            <% } %>
+
             <a href="/profile" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100 text-decoration-none">
               <span class="d-flex align-items-center gap-2">
                 <i class="fas fa-user-circle text-primary"></i>
@@ -757,6 +767,17 @@
                     else if (initStatusLower.includes('process') || initStatusLower.includes('accept')) initStatusBadgeCls = 'bg-primary-subtle text-primary';
                     else if (initStatusLower.includes('cancel') || initStatusLower.includes('return')) initStatusBadgeCls = 'bg-danger-subtle text-danger';
                     else if (initStatusLower.includes('draft') || initStatusLower.includes('transfer')) initStatusBadgeCls = 'bg-secondary-subtle text-secondary';
+
+                    const editGrossNum = Number(cart.gross_total) || 0;
+                    const editPaidNum = Number(cart.paid_amount) || 0;
+                    const editBalNum = Math.max(0, Number(cart.balance) || 0);
+                    const safeEditPayStatus = (typeof paymentStatus !== 'undefined' && paymentStatus)
+                      ? paymentStatus
+                      : (editGrossNum <= 0 || editBalNum <= 0.009
+                          ? { code: 'paid', label: 'Paid', badgeClass: 'bg-success-subtle text-success border border-success-subtle' }
+                          : (editPaidNum > 0.009
+                              ? { code: 'partial', label: 'Partially Paid', badgeClass: 'bg-warning-subtle text-warning border border-warning-subtle' }
+                              : { code: 'unpaid', label: 'Unpaid', badgeClass: 'bg-danger-subtle text-danger border border-danger-subtle' }));
                   %>
                   <!-- Existing Order Status Bar (Edit Mode) -->
                   <div class="col-12">
@@ -767,6 +788,9 @@
                         </span>
                         <span class="badge <%= initStatusBadgeCls %> border rounded-pill fs-11 fw-semibold" id="posEditOrderStatusBadge">
                           <%= currentOrderStatusName %>
+                        </span>
+                        <span class="badge <%= safeEditPayStatus.badgeClass %> rounded-pill fs-11 fw-semibold" id="posEditPaymentStatusBadge" title="Order payment status">
+                          <i class="fa fa-wallet me-1"></i><%= safeEditPayStatus.label %>
                         </span>
                         <span class="spinner-border spinner-border-sm text-primary d-none" id="posEditOrderStatusSpinner" role="status" aria-hidden="true"></span>
                       </div>
@@ -1356,9 +1380,21 @@
                           <i class="fa fa-tag me-1"></i><%= language.Coupon %>
                         </button>
                       </div>
+                      <%
+                        const isEditVoidLocked = Boolean(
+                          (typeof hasAnyDeposit !== 'undefined' && hasAnyDeposit) ||
+                          Number(cart.paid_amount || 0) > 0.009 ||
+                          Number(cart.order_status) === 6
+                        );
+                      %>
                       <div class="col">
-                        <button type="button" class="btn btn-primary pos-btn-mini w-100" id="edit_btn_pos_void">
-                          <i class="fa fa-ban me-1"></i><%= language.Void || 'Void' %>
+                        <button type="button"
+                          class="btn <%= isEditVoidLocked ? 'btn-outline-secondary opacity-75' : 'btn-primary' %> pos-btn-mini w-100"
+                          id="edit_btn_pos_void"
+                          data-deposit-locked="<%= isEditVoidLocked ? '1' : '0' %>"
+                          <%= isEditVoidLocked ? 'disabled' : '' %>
+                          title="<%= isEditVoidLocked ? 'Order cannot be voided after a deposit or payment has been recorded' : 'Void this order (only before any deposit)' %>">
+                          <i class="fa <%= isEditVoidLocked ? 'fa-lock' : 'fa-ban' %> me-1"></i><%= language.Void || 'Void' %>
                         </button>
                       </div>
                       <div class="col">
@@ -1450,7 +1486,7 @@
                     </div>
                   </div>
                   <div class="col-6 col-xl-3 pos-bottom-pay-col">
-                    <button type="button" class="btn btn-success pos-btn-pay-primary w-100 shadow-sm fw-bold d-flex align-items-center justify-content-center" id="POS_payment_model_show">
+                    <button type="button" class="btn btn-success pos-btn-pay-primary w-100 shadow-sm fw-bold d-flex align-items-center justify-content-center" id="<%= isEditMode ? 'edit_POS_payment_model_show' : 'POS_payment_model_show' %>">
                       <span><%= language.Payment || 'Payment' %></span> <i class="fas fa-arrow-right ms-2"></i>
                     </button>
                   </div>
@@ -1473,7 +1509,8 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down modal-xl" role="document">
       <% if (isEditMode) { %>
       <form id="pyment_POS_cart" method="post" class="modal-content need-validation">
-        <input type="hidden" id="pos_order_id" name="order_id" value="<%= cart.id %>">
+        <input type="hidden" id="edit_modal_order_id" name="order_id" value="<%= cart.id %>">
+        <input type="hidden" id="edit_POS_previous_paid_hidden" value="<%= Number(cart.paid_amount) || 0 %>">
         <div class="modal-header border-bottom py-2.5 px-3 d-flex align-items-center justify-content-between">
           <h5 class="modal-title d-flex align-items-center fw-bold">
             <i class="fa fa-credit-card text-primary me-2"></i><%= language.Make_Payment %>
@@ -1530,21 +1567,22 @@
                     </div>
 
                     <div class="col-12 col-sm-6">
-                      <label class="form-label fw-semibold"><%= language.Paid_Amount %></label>
-                      <input type="number" class="form-control" placeholder="Enter Amount" name="paid_amount" id="edit_paid_amount" min="0" step="0.01" required>
+                      <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label class="form-label fw-semibold mb-0" for="edit_paid_amount">New Payment Now</label>
+                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold fs-11" id="btn_edit_pos_pay_remaining" title="Fill remaining balance">
+                          <i class="fa fa-check-double me-1"></i>Pay Full Balance
+                        </button>
+                      </div>
+                      <input type="number" class="form-control" placeholder="0.00" name="paid_amount" id="edit_paid_amount" min="0" step="0.01" value="0">
+                      <small class="text-muted fs-11">Leave 0.00 to save changes without adding payment</small>
                     </div>
                   </div>
 
                   <div class="row g-3 align-items-center mb-3">
                     <div class="col-12 col-sm-6">
                       <label class="form-label fw-semibold"><%= language.Payment_Type %></label>
-                      <select class="form-control wide" name="payment_type" id="POS_payment_type_list" required>
-                        <option value disabled>Choose Payment Type</option>
-                        <option value="cash">Cash</option>
-                        <option value="upi">UPI</option>
-                        <option value="card">Card</option>
-                        <option value="cheque">Cheque</option>
-                        <option value="bank_transfer">Bank Transfer</option>
+                      <select class="form-control wide" name="payment_type" id="POS_payment_type_list">
+                        <option value="0" disabled>Choose Payment Type</option>
                       </select>
                     </div>
                     <div class="col-12 col-sm-6">
@@ -1556,9 +1594,13 @@
                   </div>
 
                   <div class="row g-3 align-items-center">
-                    <div class="col-12">
+                    <div class="col-12 col-sm-6">
+                      <label class="form-label fw-semibold" for="edit_POS_payment_note">Payment Note <span class="text-muted fw-normal fs-12">(Optional)</span></label>
+                      <input type="text" class="form-control" placeholder="e.g. Partial payment, paid on collection" name="payment_note" id="edit_POS_payment_note">
+                    </div>
+                    <div class="col-12 col-sm-6">
                       <label class="form-label fw-semibold"><%= language.Notes %> / <%= language.Remarks %></label>
-                      <input type="text" class="form-control" placeholder="Enter Notes / Remarks" name="note">
+                      <input type="text" class="form-control" placeholder="Enter Order Notes / Remarks" name="note">
                     </div>
                   </div>
 
@@ -1628,9 +1670,50 @@
                     <span class="fw-bold fs-6"><%= language.Gross_Total %>:</span>
                     <span class="fw-bold text-primary fs-5 paysymbol extsymbol" id="payment_grosstotal">0.00</span>
                   </div>
+                  <div class="d-flex justify-content-between py-1 align-items-center small">
+                    <span class="text-muted fw-semibold">Already Paid:</span>
+                    <span class="fw-bold text-success" id="edit_payment_already_paid">$0.00</span>
+                  </div>
+                  <div class="d-flex justify-content-between py-1 align-items-center small">
+                    <span class="text-muted fw-semibold">New Payment:</span>
+                    <span class="fw-bold text-primary" id="edit_payment_new_amount">$0.00</span>
+                  </div>
                   <div class="d-flex justify-content-between py-1.5 px-2 align-items-center bg-danger-subtle rounded border border-danger-subtle mt-1">
-                    <span class="fw-bold text-danger"><%= language.Balance %>:</span>
+                    <span class="fw-bold text-danger">Remaining Balance:</span>
                     <span class="fw-bold text-danger fs-5 paysymbol extsymbol pamtsymbol" id="POS_total_balance">0.00</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Payment History Card (Edit Mode) -->
+            <div class="col-12" id="posEditPaymentHistoryCard">
+              <div class="card border rounded-3 shadow-none mb-0">
+                <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex align-items-center justify-content-between">
+                  <h6 class="fw-bold mb-0 small text-uppercase text-primary d-flex align-items-center gap-2">
+                    <i class="fa fa-history"></i>
+                    <span>Payment History</span>
+                  </h6>
+                  <span class="badge bg-primary-subtle text-primary rounded-pill fs-11" id="posEditPaymentHistoryCount">0 Payments</span>
+                </div>
+                <div class="card-body p-0">
+                  <div class="table-responsive" style="max-height: 170px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                      <thead>
+                        <tr>
+                          <th class="ps-3">Date &amp; Time</th>
+                          <th>Method</th>
+                          <th>Ref / Note</th>
+                          <th class="text-end">Paid</th>
+                          <th class="text-end pe-3">Balance After</th>
+                        </tr>
+                      </thead>
+                      <tbody id="posEditPaymentHistoryBody">
+                        <tr>
+                          <td colspan="5" class="text-center text-muted py-3">No payments recorded yet.</td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
@@ -1716,8 +1799,14 @@
                     </div>
 
                     <div class="col-12 <%= login === 'customer' ? 'col-sm-12' : 'col-sm-6' %>">
-                      <label class="form-label fw-semibold"><%= language.Paid_Amount %></label>
-                      <input type="number" class="form-control" placeholder="Enter Amount" name="paid_amount" id="paid_amount" min="0" step="0.01">
+                      <div class="d-flex align-items-center justify-content-between mb-1">
+                        <label class="form-label fw-semibold mb-0" for="paid_amount"><%= language.Paid_Amount %></label>
+                        <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold fs-11" id="btn_pos_pay_full" title="Pay full order amount">
+                          <i class="fa fa-check-double me-1"></i>Pay Full
+                        </button>
+                      </div>
+                      <input type="number" class="form-control" placeholder="0.00 (Pay Later / Partial)" name="paid_amount" id="paid_amount" min="0" step="0.01" value="0">
+                      <small class="text-muted fs-11">Enter 0.00 for pay later, or partial amount</small>
                     </div>
                   </div>
 
@@ -1742,9 +1831,13 @@
                   </div>
 
                   <div class="row g-3 align-items-center">
-                    <div class="col-12">
+                    <div class="col-12 col-sm-6">
+                      <label class="form-label fw-semibold" for="POS_payment_note">Payment Note <span class="text-muted fw-normal fs-12">(Optional)</span></label>
+                      <input type="text" class="form-control" placeholder="e.g. Initial deposit" name="payment_note" id="POS_payment_note">
+                    </div>
+                    <div class="col-12 col-sm-6">
                       <label class="form-label fw-semibold"><%= language.Notes %> / <%= language.Remarks %></label>
-                      <input type="text" class="form-control" placeholder="Enter Notes / Remarks" name="note">
+                      <input type="text" class="form-control" placeholder="Enter Order Notes / Remarks" name="note">
                     </div>
                   </div>
 
@@ -1815,9 +1908,50 @@
                     <span class="fw-bold fs-6"><%= language.Gross_Total %>:</span>
                     <span class="fw-bold text-primary fs-5 paysymbol extsymbol" id="payment_grosstotal">0.00</span>
                   </div>
+                  <div class="d-flex justify-content-between py-1 align-items-center small">
+                    <span class="text-muted fw-semibold">Already Paid:</span>
+                    <span class="fw-bold text-success" id="edit_payment_already_paid">$0.00</span>
+                  </div>
+                  <div class="d-flex justify-content-between py-1 align-items-center small">
+                    <span class="text-muted fw-semibold">New Payment:</span>
+                    <span class="fw-bold text-primary" id="edit_payment_new_amount">$0.00</span>
+                  </div>
                   <div class="d-flex justify-content-between py-1.5 px-2 align-items-center bg-danger-subtle rounded border border-danger-subtle mt-1">
-                    <span class="fw-bold text-danger"><%= language.Balance %>:</span>
+                    <span class="fw-bold text-danger">Remaining Balance:</span>
                     <span class="fw-bold text-danger fs-5 paysymbol extsymbol pamtsymbol" id="POS_total_balance">0.00</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Payment History Card (Edit Mode) -->
+            <div class="col-12" id="posEditPaymentHistoryCard">
+              <div class="card border rounded-3 shadow-none mb-0">
+                <div class="card-header bg-transparent border-bottom py-2 px-3 d-flex align-items-center justify-content-between">
+                  <h6 class="fw-bold mb-0 small text-uppercase text-primary d-flex align-items-center gap-2">
+                    <i class="fa fa-history"></i>
+                    <span>Payment History</span>
+                  </h6>
+                  <span class="badge bg-primary-subtle text-primary rounded-pill fs-11" id="posEditPaymentHistoryCount">0 Payments</span>
+                </div>
+                <div class="card-body p-0">
+                  <div class="table-responsive" style="max-height: 170px; overflow-y: auto;">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                      <thead>
+                        <tr>
+                          <th class="ps-3">Date &amp; Time</th>
+                          <th>Method</th>
+                          <th>Ref / Note</th>
+                          <th class="text-end">Paid</th>
+                          <th class="text-end pe-3">Balance After</th>
+                        </tr>
+                      </thead>
+                      <tbody id="posEditPaymentHistoryBody">
+                        <tr>
+                          <td colspan="5" class="text-center text-muted py-3">No payments recorded yet.</td>
+                        </tr>
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               </div>
@@ -3372,7 +3506,7 @@
         if (bottomBarEl) {
           bottomBarEl.addEventListener('click', function(e) {
             if (window.innerWidth >= 1200) return;
-            const actionBtn = e.target.closest('.pos-btn-mini, #POS_payment_model_show');
+            const actionBtn = e.target.closest('.pos-btn-mini, #POS_payment_model_show, #edit_POS_payment_model_show');
             if (actionBtn && bottomBarEl.classList.contains('is-expanded')) {
               togglePosMobileBottomBar(false);
             }
@@ -4551,9 +4685,9 @@
           </div>
           <h5 class="fw-bold mb-2">No Matching Order Found</h5>
           <p class="text-muted mb-0">
-            We couldn't find any order with number
+            We couldn't find any order matching
             <strong class="text-primary" id="pos2OrderNotFoundNumber"></strong>.
-            Please double-check the order number and try again.
+            Please double-check your search and try again.
           </p>
         </div>
         <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -5032,6 +5166,60 @@
     })();
   </script>
 
+  <!-- Order Saved Confirmation Modal (POS-2 Payment Save) -->
+  <div class="modal fade" id="posOrderSavedModal" tabindex="-1" aria-labelledby="posOrderSavedTitle" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+      <div class="modal-content border-0 shadow-lg rounded-3">
+        <div class="modal-body p-4 text-center">
+          <div class="mb-3">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-success-subtle text-success border border-success border-opacity-25 fs-2" style="width: 64px; height: 64px;">
+              <i class="fa fa-check-circle"></i>
+            </span>
+          </div>
+          <h5 class="fw-bold mb-1" id="posOrderSavedTitle">Order Saved Successfully</h5>
+          <p class="text-muted small mb-3" id="posOrderSavedSubtitle">The order has been saved and is ready in the system.</p>
+
+          <div class="card border mb-0 text-start">
+            <div class="card-body p-3">
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pb-2 mb-2 border-bottom small">
+                <div>
+                  <span class="text-muted">Order:</span>
+                  <strong class="text-primary ms-1" id="posOrderSavedOrderNo">—</strong>
+                </div>
+                <div class="text-truncate">
+                  <span class="text-muted">Customer:</span>
+                  <strong class="ms-1" id="posOrderSavedCustomer">—</strong>
+                </div>
+              </div>
+              <div class="row g-2 text-center small">
+                <div class="col-4">
+                  <div class="text-muted fs-11">Total</div>
+                  <div class="fw-bold" id="posOrderSavedTotal">$0.00</div>
+                </div>
+                <div class="col-4 border-start border-end">
+                  <div class="text-muted fs-11">Paid</div>
+                  <div class="fw-bold text-success" id="posOrderSavedPaid">$0.00</div>
+                </div>
+                <div class="col-4">
+                  <div class="text-muted fs-11">Balance</div>
+                  <div class="fw-bold text-danger" id="posOrderSavedBalance">$0.00</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <a href="/index" class="btn btn-sm btn-outline-secondary px-3 fw-semibold">
+            <i class="fa fa-tachometer-alt me-1"></i>Go Back to Dashboard
+          </a>
+          <a href="<%= safePosBaseUrl %>" class="btn btn-sm btn-primary px-4 fw-semibold" id="btnPosOrderSavedNewOrder">
+            <i class="fa fa-plus me-1"></i>New Order
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <%- include('partials/pos2_job_type_modal') -%>
   <script>
     window.POS2_BOOTSTRAP = <%- JSON.stringify({
@@ -5045,7 +5233,7 @@
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=12"></script>
+  <script src="/js/pos2.js?v=15"></script>
 </body>
 
 </html>

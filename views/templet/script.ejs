@@ -91,6 +91,42 @@
                })(jQuery)
          </script>
          <% } %>
+<% if (typeof pos_edit_error !== 'undefined' && pos_edit_error && pos_edit_error.length > 0) { %>
+<div class="modal fade" id="posEditOrderErrorModal" tabindex="-1" aria-labelledby="posEditOrderErrorModalLabel" aria-hidden="true">
+   <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg rounded-3">
+         <div class="modal-header border-bottom py-3 px-4">
+            <h5 class="modal-title fw-bold text-danger d-flex align-items-center mb-0" id="posEditOrderErrorModalLabel">
+               <i class="fa fa-exclamation-triangle me-2"></i>Unable to Open Order in POS
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+         </div>
+         <div class="modal-body px-4 py-4">
+            <div class="alert alert-danger mb-0 d-flex align-items-start gap-2">
+               <i class="fa fa-info-circle mt-1"></i>
+               <div>
+                  <div class="fw-semibold mb-1">Reason:</div>
+                  <div id="posEditOrderErrorReasonText"><%= Array.isArray(pos_edit_error) ? pos_edit_error.join(' ') : pos_edit_error %></div>
+               </div>
+            </div>
+         </div>
+         <div class="modal-footer border-top py-2 px-4">
+            <button type="button" class="btn btn-sm btn-primary px-3" data-bs-dismiss="modal">OK</button>
+         </div>
+      </div>
+   </div>
+</div>
+<script>
+   (function () {
+      document.addEventListener('DOMContentLoaded', function () {
+         var modalEl = document.getElementById('posEditOrderErrorModal');
+         if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+         }
+      });
+   })();
+</script>
+<% } %>
 <script src="/js/custom.min.js"></script>
 <script src="/js/deznav-init.js"></script>
 <script src="/js/plugins-init/datatables.init.js"></script>

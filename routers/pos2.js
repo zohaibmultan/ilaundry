@@ -28,6 +28,12 @@ const {
 } = require("../middelwer/itemAddonsHelper");
 const { generateOrderId } = require("../middelwer/orderIdHelper");
 const { resolveAddonsForJobTypeLineage } = require("../middelwer/addonJobPriceHelper");
+const {
+  requireStaffOrAdmin,
+  resolveUserStoreScope: resolveSecStoreScope,
+  canEditOrders,
+  checkOrderFinancialEditable,
+} = require("../middelwer/posSecurityHelper");
 
 function canOverridePosPriceDiscount(accessdata) {
   if (!accessdata || accessdata.logas === "custmor") return false;
@@ -282,9 +288,9 @@ async function getStoreScopedCustomers(storeId) {
     LEFT JOIN (
       SELECT 
         customer_id,
-        COUNT(id) AS total_orders,
-        COALESCE(SUM(CASE WHEN balance_amount > 0 THEN 1 ELSE 0 END), 0) AS unpaid_orders,
-        COALESCE(SUM(CASE WHEN balance_amount > 0 THEN balance_amount ELSE 0 END), 0) AS unpaid_amount
+        COUNT(CASE WHEN COALESCE(order_status, 1) NOT IN (6, 8) THEN 1 END) AS total_orders,
+        COALESCE(SUM(CASE WHEN COALESCE(order_status, 1) NOT IN (6, 8) AND balance_amount > 0 THEN 1 ELSE 0 END), 0) AS unpaid_orders,
+        COALESCE(SUM(CASE WHEN COALESCE(order_status, 1) NOT IN (6, 8) AND balance_amount > 0 THEN balance_amount ELSE 0 END), 0) AS unpaid_amount
       FROM tbl_order
       GROUP BY customer_id
     ) ord_stats ON ord_stats.customer_id = tbl_customer.id
@@ -978,6 +984,14 @@ router.post("/direct-add", auth, async (req, res) => {
       if (!scope.isMaster && scope.assignedStoreId > 0 && orderStoreId !== scope.assignedStoreId) {
         return res.status(403).json({ success: false, message: "Not authorized to edit orders from another store." });
       }
+      const secScope = await resolveSecStoreScope(req.user, scope.accessdata);
+      if (!canEditOrders(scope.accessdata, secScope)) {
+        return res.status(403).json({ success: false, message: "You do not have permission to edit orders." });
+      }
+      const editLock = checkOrderFinancialEditable(orderRow, secScope);
+      if (!editLock.allowed) {
+        return res.status(403).json({ success: false, message: editLock.message });
+      }
 
       const jobTypeId = Number(req.body.job_type_id) || Number(orderRow.job_type_id) || 0;
       if (jobTypeId <= 0) {
@@ -1312,6 +1326,7 @@ router.get("/item-addons", auth, async (req, res) => {
   try {
     const { id, store, loginas } = req.user;
     const accessdata = await access(req.user);
+    if (!requireStaffOrAdmin(req, res, accessdata, { json: true })) return;
     const isMaster = Boolean(accessdata?.logas === "master" || accessdata?.roll?.rollType === "master");
 
     const orderId = parseInt(req.query.order_id, 10) || 0;
@@ -1387,7 +1402,7 @@ router.get("/item-addons", auth, async (req, res) => {
 });
 
 // =====================================================================
-// GET /pos-2/find-order — Lookup Order by Order Number for POS Edit
+// GET /pos-2/find-order — Lookup Order(s) by Order #, Customer Name, or Phone
 // =====================================================================
 router.get("/find-order", auth, async (req, res) => {
   try {
@@ -1397,17 +1412,23 @@ router.get("/find-order", auth, async (req, res) => {
       return res.status(403).json({
         success: false,
         found: false,
+        orders: [],
         message: "You are not authorized to search orders.",
       });
     }
 
-    const rawQuery = String(req.query.order_no || "").trim();
+    const rawQuery = String(req.query.q || req.query.order_no || "").trim();
     const cleanQuery = rawQuery.replace(/^#+/, "").trim();
+    const isMultiMode = String(req.query.mode || "").trim().toLowerCase() === "multi";
+
     if (!cleanQuery) {
       return res.status(400).json({
         success: false,
         found: false,
-        message: "Please enter an order number to search.",
+        orders: [],
+        message: isMultiMode
+          ? "Please enter an order number, customer name, or phone number."
+          : "Please enter an order number to search.",
       });
     }
 
@@ -1415,13 +1436,127 @@ router.get("/find-order", auth, async (req, res) => {
     const reqStoreId = parseInt(req.query.store_id, 10) || 0;
     const scopedStoreId = isMaster ? reqStoreId : (Number(store) || 0);
 
+    const mapOrderRow = (ord) => {
+      const f = String(ord.first_name || "").trim();
+      const l = String(ord.last_name || "").trim();
+      const customerName = l && f ? `${l}, ${f}` : String(ord.customer_name || "").trim();
+      return {
+        id: Number(ord.id),
+        order_id: String(ord.order_id || ""),
+        store_id: Number(ord.store_id) || 0,
+        customer_id: Number(ord.customer_id) || 0,
+        customer_name: customerName,
+        customer_phone: String(ord.customer_phone || ""),
+        order_date: ord.order_date || "",
+        order_status: ord.order_status,
+        status_name: String(ord.status_name || "Pending"),
+        job_type_name: String(ord.job_type_name || ""),
+        gross_total: Number(ord.gross_total) || 0,
+        balance_amount: Number(ord.balance_amount) || 0,
+        editUrl: `/admin/edit/${ord.id}`,
+      };
+    };
+
+    if (isMultiMode) {
+      const likeTerm = `%${cleanQuery}%`;
+      const digitsOnly = cleanQuery.replace(/\D/g, "");
+      const hasNumericId = /^\d+$/.test(cleanQuery);
+
+      const whereParts = [];
+      const params = [];
+
+      if (!isMaster) {
+        whereParts.push("o.store_id = ?");
+        params.push(scopedStoreId);
+      } else if (scopedStoreId > 0) {
+        whereParts.push("o.store_id = ?");
+        params.push(scopedStoreId);
+      }
+
+      const matchClauses = [
+        "LOWER(TRIM(COALESCE(o.order_id, ''))) LIKE LOWER(?)",
+        "LOWER(COALESCE(c.name, '')) LIKE LOWER(?)",
+        "LOWER(COALESCE(c.first_name, '')) LIKE LOWER(?)",
+        "LOWER(COALESCE(c.last_name, '')) LIKE LOWER(?)",
+        "LOWER(CONCAT_WS(' ', COALESCE(c.first_name, ''), COALESCE(c.last_name, ''))) LIKE LOWER(?)",
+        "LOWER(CONCAT_WS(', ', COALESCE(c.last_name, ''), COALESCE(c.first_name, ''))) LIKE LOWER(?)",
+        "COALESCE(c.number, '') LIKE ?",
+      ];
+      params.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
+
+      if (digitsOnly.length >= 3) {
+        matchClauses.push(
+          "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(c.number, ''), '-', ''), ' ', ''), '(', ''), ')', ''), '+', '') LIKE ?"
+        );
+        params.push(`%${digitsOnly}%`);
+      }
+
+      if (hasNumericId) {
+        matchClauses.push("o.id = ?");
+        params.push(parseInt(cleanQuery, 10));
+      }
+
+      whereParts.push(`(${matchClauses.join(" OR ")})`);
+
+      const orderByParams = [cleanQuery];
+      const rows = await mySqlQury(
+        `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.order_status,
+                DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
+                o.gross_total, o.balance_amount,
+                COALESCE(c.name, '') AS customer_name,
+                COALESCE(c.first_name, '') AS first_name,
+                COALESCE(c.last_name, '') AS last_name,
+                COALESCE(c.number, '') AS customer_phone,
+                COALESCE(os.status, 'Pending') AS status_name,
+                COALESCE(jt.name, '') AS job_type_name
+         FROM tbl_order o
+         LEFT JOIN tbl_customer c ON c.id = o.customer_id
+         LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
+         LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
+         WHERE ${whereParts.join(" AND ")}
+         ORDER BY (LOWER(TRIM(COALESCE(o.order_id, ''))) = LOWER(?)) DESC, o.id DESC
+         LIMIT 15`,
+        [...params, ...orderByParams]
+      );
+
+      const orders = (rows || []).map(mapOrderRow);
+      if (orders.length > 0) {
+        return res.status(200).json({
+          success: true,
+          found: true,
+          multiple: orders.length > 1,
+          order: orders[0],
+          editUrl: orders[0].editUrl,
+          orders,
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        found: false,
+        multiple: false,
+        orders: [],
+        searchedOrderNo: cleanQuery,
+        message: `No order found matching "${cleanQuery}".`,
+      });
+    }
+
     let rows = [];
     if (isMaster) {
       rows = await mySqlQury(
-        `SELECT o.id, o.order_id, o.store_id, o.order_status,
-                COALESCE(c.name, '') AS customer_name
+        `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.order_status,
+                DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
+                o.gross_total, o.balance_amount,
+                COALESCE(c.name, '') AS customer_name,
+                COALESCE(c.first_name, '') AS first_name,
+                COALESCE(c.last_name, '') AS last_name,
+                COALESCE(c.number, '') AS customer_phone,
+                COALESCE(os.status, 'Pending') AS status_name,
+                COALESCE(jt.name, '') AS job_type_name
          FROM tbl_order o
          LEFT JOIN tbl_customer c ON c.id = o.customer_id
+         LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
+         LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
          WHERE LOWER(TRIM(o.order_id)) = LOWER(?)
          ORDER BY (o.store_id = ?) DESC, o.id DESC
          LIMIT 1`,
@@ -1429,10 +1564,19 @@ router.get("/find-order", auth, async (req, res) => {
       );
       if ((!rows || rows.length === 0) && /^\d+$/.test(cleanQuery)) {
         rows = await mySqlQury(
-          `SELECT o.id, o.order_id, o.store_id, o.order_status,
-                  COALESCE(c.name, '') AS customer_name
+          `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.order_status,
+                  DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
+                  o.gross_total, o.balance_amount,
+                  COALESCE(c.name, '') AS customer_name,
+                  COALESCE(c.first_name, '') AS first_name,
+                  COALESCE(c.last_name, '') AS last_name,
+                  COALESCE(c.number, '') AS customer_phone,
+                  COALESCE(os.status, 'Pending') AS status_name,
+                  COALESCE(jt.name, '') AS job_type_name
            FROM tbl_order o
            LEFT JOIN tbl_customer c ON c.id = o.customer_id
+           LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
+           LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
            WHERE o.id = ?
            LIMIT 1`,
           [parseInt(cleanQuery, 10)]
@@ -1440,10 +1584,19 @@ router.get("/find-order", auth, async (req, res) => {
       }
     } else {
       rows = await mySqlQury(
-        `SELECT o.id, o.order_id, o.store_id, o.order_status,
-                COALESCE(c.name, '') AS customer_name
+        `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.order_status,
+                DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
+                o.gross_total, o.balance_amount,
+                COALESCE(c.name, '') AS customer_name,
+                COALESCE(c.first_name, '') AS first_name,
+                COALESCE(c.last_name, '') AS last_name,
+                COALESCE(c.number, '') AS customer_phone,
+                COALESCE(os.status, 'Pending') AS status_name,
+                COALESCE(jt.name, '') AS job_type_name
          FROM tbl_order o
          LEFT JOIN tbl_customer c ON c.id = o.customer_id
+         LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
+         LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
          WHERE o.store_id = ?
            AND LOWER(TRIM(o.order_id)) = LOWER(?)
          ORDER BY o.id DESC
@@ -1452,10 +1605,19 @@ router.get("/find-order", auth, async (req, res) => {
       );
       if ((!rows || rows.length === 0) && /^\d+$/.test(cleanQuery)) {
         rows = await mySqlQury(
-          `SELECT o.id, o.order_id, o.store_id, o.order_status,
-                  COALESCE(c.name, '') AS customer_name
+          `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.order_status,
+                  DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
+                  o.gross_total, o.balance_amount,
+                  COALESCE(c.name, '') AS customer_name,
+                  COALESCE(c.first_name, '') AS first_name,
+                  COALESCE(c.last_name, '') AS last_name,
+                  COALESCE(c.number, '') AS customer_phone,
+                  COALESCE(os.status, 'Pending') AS status_name,
+                  COALESCE(jt.name, '') AS job_type_name
            FROM tbl_order o
            LEFT JOIN tbl_customer c ON c.id = o.customer_id
+           LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
+           LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
            WHERE o.store_id = ? AND o.id = ?
            LIMIT 1`,
           [scopedStoreId, parseInt(cleanQuery, 10)]
@@ -1464,24 +1626,22 @@ router.get("/find-order", auth, async (req, res) => {
     }
 
     if (rows && rows.length > 0) {
-      const ord = rows[0];
+      const ord = mapOrderRow(rows[0]);
       return res.status(200).json({
         success: true,
         found: true,
-        order: {
-          id: Number(ord.id),
-          order_id: String(ord.order_id || ""),
-          store_id: Number(ord.store_id) || 0,
-          customer_name: String(ord.customer_name || ""),
-          order_status: ord.order_status,
-        },
-        editUrl: `/admin/edit/${ord.id}`,
+        multiple: false,
+        order: ord,
+        orders: [ord],
+        editUrl: ord.editUrl,
       });
     }
 
     return res.status(200).json({
       success: true,
       found: false,
+      multiple: false,
+      orders: [],
       searchedOrderNo: cleanQuery,
       message: `No order found matching "${cleanQuery}".`,
     });
@@ -1490,8 +1650,59 @@ router.get("/find-order", auth, async (req, res) => {
     return res.status(500).json({
       success: false,
       found: false,
+      orders: [],
       message: "Failed to search for order. Please try again.",
     });
+  }
+});
+
+// =====================================================================
+// GET /pos-2/rules-guide — In-App Printable POS Rules & Operations Manual
+// =====================================================================
+router.get("/rules-guide", auth, async (req, res) => {
+  try {
+    const accessdata = await access(req.user);
+    if (!requireStaffOrAdmin(req, res, accessdata, { json: false, redirectTo: "/" })) {
+      return;
+    }
+
+    const secScope = await resolveSecStoreScope(req.user, accessdata);
+    const userRoleLabel = secScope.isMaster
+      ? "Master Admin"
+      : secScope.isStoreOwner
+      ? "Store Admin"
+      : "Staff / Cashier";
+
+    const canViewAuditReport = Boolean(
+      secScope.isMaster ||
+        secScope.isStoreOwner ||
+        String(accessdata?.roll?.financial_reports || "").includes("read")
+    );
+
+    const canOverridePrice = canOverridePosPriceDiscount(accessdata);
+    const canCollectPayment = Boolean(
+      secScope.isMaster ||
+        secScope.isStoreOwner ||
+        String(accessdata?.roll?.order_payment_collect || "").includes("write") ||
+        String(accessdata?.roll?.order_payment_collect || "").includes("edit")
+    );
+
+    return res.render("pos_rules_guide", {
+      accessdata,
+      userRoleLabel,
+      isMasterRole: secScope.isMaster,
+      isStoreAdminRole: secScope.isStoreOwner,
+      isStaffRole: secScope.isStaff,
+      canViewAuditReport,
+      canOverridePrice,
+      canCollectPayment,
+      language: req.language_data,
+      language_name: req.language_name,
+    });
+  } catch (error) {
+    console.error("Error in GET /pos-2/rules-guide:", error);
+    req.flash("error", "Unable to load the POS Rules Guide. Please try again.");
+    return res.redirect("/index");
   }
 });
 

@@ -50,6 +50,27 @@ const {
 } = require("../middelwer/rackHistoryHelper");
 const { mySqlQury } = require("../middelwer/db");
 const {
+  computeOrderPaymentStatus,
+  getOrderPaymentHistory,
+  recordOrderPayment,
+  voidOrderPayment,
+} = require("../middelwer/orderPaymentHelper");
+const {
+  roundMoney,
+  resolveUserStoreScope,
+  assertOrderStoreAccess,
+  canCollectOrderPayment,
+  canVoidOrderPayment,
+  canEditOrders,
+  hasOrderEverReceivedDeposit,
+  validateStatusTransition,
+  resolveStatusNotificationEventKey,
+} = require("../middelwer/posSecurityHelper");
+const {
+  logSecurityAuditEvent,
+  trackOrderInvoicePrint,
+} = require("../middelwer/auditLogHelper");
+const {
   dispatchCustomerNotification,
   isRouteDeliveryOrderType,
   resolveOpenWaConfig,
@@ -624,7 +645,7 @@ router.get("/list/data", auth, async (req, res) => {
             order_type: order.order_type || 'Counter • Counter',
             statusClass,
             rackNames,
-            canDelete,
+            canDelete: false,
             canEdit,
             canCollectPayment,
             isMaster: login === "master",
@@ -712,101 +733,48 @@ router.post("/getmore", auth, async (req, res) => {
   }
 });
 
-router.get("/delete/:id", auth, async (req, res) => {
+// Permanently disabled: Once an order is created, the record is permanent and can NEVER be deleted.
+const blockOrderDeleteHandler = async (req, res) => {
   try {
-    if (process.env.DISABLE_DB_WRITE === "true") {
-      req.flash("error", "For demo purpose we disabled crud operations!!");
-      return res.redirect(req.get("Referrer") || "/order/list");
+    const accessdata = await access(req.user).catch(() => null);
+    const orderId = parseInt(req.params.id, 10) || null;
+    let orderRow = null;
+    if (orderId) {
+      const rows = await mySqlQury("SELECT id, order_id, store_id, gross_total, paid_amount FROM tbl_order WHERE id = ? LIMIT 1", [orderId]).catch(() => []);
+      if (rows && rows.length > 0) orderRow = rows[0];
     }
 
-    const { id, roll, store, loginas } = req.user;
-    if (loginas == 0) {
-      req.flash("error", "You are not authorized for this");
-      return res.redirect(req.get("Referrer") || "/order/list");
+    logSecurityAuditEvent({
+      storeId: Number(orderRow?.store_id || req.user?.store || 0),
+      orderId: orderRow ? Number(orderRow.id) : orderId,
+      orderCode: orderRow ? orderRow.order_id : null,
+      eventType: "blocked_order_delete",
+      severity: "high",
+      req,
+      accessdata,
+      amountBefore: orderRow ? roundMoney(orderRow.gross_total) : null,
+      amountAfter: orderRow ? roundMoney(orderRow.paid_amount) : null,
+      reason: "Blocked attempt to permanently delete an order record (order deletion is disabled).",
+      metadata: { method: req.method, path: req.originalUrl },
+    }).catch(() => {});
+
+    const msg = "Order deletion is permanently disabled. Once created, order records are permanent and may only be voided before any deposit or payment is recorded.";
+    if (req.xhr || (req.headers.accept && req.headers.accept.includes("application/json"))) {
+      return res.status(403).json({ success: false, status: "error", message: msg });
     }
-
-    const accessdata = await access(req.user);
-    if (accessdata.logas === "custmor") {
-      req.flash("error", "You are not authorized to delete orders");
-      return res.redirect("/order/list");
-    }
-
-    if (
-      accessdata.topbardata?.is_staff != 0 &&
-      (!accessdata.roll?.orders || !accessdata.roll.orders.includes("delete"))
-    ) {
-      req.flash("error", "You do not have permission to delete orders");
-      return res.redirect("/order/list");
-    }
-
-    const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
-    const orderId = req.params.id;
-    let findQuery = `SELECT * FROM tbl_order WHERE id = '${orderId}'`;
-    if (isStaff && staffStoreId) {
-      findQuery += ` AND store_id = '${staffStoreId}'`;
-    } else if (accessdata.login === "store") {
-      findQuery += ` AND store_id = '${store}'`;
-    }
-
-    const orderData = await DataFind(findQuery);
-    if (!orderData || orderData.length === 0) {
-      req.flash("error", "Order not found or unauthorized");
-      return res.redirect("/order/list");
-    }
-
-    const order = orderData[0];
-
-    // Delete linked order payments
-    await DataDelete(
-      `tbl_order_payment`,
-      `order_id = '${order.id}'`,
-      req.hostname,
-      req.protocol,
-    );
-
-    // Delete related ledger transactions for this order
-    await DataDelete(
-      `tbl_transections`,
-      `transec_detail LIKE '%${order.order_id}%'`,
-      req.hostname,
-      req.protocol,
-    );
-
-    // Delete the order itself
-    const deleteResult = await DataDelete(
-      `tbl_order`,
-      `id = '${order.id}'`,
-      req.hostname,
-      req.protocol,
-    );
-    if (deleteResult == -1) {
-      req.flash("error", "Error deleting order, please try again");
-      return res.redirect("/order/list");
-    }
-
-    // Close any open rack history rows while preserving the audit log
-    await closeOrderRackHistory({
-      orderId: order.id,
-      reason: "order_deleted",
-      actor: `${loginas},${id}`,
-    });
-
-    // Broadcast instant real-time sync to all calendar views
-    broadcastCalendarChange({
-      action: "order_deleted",
-      order_id: order.id,
-      order_code: order.order_id,
-      store_id: order.store_id,
-    });
-
-    req.flash("success", `Order #${order.order_id} deleted successfully`);
+    req.flash("error", msg);
     return res.redirect("/order/list");
   } catch (error) {
-    console.error("Error in /order/delete/:id:", error);
-    req.flash("error", "An error occurred while deleting the order");
+    console.error("Error in blocked /order/delete/:id:", error);
+    if (req.xhr || (req.headers.accept && req.headers.accept.includes("application/json"))) {
+      return res.status(403).json({ success: false, status: "error", message: "Order deletion is permanently disabled." });
+    }
+    req.flash("error", "Order deletion is permanently disabled.");
     return res.redirect("/order/list");
   }
-});
+};
+router.get("/delete/:id", auth, blockOrderDeleteHandler);
+router.post("/delete/:id", auth, blockOrderDeleteHandler);
 
 router.get("/view/:id", auth, async (req, res) => {
   try {
@@ -843,8 +811,12 @@ router.get("/view/:id", auth, async (req, res) => {
     const storedata = await DataFind(
       "SELECT * FROM tbl_store WHERE id=" + order[0].store_id + "",
     );
-    const Ordersatus = await DataFind(
-      `SELECT * FROM tbl_orderstatus WHERE id != ${ORDER_STATUS_SUBMITTED} ORDER BY id ASC`
+    const currentStatusNum = Number(order[0].order_status) || 1;
+    const Ordersatus = await mySqlQury(
+      `SELECT * FROM tbl_orderstatus
+       WHERE (id NOT IN (7, 8, 9, 10) OR id = ?)
+       ORDER BY id ASC`,
+      [currentStatusNum]
     );
     const rawServiceList = (order[0].service_list || "").trim();
     const orderServiceList = (rawServiceList && rawServiceList !== "0")
@@ -859,10 +831,11 @@ router.get("/view/:id", auth, async (req, res) => {
         order[0].addon_data +
         "')",
     );
-    const payments = await DataFind(
-      "SELECT tbl_order_payment.*,tbl_account.ac_name FROM tbl_order_payment join tbl_account on tbl_order_payment.payment_account=tbl_account.id WHERE find_in_set(tbl_order_payment.id,'" +
-        order[0].payment_data +
-        "')",
+    const payments = await getOrderPaymentHistory(orderid, { includeVoided: true });
+    const paymentStatus = computeOrderPaymentStatus(
+      order[0].gross_total,
+      order[0].paid_amount,
+      order[0].balance_amount,
     );
     let customerData = {
       id: 0,
@@ -940,12 +913,20 @@ router.get("/view/:id", auth, async (req, res) => {
     const customerPreference = await resolveCustomerCommunicationPreference(order[0].customer_id).catch(() => null);
     const communicationLogs = await getOrderCommunicationLogs(order[0].id).catch(() => []);
 
+    const viewScope = await resolveUserStoreScope(req.user, accessdata);
+    const canVoidPayment = canVoidOrderPayment(accessdata, viewScope);
+    const depositInfo = await hasOrderEverReceivedDeposit(order[0]);
+
     res.render("order_details", {
       order: order[0],
       Ordersatus,
       orderServiceList,
       addonlist,
       payments,
+      paymentStatus,
+      canVoidPayment,
+      hasAnyDeposit: depositInfo.hasDeposit,
+      canDeleteOrder: false,
       customer: customerData,
       customerPreference,
       communicationLogs: communicationLogs || [],
@@ -970,170 +951,270 @@ router.get("/view/:id", auth, async (req, res) => {
 router.get("/changestatus/:id", auth, async (req, res) => {
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {
-      req.flash("error", "For demo purpose we disabled crud operations!!");
-      return res.redirect(req.get("Referrer") || "/");
+      return res.status(403).json({
+        status: "error",
+        message: "For demo purpose we disabled crud operations!!",
+        messge: "For demo purpose we disabled crud operations!!",
+      });
     }
-    console.log(req.params.id);
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
-    if (loginas == 0) {
+    if (loginas == 0 || accessdata?.logas === "custmor") {
       return res
-        .status(208)
-        .json({ status: "error", messge: "your not authorized for this" });
+        .status(403)
+        .json({ status: "error", message: "You are not authorized for this.", messge: "You are not authorized for this." });
     }
-    const rolldetail = await DataFind(`
-  SELECT 
-    sr.*, 
-    r.roll_status, 
-    r.rollType 
-  FROM tbl_staff_roll sr
-  JOIN tbl_roll r ON sr.main_roll_id = r.id
-  WHERE sr.id = ${roll}
-`);
-    if (rolldetail && rolldetail.length > 0 && rolldetail[0].orders.includes("edit")) {
-      const orderid = req.params.id.split(",")[1];
-      const statusid = req.params.id.split(",")[0];
 
-      await ensureRacksSchema();
-      let rackUpdateClause = "";
-      if ([4, 5, 6].includes(Number(statusid))) {
-        // Automatically release racks when order is Delivered, Returned, or Cancelled
-        rackUpdateClause = `,rack_ids=NULL`;
-      } else if (req.query.rack_ids !== undefined) {
-        const cleanRacks = String(req.query.rack_ids || "")
-          .split(",")
-          .map((r) => parseInt(r.trim(), 10))
-          .filter((n) => !isNaN(n) && n > 0)
-          .join(",");
-        rackUpdateClause = cleanRacks ? `,rack_ids='${cleanRacks}'` : `,rack_ids=NULL`;
-      }
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    if (!canEditOrders(accessdata, scope)) {
+      return res
+        .status(403)
+        .json({ status: "error", message: "You do not have permission to change order status.", messge: "You do not have permission to change order status." });
+    }
 
-      const orderupdate = await DataUpdate(
-        `tbl_order`,
-        `order_status=${statusid},commission_status=${
-          statusid == "6" ? "0" : "1"
-        }${rackUpdateClause},stutus_change_date=CURRENT_TIMESTAMP`,
-        `id=${orderid}`,
-        req.hostname,
-        req.protocol,
-      );
+    const parts = String(req.params.id || "").split(",");
+    const statusid = parseInt(parts[0], 10);
+    const orderid = parseInt(parts[1], 10);
+    if (!Number.isInteger(orderid) || orderid <= 0 || !Number.isInteger(statusid) || statusid <= 0) {
+      return res.status(400).json({ status: "error", message: "Invalid order or status ID.", messge: "Invalid order or status ID." });
+    }
 
-      if (orderupdate == -1) {
-        req.flash("error", "Failed to update order status, please try again");
-        return res.redirect("back");
-      }
+    const statusRows = await mySqlQury("SELECT id, status FROM tbl_orderstatus WHERE id = ? LIMIT 1", [statusid]);
+    if (!statusRows || statusRows.length === 0) {
+      return res.status(400).json({ status: "error", message: "Selected order status does not exist.", messge: "Selected order status does not exist." });
+    }
 
-      const statusNum = Number(statusid);
-      if ([4, 5, 6].includes(statusNum)) {
-        const reasonMap = { 4: "delivered", 5: "returned", 6: "cancelled" };
-        await closeOrderRackHistory({
+    const targetOrderRows = await mySqlQury(
+      "SELECT * FROM tbl_order WHERE id = ? LIMIT 1",
+      [orderid],
+    );
+    if (!targetOrderRows || targetOrderRows.length === 0) {
+      return res.status(404).json({ status: "error", message: "Order not found.", messge: "Order not found." });
+    }
+    const targetOrder = targetOrderRows[0];
+    if (!assertOrderStoreAccess(targetOrder, scope)) {
+      return res.status(403).json({
+        status: "error",
+        message: "You are not authorized to change status of orders from another store.",
+        messge: "You are not authorized to change status of orders from another store.",
+      });
+    }
+
+    const depositInfo =
+      Number(statusid) === 6 ? await hasOrderEverReceivedDeposit(targetOrder) : null;
+    const transitionCheck = validateStatusTransition({
+      order: targetOrder,
+      targetStatusId: statusid,
+      scope,
+      depositInfo,
+    });
+    if (!transitionCheck.allowed) {
+      if (transitionCheck.blockedByDeposit) {
+        logSecurityAuditEvent({
+          storeId: Number(targetOrder.store_id) || 0,
           orderId: orderid,
-          reason: reasonMap[statusNum] || "released",
-          actor: `${req.user.loginas},${id}`,
-        });
-      } else if (req.query.rack_ids !== undefined) {
-        await syncOrderRackHistory({
-          orderId: orderid,
-          newRackIds: req.query.rack_ids,
-          actor: `${req.user.loginas},${id}`,
-          releaseReason: "reassigned",
-        });
+          orderCode: targetOrder.order_id,
+          eventType: "blocked_void_after_deposit",
+          severity: "high",
+          req,
+          accessdata,
+          amountBefore: roundMoney(targetOrder.gross_total),
+          amountAfter: depositInfo ? depositInfo.totalEverPaid : roundMoney(targetOrder.paid_amount),
+          reason: "Blocked attempt to void/cancel order after deposit/payment was recorded (via status change).",
+          metadata: {
+            target_status: statusid,
+            payment_count: depositInfo ? depositInfo.paymentCount : 0,
+            active_paid: depositInfo ? depositInfo.activePaid : roundMoney(targetOrder.paid_amount),
+            total_ever_paid: depositInfo ? depositInfo.totalEverPaid : roundMoney(targetOrder.paid_amount),
+          },
+        }).catch(() => {});
       }
+      return res.status(transitionCheck.code || 400).json({
+        status: "error",
+        message: transitionCheck.message,
+        messge: transitionCheck.message,
+      });
+    }
 
-      const storedata =
-        await DataFind(`SELECT tbl_order.order_id,tbl_order.store_id,tbl_orderstatus.status,tbl_store.name,
-            tbl_store.mobile_number,tbl_store.store_email,tbl_store.city FROM tbl_order join tbl_orderstatus on 
-            tbl_order.order_status=tbl_orderstatus.id join tbl_store on tbl_order.store_id=tbl_store.id WHERE tbl_order.id=${orderid}`);
+    const paidAmt = roundMoney(targetOrder.paid_amount);
+    const statusNum = Number(statusid);
+    const prevStatusNum = Number(targetOrder.order_status) || 0;
 
-      console.log(111, storedata);
-      var data = await DataFind(
-        "SELECT * FROM tbl_email WHERE store_id=" + storedata[0].store_id + "",
-      );
-      console.log(2222, orderid);
-      console.log("data", data);
+    await ensureRacksSchema();
+    let rackUpdateClause = "";
+    if ([4, 5, 6].includes(statusNum)) {
+      // Automatically release racks when order is Delivered, Returned, or Cancelled
+      rackUpdateClause = `,rack_ids=NULL`;
+    } else if (req.query.rack_ids !== undefined) {
+      const cleanRacks = String(req.query.rack_ids || "")
+        .split(",")
+        .map((r) => parseInt(r.trim(), 10))
+        .filter((n) => !isNaN(n) && n > 0)
+        .join(",");
+      rackUpdateClause = cleanRacks ? `,rack_ids='${cleanRacks}'` : `,rack_ids=NULL`;
+    }
 
-      const order_date = await DataFind(
-        `SELECT * FROM tbl_order WHERE id = '${orderid}'`,
-      );
-      const customer_data = await DataFind(
-        `SELECT * FROM tbl_customer WHERE id = '${order_date[0].customer_id}'`,
-      );
+    // Keep is_delivered / delivered_at / delivered_by synchronized with order_status = 4 (Deliver)
+    let deliverySyncClause = "";
+    if (statusNum === 4) {
+      deliverySyncClause = `,is_delivered='1',delivered_at=COALESCE(delivered_at, CURRENT_TIMESTAMP),delivered_by='${id}'`;
+    } else if (prevStatusNum === 4 || String(targetOrder.is_delivered) === "1") {
+      deliverySyncClause = `,is_delivered='0',delivered_at=NULL,delivered_by=NULL`;
+    }
 
-      let date = new Date();
-      let day = (date.getDate() < 10 ? "0" : "") + date.getDate();
-      let month = (date.getMonth() + 1 < 10 ? "0" : "") + (date.getMonth() + 1);
-      let year = date.getFullYear();
-      let fullDate = `${year}-${month}-${day}`;
+    // When cancelling an unpaid order (status 6), clear remaining balance_amount so dues never stay inflated
+    const cancelBalanceClause = statusNum === 6 ? `,balance_amount=0` : "";
 
-      const storeNotification = await DataInsert(
-        `tbl_notification`,
-        `invoice, date, sender, received, notification`,
-        `'${storedata[0].order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${storedata[0].store_id}', 
-    'The order status ${storedata[0].order_id} has been updated, please check it.'`,
-        req.hostname,
-        req.protocol,
-      );
+    const orderupdate = await DataUpdate(
+      `tbl_order`,
+      `order_status=${statusNum},commission_status=${
+        statusNum === 6 ? "'0'" : "'1'"
+      }${rackUpdateClause}${deliverySyncClause}${cancelBalanceClause},stutus_change_date=CURRENT_TIMESTAMP`,
+      `id=${orderid}`,
+      req.hostname,
+      req.protocol,
+    );
 
-      if (storeNotification == -1) {
-        req.flash("errors", process.env.dataerror);
-        return res.redirect("/some_error_page");
-      }
+    if (orderupdate == -1) {
+      return res.status(500).json({
+        status: "error",
+        message: "Failed to update order status, please try again.",
+        messge: "Failed to update order status, please try again.",
+      });
+    }
 
-      const customerNotification = await DataInsert(
-        `tbl_notification`,
-        `invoice, date, sender, received, notification`,
-        `'${storedata[0].order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${order_date[0].customer_id}', 
-    'The order status ${storedata[0].order_id} has been updated, please check it.'`,
-        req.hostname,
-        req.protocol,
-      );
-
-      if (customerNotification == -1) {
-        req.flash("errors", process.env.dataerror);
-        return res.redirect("/some_error_page");
-      }
-
-      // Map status transition to the 12 Notification Settings events
-      const statusLower = String((storedata[0] && storedata[0].status) || "").toLowerCase();
-      const sIdNum = Number(statusid);
-      let statusEventKey = "order_processing";
-      if (sIdNum === 6 || sIdNum === 5 || statusLower.includes("cancel") || statusLower.includes("void") || statusLower.includes("return")) {
-        statusEventKey = "order_cancelled";
-      } else if (sIdNum === 4 || statusLower.includes("deliver") || statusLower.includes("complet")) {
-        statusEventKey = "order_delivered";
-      } else if (statusLower.includes("out for delivery") || statusLower.includes("en route") || statusLower.includes("shipped")) {
-        statusEventKey = "order_out_for_delivery";
-      } else if (sIdNum === 3 || statusLower.includes("ready")) {
-        statusEventKey = isRouteDeliveryOrderType(order_date[0].order_type)
-          ? "order_out_for_delivery"
-          : "order_ready_pickup";
-      } else if (sIdNum === 10 || statusLower.includes("accept")) {
-        statusEventKey = "pickup_request_accepted";
-      } else {
-        statusEventKey = "order_processing";
-      }
-
-      dispatchCustomerNotification({
-        eventKey: statusEventKey,
-        storeId: storedata[0].store_id,
-        customerId: order_date[0].customer_id,
-        orderId: order_date[0].id,
+    if ([5, 6].includes(statusNum)) {
+      logSecurityAuditEvent({
+        storeId: Number(targetOrder.store_id) || 0,
+        orderId: orderid,
+        orderCode: targetOrder.order_id,
+        eventType: "status_cancelled",
+        severity: statusNum === 6 ? "high" : "warning",
+        req,
         accessdata,
-      }).catch((e) => console.error("Order status notification error:", e.message));
-
-      res
-        .status(208)
-        .json({ status: "success", messge: "Order status changed" });
-    } else {
-      return res
-        .status(208)
-        .json({ status: "error", messge: "your not authorized for this" });
+        amountBefore: roundMoney(targetOrder.gross_total),
+        amountAfter: statusNum === 6 ? 0 : roundMoney(targetOrder.gross_total),
+        reason:
+          statusNum === 6
+            ? `Order status changed to Cancelled (from status ${targetOrder.order_status})`
+            : `Order status changed to Returned (from status ${targetOrder.order_status})`,
+        metadata: {
+          previous_status: prevStatusNum,
+          new_status: statusNum,
+          print_count: Number(targetOrder.print_count) || 0,
+          paid_amount: paidAmt,
+        },
+      }).catch(() => {});
+    } else if (transitionCheck.unpaidDeliveryOverride) {
+      logSecurityAuditEvent({
+        storeId: Number(targetOrder.store_id) || 0,
+        orderId: orderid,
+        orderCode: targetOrder.order_id,
+        eventType: "unpaid_delivery_override",
+        severity: "warning",
+        req,
+        accessdata,
+        amountBefore: roundMoney(targetOrder.gross_total),
+        amountAfter: paidAmt,
+        reason: `Admin marked order #${targetOrder.order_id} Delivered with unpaid balance of ${roundMoney(targetOrder.balance_amount).toFixed(2)}`,
+        metadata: {
+          previous_status: prevStatusNum,
+          new_status: statusNum,
+          balance_amount: roundMoney(targetOrder.balance_amount),
+        },
+      }).catch(() => {});
     }
+
+    if ([4, 5, 6].includes(statusNum)) {
+      const reasonMap = { 4: "delivered", 5: "returned", 6: "cancelled" };
+      await closeOrderRackHistory({
+        orderId: orderid,
+        reason: reasonMap[statusNum] || "released",
+        actor: `${req.user.loginas},${id}`,
+      });
+    } else if (req.query.rack_ids !== undefined) {
+      await syncOrderRackHistory({
+        orderId: orderid,
+        newRackIds: req.query.rack_ids,
+        actor: `${req.user.loginas},${id}`,
+        releaseReason: "reassigned",
+      });
+    }
+
+    broadcastCalendarChange({
+      action: "status_changed",
+      order_id: orderid,
+      order_code: targetOrder.order_id,
+      order_status: statusNum,
+      is_delivered: statusNum === 4 ? "1" : "0",
+    });
+
+    const storedata = await mySqlQury(
+      `SELECT tbl_order.order_id, tbl_order.store_id, tbl_orderstatus.status, tbl_store.name,
+              tbl_store.mobile_number, tbl_store.store_email, tbl_store.city
+       FROM tbl_order
+       JOIN tbl_orderstatus ON tbl_order.order_status = tbl_orderstatus.id
+       JOIN tbl_store ON tbl_order.store_id = tbl_store.id
+       WHERE tbl_order.id = ? LIMIT 1`,
+      [orderid]
+    );
+
+    const order_date = await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [orderid]);
+    const currentOrd = (order_date && order_date[0]) || targetOrder;
+    const statusLabel = (storedata && storedata[0] && storedata[0].status) || statusRows[0].status;
+
+    const date = new Date();
+    const day = (date.getDate() < 10 ? "0" : "") + date.getDate();
+    const month = (date.getMonth() + 1 < 10 ? "0" : "") + (date.getMonth() + 1);
+    const year = date.getFullYear();
+    const fullDate = `${year}-${month}-${day}`;
+
+    await DataInsert(
+      `tbl_notification`,
+      `invoice, date, sender, received, notification`,
+      `'${currentOrd.order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${currentOrd.store_id}',
+      'The order status ${currentOrd.order_id} has been updated to ${String(statusLabel).replace(/'/g, "\\'")}.'`,
+      req.hostname,
+      req.protocol,
+    ).catch(() => {});
+
+    await DataInsert(
+      `tbl_notification`,
+      `invoice, date, sender, received, notification`,
+      `'${currentOrd.order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${currentOrd.customer_id}',
+      'The order status ${currentOrd.order_id} has been updated to ${String(statusLabel).replace(/'/g, "\\'")}.'`,
+      req.hostname,
+      req.protocol,
+    ).catch(() => {});
+
+    // Map status transition accurately by numeric status ID first (fixes Ready To deliver -> order_delivered bug)
+    const statusEventKey = resolveStatusNotificationEventKey(
+      statusNum,
+      statusLabel,
+      isRouteDeliveryOrderType(currentOrd.order_type)
+    );
+
+    dispatchCustomerNotification({
+      eventKey: statusEventKey,
+      storeId: currentOrd.store_id,
+      customerId: currentOrd.customer_id,
+      orderId: currentOrd.id,
+      accessdata,
+    }).catch((e) => console.error("Order status notification error:", e.message));
+
+    return res.status(200).json({
+      status: "success",
+      message: "Order status changed",
+      messge: "Order status changed",
+      order_status: statusNum,
+      status_label: statusLabel,
+      is_delivered: statusNum === 4 ? "1" : "0",
+    });
   } catch (error) {
-    console.log(11111, error);
+    console.error("Error in /order/changestatus/:id:", error);
     return res
       .status(500)
-      .json({ status: "error", messge: "Failed to change order status" });
+      .json({ status: "error", message: "Failed to change order status", messge: "Failed to change order status" });
   }
 });
 
@@ -1295,137 +1376,59 @@ router.post("/transfer_store", auth, async (req, res) => {
 router.post("/addpayment", auth, async (req, res) => {
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {
-      req.flash("error", "For demo purpose we disabled crud operations!!");
-      return res.redirect(req.get("Referrer") || "/");
+      return res.status(403).json({
+        status: "error",
+        message: "For demo purpose we disabled crud operations!!",
+      });
     }
-    const { paid, orderid, balan, payment } = req.body;
+    const { paid, orderid, payment, reference_number, note, source } = req.body;
     const { id, loginas } = req.user;
     if (loginas == 0) {
       return res.status(403).json({ status: "error", message: "Unauthorized to collect order payments" });
     }
     const accessdata = await access(req.user);
-    const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
-    if (!isMasterRole && (!accessdata?.roll?.order_payment_collect || !accessdata.roll.order_payment_collect.includes("write"))) {
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    if (!canCollectOrderPayment(accessdata, scope)) {
       return res.status(403).json({
         status: "error",
         message: "You do not have permission to collect order payments.",
       });
     }
-    const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
 
-    const orderdata = await DataFind(
-      "SELECT * FROM tbl_order WHERE id=" + orderid + "",
-    );
+    const cleanOrderId = parseInt(orderid, 10) || 0;
+    const orderdata = cleanOrderId
+      ? await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [cleanOrderId])
+      : [];
 
     if (!orderdata || orderdata.length === 0) {
-      return res
-        .status(404)
-        .json({ status: "error", message: "Order not found" });
+      return res.status(404).json({ status: "error", message: "Order not found" });
     }
 
-    if (isStaff && staffStoreId && orderdata[0].store_id != staffStoreId) {
-      return res
-        .status(403)
-        .json({
-          status: "error",
-          message: "Unauthorized to add payment to orders from other stores",
-        });
+    if (!assertOrderStoreAccess(orderdata[0], scope)) {
+      return res.status(403).json({
+        status: "error",
+        message: "Unauthorized to add payment to orders from other stores",
+      });
     }
 
-    var ORD_id = await idfororder();
     const paidamount = parseFloat(paid);
-    console.log("req.body", req.body);
-
-    // const paymentdata =
-    //   await DataFind(`INSERT INTO tbl_order_payment (payment_amount,payment_account,order_id)
-    //     VALUE (${paid},'${payment}','${orderid}')`);
-
-    const paymentdata = await DataInsert(
-      `tbl_order_payment`,
-      `payment_amount, payment_account, order_id`,
-      `${paid}, '${payment}', '${orderid}'`,
-      req.hostname,
-      req.protocol,
-    );
-
-    if (paymentdata == -1) {
-      req.flash("error", process.env.dataerror);
-      return res.redirect("/some_error_page");
+    if (!Number.isFinite(paidamount) || paidamount <= 0) {
+      return res.status(400).json({
+        status: "error",
+        message: "Please enter a payment amount greater than 0.",
+      });
     }
 
-    // const orderupdate = await DataFind(
-    //   "UPDATE tbl_order SET payment_data=CONCAT(payment_data,'," +
-    //     paymentdata.insertId +
-    //     "','') , paid_amount = ROUND(paid_amount + " +
-    //     paidamount +
-    //     ",2), balance_amount = ROUND(gross_total - paid_amount,2) WHERE id=" +
-    //     orderid +
-    //     ""
-    // );
-
-    const orderupdate = await DataUpdate(
-      `tbl_order`,
-      `payment_data = CONCAT(payment_data, ',${paymentdata.insertId}', ''),
-         paid_amount = ROUND(paid_amount + ${paidamount}, 2),
-         balance_amount = ROUND(gross_total - paid_amount, 2)`,
-      `id=${orderid}`,
-      req.hostname,
-      req.protocol,
-    );
-
-    if (orderupdate == -1) {
-      req.flash(
-        "error",
-        "Failed to record payment, please check input and try again",
-      );
-      return res.redirect("back");
-    }
-
-    // console.log("orderupdate" , orderupdate);
-    const account = await DataFind(
-      "SELECT * FROM tbl_account WHERE id=" +
-        payment +
-        "  AND delet_flage != '1' ",
-    );
-
-    const balance = parseFloat(account[0].balance) + parseFloat(paid);
-
-    // await DataFind(
-    //   "UPDATE tbl_account SET balance=" +
-    //     balance +
-    //     " WHERE id=" +
-    //     payment +
-    //     "   AND delet_flage != '1' "
-    // );
-
-    const data = await DataUpdate(
-      `tbl_account`,
-      `balance=${balance}`,
-      `id=${payment} AND delet_flage != '1'`,
-      req.hostname,
-      req.protocol,
-    );
-
-    if (data == -1) {
-      req.flash("error", "Failed to update account balance, please try again");
-      return res.redirect("back");
-    }
-
-    // await DataFind(`INSERT into tbl_transections (account_id,store_ID,transec_detail,transec_type,debit_amount,credit_amount,balance_amount, customer_id)
-    //             VALUE ('${payment}','${account[0].store_ID}','POS Income ${ORD_id}','INCOME', 0,${paidamount},${balance}, '${orderdata[0].customer_id}')`);
-
-    if (
-      (await DataInsert(
-        `tbl_transections`,
-        `account_id,store_ID,transec_detail,transec_type,debit_amount,credit_amount,balance_amount, customer_id`,
-        `'${payment}','${account[0].store_ID}','POS Income ${ORD_id}','INCOME', 0,${paidamount},${balance}, '${orderdata[0].customer_id}'`,
-        req.hostname,
-        req.protocol,
-      )) == -1
-    ) {
-      req.flash("error", process.env.dataerror);
-      return res.redirect("/some_error_page");
-    }
+    const result = await recordOrderPayment({
+      orderId: cleanOrderId,
+      amount: paidamount,
+      paymentAccount: payment,
+      referenceNumber: reference_number || "",
+      note: note || "",
+      source: source || "order_details",
+      actor: `${loginas},${id}`,
+      actorName: (accessdata && accessdata.topbardata && accessdata.topbardata.name) || req.user.username || "",
+    });
 
     dispatchCustomerNotification({
       eventKey: "payment_received",
@@ -1433,38 +1436,112 @@ router.post("/addpayment", auth, async (req, res) => {
       customerId: orderdata[0].customer_id,
       orderId: orderdata[0].id,
       extraData: {
-        paidNow: paidamount,
-        paymentMethod: account && account[0] ? account[0].ac_name : "Payment",
+        paidNow: result.payment.payment_amount,
+        paymentMethod: result.payment.payment_method || "Payment",
+        referenceNumber: result.payment.reference_number || "",
       },
+      accessdata,
     }).catch((e) => console.error("Add payment notification error:", e.message));
 
-    res.status(200).json({ status: "success", message: "Payment Data Saved" });
+    return res.status(200).json({
+      status: "success",
+      message: "Payment recorded successfully.",
+      payment: result.payment,
+      order: result.order,
+      paymentStatus: result.paymentStatus,
+    });
   } catch (error) {
-    console.log(error);
+    console.error("Error in POST /order/addpayment:", error);
+    const code = error && error.statusCode ? error.statusCode : 500;
+    return res.status(code).json({
+      status: "error",
+      message: (error && error.message) || "Failed to record payment.",
+    });
+  }
+});
+
+// Admin Void / Reverse Individual Payment Entry
+router.post("/void-payment/:paymentId", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        status: "error",
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+    const { id, store, loginas } = req.user;
+    if (loginas == 0) {
+      return res.status(403).json({ status: "error", message: "Unauthorized." });
+    }
+    const accessdata = await access(req.user);
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    if (!canVoidOrderPayment(accessdata, scope)) {
+      return res.status(403).json({
+        status: "error",
+        message: "Only Master or Store Administrators can void recorded payments.",
+      });
+    }
+
+    const reason = String((req.body && req.body.reason) || "").trim();
+    if (!reason) {
+      return res.status(400).json({
+        status: "error",
+        message: "Please provide a reason for voiding this payment.",
+      });
+    }
+
+    const result = await voidOrderPayment({
+      paymentId: req.params.paymentId,
+      reason,
+      actor: `${loginas},${id}`,
+      actorName: (accessdata && accessdata.topbardata && accessdata.topbardata.name) || req.user.username || "Admin",
+      isMaster: scope.isGlobalMaster,
+      allowedStoreId: scope.assignedStoreId || Number(store) || 0,
+    });
+
+    return res.status(200).json({
+      status: "success",
+      message: "Payment voided and order balance recalculated.",
+      order: result.order,
+      paymentStatus: result.paymentStatus,
+      payments: result.payments,
+    });
+  } catch (error) {
+    console.error("Error in POST /order/void-payment/:paymentId:", error);
+    const code = error && error.statusCode ? error.statusCode : 500;
+    return res.status(code).json({
+      status: "error",
+      message: (error && error.message) || "Failed to void payment.",
+    });
   }
 });
 
 // open payment model for order list
 router.get("/paymodel/:id", auth, async (req, res) => {
   try {
-    const { id, roll, store, loginas } = req.user;
+    const { loginas } = req.user;
     if (loginas == 0) {
       return res.status(403).json({ status: "error", message: "Unauthorized" });
     }
     const accessdata = await access(req.user);
-    const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
-    if (!isMasterRole && (!accessdata?.roll?.order_payment_collect || !accessdata.roll.order_payment_collect.includes("write"))) {
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    if (!canCollectOrderPayment(accessdata, scope)) {
       return res.status(403).json({
         status: "error",
         message: "You do not have permission to collect order payments.",
       });
     }
-    const orderid = req.params.id;
+    const orderid = parseInt(req.params.id, 10) || 0;
+    if (!orderid) {
+      return res.status(400).json({ status: "error", message: "Invalid order ID." });
+    }
 
-    const order = await DataFind(
-      "SELECT tbl_order.*,tbl_orderstatus.status as status FROM tbl_order join tbl_orderstatus on tbl_order.order_status=tbl_orderstatus.id WHERE tbl_order.id=" +
-        orderid +
-        "",
+    const order = await mySqlQury(
+      `SELECT tbl_order.*, tbl_orderstatus.status AS status
+       FROM tbl_order
+       JOIN tbl_orderstatus ON tbl_order.order_status = tbl_orderstatus.id
+       WHERE tbl_order.id = ? LIMIT 1`,
+      [orderid]
     );
 
     if (!order || order.length === 0) {
@@ -1473,28 +1550,77 @@ router.get("/paymodel/:id", auth, async (req, res) => {
         .json({ status: "error", message: "Order not found" });
     }
 
-    const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
-    if (isStaff && staffStoreId && order[0].store_id != staffStoreId) {
-      return res
-        .status(403)
-        .json({
-          status: "error",
-          message: "Unauthorized to access orders from other stores",
-        });
+    if (!assertOrderStoreAccess(order[0], scope)) {
+      return res.status(403).json({
+        status: "error",
+        message: "Unauthorized to access orders from other stores",
+      });
     }
 
-    const customer = await DataFind(
-      "SELECT * FROM tbl_customer WHERE id=" + order[0].customer_id + "",
-    );
-    const account = await DataFind(
-      "SELECT * FROM tbl_account WHERE store_ID=" +
-        order[0].store_id +
-        "  AND delet_flage != '1' ",
+    const oStatus = Number(order[0].order_status) || 0;
+    if (oStatus === 6) {
+      return res.status(400).json({ status: "error", message: "Cannot collect payment on a voided/cancelled order." });
+    }
+    if (oStatus === 8) {
+      return res.status(400).json({ status: "error", message: "Cannot collect payment on a Draft order. Open and finalize it in POS first." });
+    }
+    if (oStatus === 9) {
+      return res.status(400).json({ status: "error", message: "Cannot collect payment on an unaccepted Submitted pickup request." });
+    }
+    if (roundMoney(order[0].balance_amount) <= 0.009) {
+      return res.status(400).json({ status: "error", message: "This order is already fully paid." });
+    }
+
+    const customer = await mySqlQury("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [order[0].customer_id || 0]);
+    const account = await mySqlQury(
+      "SELECT * FROM tbl_account WHERE store_ID = ? AND delet_flage != '1' ORDER BY id ASC",
+      [String(order[0].store_id)]
     );
 
-    res.status(200).json({ order: order[0], customer: customer[0], account });
+    let defaultTypeSetting = "Cash";
+    const storeSettings = await mySqlQury(
+      "SELECT default_payment_type FROM tbl_store WHERE id = ? LIMIT 1",
+      [order[0].store_id]
+    );
+    if (storeSettings && storeSettings[0] && storeSettings[0].default_payment_type && String(storeSettings[0].default_payment_type).trim()) {
+      defaultTypeSetting = String(storeSettings[0].default_payment_type).trim();
+    } else {
+      const masterSettings = await mySqlQury(
+        "SELECT default_payment_type FROM tbl_master_shop WHERE id = 1 LIMIT 1"
+      );
+      if (masterSettings && masterSettings[0] && masterSettings[0].default_payment_type && String(masterSettings[0].default_payment_type).trim()) {
+        defaultTypeSetting = String(masterSettings[0].default_payment_type).trim();
+      }
+    }
+
+    let defaultAccountId = "";
+    if (account && account.length > 0) {
+      const matched = account.find(
+        (a) =>
+          String(a.id) === String(defaultTypeSetting) ||
+          String(a.ac_name || "").toLowerCase() === defaultTypeSetting.toLowerCase()
+      );
+      defaultAccountId = matched ? String(matched.id) : String(account[0].id);
+    }
+
+    const payment_history = await getOrderPaymentHistory(order[0].id, { includeVoided: false });
+    const payment_status = computeOrderPaymentStatus(
+      order[0].gross_total,
+      order[0].paid_amount,
+      order[0].balance_amount
+    );
+
+    return res.status(200).json({
+      order: order[0],
+      customer: (customer && customer[0]) || { name: "Unknown Customer" },
+      account: account || [],
+      default_payment_type: defaultAccountId,
+      payment_history,
+      payment_status,
+    });
   } catch (error) {
-    console.log(error);
+    console.error("Error in GET /order/paymodel/:id:", error);
+    return res.status(500).json({ status: "error", message: "Failed to load payment modal data." });
   }
 });
 
@@ -1628,11 +1754,21 @@ const renderOrderPrint = async (req, res) => {
       ? new Date(orderdata[0].ready_date).toLocaleDateString("en-CA")
       : ddate;
 
+    const paymentHistory = await getOrderPaymentHistory(orderdata[0].id, { includeVoided: false });
+
+    await trackOrderInvoicePrint({
+      order: orderdata[0],
+      req,
+      accessdata,
+      source: "orderprint",
+    }).catch(() => {});
+
     res.render("orderprint", {
       cartservice: orderServiceList,
       shope: shope && shope.length > 0 ? shope[0] : {},
       order: orderdata[0],
       addonslist,
+      paymentHistory,
       customer:
         customer && customer.length > 0
           ? customer
@@ -1994,9 +2130,11 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
         .json({ success: false, message: "Order ID and field are required." });
     }
 
-    const orderRows = await DataFind(
-      `SELECT * FROM tbl_order WHERE id = '${String(order_id).replace(/'/g, "\\'")}'`
-    );
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    const cleanOrderId = parseInt(order_id, 10) || 0;
+    const orderRows = cleanOrderId
+      ? await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [cleanOrderId])
+      : [];
     if (!orderRows || orderRows.length === 0) {
       return res
         .status(404)
@@ -2004,6 +2142,21 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
     }
 
     const order = orderRows[0];
+    if (!assertOrderStoreAccess(order, scope)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to update orders from another store.",
+      });
+    }
+
+    const currentOrderStatus = Number(order.order_status) || 0;
+    if ([6, 8, 9].includes(currentOrderStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Cannot update pick-up or delivery status on a Voided, Draft, or unaccepted Submitted order.",
+      });
+    }
+
     const isRouteRoute = OrderTypes.isRouteRoute(order.order_type);
     const targetStatus =
       status === "1" || status === 1 || status === true || status === "true"
@@ -2021,14 +2174,30 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
           });
         }
       }
+      const orderBal = roundMoney(order.balance_amount);
+      if (targetStatus === "1" && orderBal > 0.009 && !scope.isMaster && !scope.isStoreOwner) {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot mark order #${order.order_id} as Delivered while balance of ${orderBal.toFixed(2)} is still unpaid. Collect payment first or ask a Store Admin.`,
+        });
+      }
+
       const setDeliveredAt =
         targetStatus === "1" ? "CURRENT_TIMESTAMP" : "NULL";
       const setDeliveredBy =
         targetStatus === "1" ? `'${req.user.id}'` : "NULL";
       const clearRacksClause = targetStatus === "1" ? ", rack_ids = NULL" : "";
+      // Keep order_status synchronized with is_delivered
+      const statusSyncClause =
+        targetStatus === "1"
+          ? ", order_status = 4, stutus_change_date = CURRENT_TIMESTAMP"
+          : currentOrderStatus === 4
+          ? ", order_status = 3, stutus_change_date = CURRENT_TIMESTAMP"
+          : "";
+
       await DataUpdate(
         "tbl_order",
-        `is_delivered = '${targetStatus}', delivered_at = ${setDeliveredAt}, delivered_by = ${setDeliveredBy}${clearRacksClause}`,
+        `is_delivered = '${targetStatus}', delivered_at = ${setDeliveredAt}, delivered_by = ${setDeliveredBy}${clearRacksClause}${statusSyncClause}`,
         `id = '${order.id}'`,
         req.hostname,
         req.protocol
@@ -2039,6 +2208,21 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
           reason: "delivered",
           actor: `${req.user.loginas},${req.user.id}`,
         });
+        if (orderBal > 0.009) {
+          logSecurityAuditEvent({
+            storeId: Number(order.store_id) || 0,
+            orderId: Number(order.id),
+            orderCode: order.order_id,
+            eventType: "unpaid_delivery_override",
+            severity: "warning",
+            req,
+            accessdata,
+            amountBefore: roundMoney(order.gross_total),
+            amountAfter: roundMoney(order.paid_amount),
+            reason: `Admin marked route delivery completed with unpaid balance of ${orderBal.toFixed(2)}`,
+            metadata: { source: "calendar_toggle", balance_amount: orderBal },
+          }).catch(() => {});
+        }
       }
     } else if (field === "pickup") {
       const setPickedUpAt = targetStatus === "1" ? "CURRENT_TIMESTAMP" : "NULL";

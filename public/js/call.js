@@ -2554,6 +2554,12 @@
 
    // Void Order Confirmation Trigger
    $(document).on("click", "#btn_pos_void, #edit_btn_pos_void", function () {
+      if ($(this).attr('data-deposit-locked') === '1' || $(this).prop('disabled')) {
+         if (typeof toastr !== 'undefined') {
+            toastr.error('This order cannot be voided because a deposit or payment has already been recorded.');
+         }
+         return false;
+      }
       var isEdit = ($(this).attr('id') === 'edit_btn_pos_void' || $('#pos_mode').val() === 'edit') ? '1' : '0';
       var customerId = isEdit === '1'
          ? ($('#customer_id').val() || $('#single-select').val() || '0')
@@ -2628,7 +2634,7 @@
                }
                setTimeout(function () {
                   if (isEdit === '1') {
-                     window.location.href = '/order';
+                     window.location.href = '/order/list';
                   } else {
                      window.location.href = $('#pos_base_url').val() || '/pos-2';
                   }
@@ -4786,16 +4792,102 @@
          })
    })
 
+   function escapePayHtml(val) {
+      return String(val === null || val === undefined ? '' : val)
+         .replace(/&/g, '&amp;')
+         .replace(/</g, '&lt;')
+         .replace(/>/g, '&gt;')
+         .replace(/"/g, '&quot;')
+         .replace(/'/g, '&#39;');
+   }
+
+   function fmtPosPayCurrency(amount) {
+      var num = Number(amount) || 0;
+      var sym = $('input[name="sym"]').val() || '$';
+      var pls = String($('input[name="pls"]').val() || '0');
+      return pls === '1' ? (num.toFixed(2) + ' ' + sym) : (sym + num.toFixed(2));
+   }
+
+   function renderPosEditPaymentHistory(history) {
+      var list = Array.isArray(history) ? history : [];
+      var activeCount = list.filter(function (p) { return !p.is_voided; }).length;
+      $('#posEditPaymentHistoryCount').text(activeCount + (activeCount === 1 ? ' Payment' : ' Payments'));
+      var $tbody = $('#posEditPaymentHistoryBody');
+      if (!$tbody.length) return;
+      if (list.length === 0) {
+         $tbody.html('<tr><td colspan="5" class="text-center text-muted py-3">No payments recorded yet.</td></tr>');
+         return;
+      }
+      var rowsHtml = list.map(function (p) {
+         var refNote = [p.reference_number ? ('Ref: ' + p.reference_number) : '', p.note || ''].filter(Boolean).join(' • ');
+         var rowCls = p.is_voided ? 'text-muted text-decoration-line-through opacity-75' : '';
+         var voidTag = p.is_voided
+            ? ' <span class="badge bg-danger-subtle text-danger border fs-10 ms-1 text-decoration-none">Voided</span>'
+            : '';
+         return (
+            '<tr class="' + rowCls + '">' +
+            '<td class="ps-3 text-nowrap">' + escapePayHtml(p.payment_date_formatted || p.payment_date || '—') + '</td>' +
+            '<td><span class="badge bg-primary-subtle text-primary border fs-10">' + escapePayHtml(p.payment_method || p.ac_name || 'Payment') + '</span>' + voidTag + '</td>' +
+            '<td class="text-truncate" style="max-width: 180px;" title="' + escapePayHtml(refNote || p.void_reason || '') + '">' + escapePayHtml(refNote || '—') + '</td>' +
+            '<td class="text-end fw-semibold ' + (p.is_voided ? 'text-muted' : 'text-success') + '">' + escapePayHtml(fmtPosPayCurrency(p.payment_amount)) + '</td>' +
+            '<td class="text-end pe-3 fw-semibold">' + (p.balance_after !== null && p.balance_after !== undefined ? escapePayHtml(fmtPosPayCurrency(p.balance_after)) : '—') + '</td>' +
+            '</tr>'
+         );
+      }).join('');
+      $tbody.html(rowsHtml);
+   }
+
+   function recalcEditPosPaymentModal() {
+      var hidden_disc = Number($('#edit_POS_extra_discount_order_hidden').val()) || 0;
+      var disc = Number($('input[name=extradiscount]').val()) || 0;
+      var gross = Number($('#POS_gross_order').val()) || 0;
+      var prevPaid = Number($('#edit_POS_previous_paid_hidden').val()) || 0;
+      var newPay = Number($('#edit_paid_amount').val()) || 0;
+      var sub_total = Number($('#POS_subtotal_order').val()) || Number($('input[name=sub]').val()) || 0;
+      var newGross = Math.max(0, Number((gross - disc + hidden_disc).toFixed(2)));
+      var remainingBeforePay = Math.max(0, Number((newGross - prevPaid).toFixed(2)));
+      var remainingAfterPay = Number((newGross - prevPaid - newPay).toFixed(2));
+
+      $('#payment_grosstotal').html(newGross.toFixed(2));
+      $('#edit_payment_already_paid').text(fmtPosPayCurrency(prevPaid));
+      $('#edit_payment_new_amount').text(fmtPosPayCurrency(newPay));
+      $('#edit_paid_amount').attr('max', remainingBeforePay.toFixed(2));
+      $('#POS_total_balance').html(Math.max(0, remainingAfterPay).toFixed(2));
+      $('#btn_edit_pos_pay_remaining').prop('disabled', remainingBeforePay <= 0.009);
+
+      if (disc > sub_total) {
+         $('#POS_worning').html('Discount Amount Cannot Be Greater Than Sub-Total Amount');
+         $('#POS_worning_paid').html('');
+         $('#edit_cart_submit_for_order, #edit_modal_print_btn').prop('disabled', true);
+      } else if (newGross < prevPaid - 0.009) {
+         $('#POS_worning').html('Order Total Cannot Be Less Than Already Paid Amount (' + fmtPosPayCurrency(prevPaid) + ')');
+         $('#POS_worning_paid').html('');
+         $('#edit_cart_submit_for_order, #edit_modal_print_btn').prop('disabled', true);
+      } else if (newPay < 0) {
+         $('#POS_worning').html('');
+         $('#POS_worning_paid').html('New Payment Amount Cannot Be Negative');
+         $('#edit_cart_submit_for_order, #edit_modal_print_btn').prop('disabled', true);
+      } else if (newPay > remainingBeforePay + 0.009) {
+         $('#POS_worning').html('');
+         $('#POS_worning_paid').html('New Payment Cannot Exceed Remaining Balance (' + fmtPosPayCurrency(remainingBeforePay) + ')');
+         $('#edit_cart_submit_for_order, #edit_modal_print_btn').prop('disabled', true);
+      } else {
+         $('#POS_worning').html('');
+         $('#POS_worning_paid').html('');
+         $('#edit_cart_submit_for_order, #edit_modal_print_btn').prop('disabled', false);
+      }
+   }
+
    $(document).on("click", '#edit_POS_payment_model_show', function () {
-      var customer = $('#customer_id').val()
-      var order_id = $('#order_id').val()
-      var serviselength = $('#POS_service_added_list tr').length
+      var customer = $('#customer_id').val() || $('#single-select').val();
+      var order_id = $('#order_id').val() || $('#edit_modal_order_id').val();
+      var serviselength = $('#POS_service_added_list tr').length;
       var editCurrentOrderType = $('#edit_pos_order_type').val() || 'Counter & Counter';
       var isRoutePickup = isPosRoutePickup(editCurrentOrderType);
 
       var baseUrl = window.location.origin;
       if (!customer) {
-         toastr.warning('Please Select Coustomer')
+         toastr.warning('Please Select Customer')
       } else {
          $.ajax({
             type: 'POST',
@@ -4804,7 +4896,7 @@
             data: { customer, order_id },
             success: function (res) {
                $('#POS_payment_type_list').html('<option value="0" disabled>Choose Payment Type</option>');
-               var selectedPayType = (res.order_date && res.order_date.payment_data) || res.default_payment_type;
+               var selectedPayType = res.default_payment_type || '';
                $.each(res.payment, function (index, value) {
                   var isSelected = (selectedPayType && (String(value.id) === String(selectedPayType) || String(value.ac_name).toLowerCase() === String(selectedPayType).toLowerCase())) ? ' selected' : '';
                   $('#POS_payment_type_list').append('<option value="' + value.id + '"' + isSelected + '>' + value.ac_name + '</option>');
@@ -4812,7 +4904,7 @@
                if (selectedPayType) {
                   $('#POS_payment_type_list').val(selectedPayType);
                }
-               $("#POS_payment_type_list").prop('required', true);
+               $("#POS_payment_type_list").prop('required', false);
                $('.default-select').selectpicker('refresh');
                let editOrderDateMin = $('#edit_POS_order_date').val() || new Date(res.order_date.order_date).toLocaleDateString('en-CA');
                let editChosenReady = $('#edit_POS_ready_date').val() || (res.order_date.ready_date ? new Date(res.order_date.ready_date).toLocaleDateString('en-CA') : new Date(res.order_date.delivery_date).toLocaleDateString('en-CA'));
@@ -4845,36 +4937,55 @@
                  $('#edit_pos_discount_prefix').text(initEditSym);
                  $('#edit_payment_extradiscount_percent_info').text('');
                  var initEditDisc = Number(res.order_date.extra_discount) || 0;
+                 var prevPaidNum = Number(res.order_date.paid_amount) || 0;
                  $('input[name=extradiscount]').val(initEditDisc);
                  $('#edit_POS_extra_discount_order').val(initEditDisc > 0 ? initEditDisc : '');
                  $('#edit_POS_extra_discount_order_hidden').val(initEditDisc);
-                $('input[name=paid_amount]').val(res.order_date.paid_amount)
-                $('input[name=note]').val(res.order_date.notes)
-                $('input[name=reference_number]').val(res.order_date.reference_number || '')
+                 $('#edit_POS_previous_paid_hidden').val(prevPaidNum.toFixed(2));
+                 $('#edit_paid_amount').val('0');
+                 $('#edit_POS_payment_note').val('');
+                 $('input[name=note]').val(res.order_date.note || res.order_date.notes || '');
+                 $('input[name=reference_number]').val('');
 
-
-               $('#payment_grosstotal').html(res.order_date.gross_total.toFixed(2))
-               $('#POS_gross_order').val(res.order_date.gross_total.toFixed(2))
-               $('#POS_subtotal_order').val(res.order_date.sub_total.toFixed(2))
+               $('#payment_grosstotal').html((Number(res.order_date.gross_total) || 0).toFixed(2));
+               $('#POS_gross_order').val((Number(res.order_date.gross_total) || 0).toFixed(2));
+               $('#POS_subtotal_order').val((Number(res.order_date.sub_total) || 0).toFixed(2));
                var showAddonOnPosEdit = $('#pos_show_addon_total').val() === '1';
                var editSubNum = Number(res.order_date.sub_total) || 0;
                var editAddonNum = Number(res.order_date.addon_price) || 0;
-               $('#payment_subtotal').html((showAddonOnPosEdit ? editSubNum : (editSubNum + editAddonNum)).toFixed(2))
-               $('#payment_addons').html(editAddonNum.toFixed(2))
+               $('#payment_subtotal').html((showAddonOnPosEdit ? editSubNum : (editSubNum + editAddonNum)).toFixed(2));
+               $('#payment_addons').html(editAddonNum.toFixed(2));
                $('.pos-payment-addon-row').toggleClass('d-none', !showAddonOnPosEdit);
-               $('#payment_coupondiscount').html(res.order_date.coupon_discount.toFixed(2))
-               $('#payment_text_amount').html(res.order_date.tax_amount.toFixed(2))
-               $('#payment_extradiscount').html(res.order_date.extra_discount.toFixed(2))
-               $('#payment_text_perdent').html(' (' + res.order_date.tax + ' %)')
-               $('#POS_total_balance').html(res.order_date.balance_amount.toFixed(2))
+               $('#payment_coupondiscount').html((Number(res.order_date.coupon_discount) || 0).toFixed(2));
+               $('#payment_text_amount').html((Number(res.order_date.tax_amount) || 0).toFixed(2));
+               $('#payment_extradiscount').html(initEditDisc.toFixed(2));
+               $('#payment_text_perdent').html(' (' + (res.order_date.tax || 0) + ' %)');
 
-               $('#edit_paid_amount').attr('max', (res.order_date.gross_total))
+               renderPosEditPaymentHistory(res.payment_history || []);
+               recalcEditPosPaymentModal();
                paymentcurrency();
                $('#POS_payment_model').modal('show');
             }
          })
       }
    })
+
+   $(document).on('click', '#btn_pos_pay_full', function () {
+      var disc = Number($('input[name=extradiscount]').val()) || 0;
+      var gross = Number($('#POS_gross_order').val()) || 0;
+      var newGross = Math.max(0, Number((gross - disc).toFixed(2)));
+      $('#paid_amount').val(newGross.toFixed(2)).trigger('input');
+   });
+
+   $(document).on('click', '#btn_edit_pos_pay_remaining', function () {
+      var hidden_disc = Number($('#edit_POS_extra_discount_order_hidden').val()) || 0;
+      var disc = Number($('input[name=extradiscount]').val()) || 0;
+      var gross = Number($('#POS_gross_order').val()) || 0;
+      var prevPaid = Number($('#edit_POS_previous_paid_hidden').val()) || 0;
+      var newGross = Math.max(0, Number((gross - disc + hidden_disc).toFixed(2)));
+      var remaining = Math.max(0, Number((newGross - prevPaid).toFixed(2)));
+      $('#edit_paid_amount').val(remaining.toFixed(2)).trigger('input');
+   });
 
 
 
@@ -4998,23 +5109,7 @@
 
        $('input[name=extradiscount]').val(disc);
        $('#payment_extradiscount').html(disc.toFixed(2));
-
-       var newGross = Math.max(0, gross - disc + hidden_disc);
-       $('#payment_grosstotal').html(newGross.toFixed(2));
-       $('#edit_paid_amount').attr('max', newGross.toFixed(2));
-       $('#POS_total_balance').html((newGross - paid).toFixed(2));
-
-       if (disc > sub_total) {
-          $('#POS_worning').html('Discount Amount Cannot Be Greater Than Sub-Total Amount');
-          $('#edit_cart_submit_for_order').prop('disabled', true);
-       } else if (paid > newGross) {
-          $('#POS_worning_paid').html('Paid Amount Cannot Be Greater Than Total Amount');
-          $('#edit_cart_submit_for_order').prop('disabled', true);
-       } else {
-          $('#POS_worning_paid').html('');
-          $('#POS_worning').html('');
-          $('#edit_cart_submit_for_order').prop('disabled', false);
-       }
+       recalcEditPosPaymentModal();
        extracurrency();
     });
 
@@ -5045,33 +5140,68 @@
     });
 
     $(document).on('input', '#edit_paid_amount', function () {
-       var hidden_disc = Number($('#edit_POS_extra_discount_order_hidden').val()) || 0;
-       var disc = Number($('input[name=extradiscount]').val()) || 0;
-       var gross = Number($('#POS_gross_order').val()) || 0;
-       var paid = Number($('input[name=paid_amount]').val()) || 0;
-       var sub_total = Number($('#POS_subtotal_order').val()) || Number($('input[name=sub]').val()) || 0;
-       var newGross = Math.max(0, gross - disc + hidden_disc);
-
-       $('#POS_total_balance').html((newGross - paid).toFixed(2));
-
-       if (paid > newGross) {
-          $('#POS_worning_paid').html('Paid Amount Cannot Be Greater Than Total Amount');
-          $('#edit_cart_submit_for_order').prop('disabled', true);
-       } else if (disc > sub_total) {
-          $('#POS_worning').html('Discount Amount Cannot Be Greater Than Sub-Total Amount');
-          $('#edit_cart_submit_for_order').prop('disabled', true);
-       } else if (paid < 0) {
-          $('#POS_worning_paid').html('Paid Amount Cannot Be Negative');
-          $('#edit_cart_submit_for_order').prop('disabled', true);
-       } else {
-          $('#POS_worning_paid').html('');
-          $('#POS_worning').html('');
-          $('#edit_cart_submit_for_order').prop('disabled', false);
-       }
+       recalcEditPosPaymentModal();
        payamucurrency();
     });
 
 
+
+   function formatPosSavedAmount(val) {
+      var num = Number(val) || 0;
+      var sym = $('input[name="sym"]').val() || '$';
+      var pls = String($('input[name="pls"]').val() || '0');
+      return pls === '1' ? (num.toFixed(2) + ' ' + sym) : (sym + num.toFixed(2));
+   }
+
+   function showPosOrderSavedModal(res, isEditUpdate) {
+      var ord = (res && res.order) ? res.order : {};
+      var cust = (res && res.customer) ? res.customer : {};
+      var orderNo = ord.order_id || $('#pos_order_id').val() || '';
+      var custName = '';
+      if (cust.last_name && cust.first_name) {
+         custName = cust.last_name + ', ' + cust.first_name;
+      } else if (cust.name) {
+         custName = cust.name;
+      } else {
+         custName = $('#pos_customer_display_input').val() || 'Customer';
+      }
+
+      $('#posOrderSavedTitle').text(isEditUpdate ? 'Order Updated Successfully' : 'Order Saved Successfully');
+      $('#posOrderSavedSubtitle').text(
+         isEditUpdate
+            ? 'Your order changes and payment details have been saved.'
+            : 'The order has been saved and is ready in the system.'
+      );
+      $('#posOrderSavedOrderNo').text(orderNo ? ('#' + orderNo) : '—');
+      $('#posOrderSavedCustomer').text(custName || '—');
+      $('#posOrderSavedTotal').text(formatPosSavedAmount(ord.gross_total));
+      $('#posOrderSavedPaid').text(formatPosSavedAmount(ord.paid_amount));
+      $('#posOrderSavedBalance').text(formatPosSavedAmount(ord.balance_amount));
+
+      var newOrderUrl = $('#pos_base_url').val() || '/pos-2';
+      $('#btnPosOrderSavedNewOrder').attr('href', newOrderUrl);
+
+      var openSavedModal = function () {
+         var savedEl = document.getElementById('posOrderSavedModal');
+         if (savedEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(savedEl, { backdrop: 'static', keyboard: false }).show();
+         } else if (savedEl) {
+            $('#posOrderSavedModal').modal('show');
+         }
+      };
+
+      var payEl = document.getElementById('POS_payment_model');
+      if (payEl && $(payEl).hasClass('show')) {
+         $(payEl).one('hidden.bs.modal', function () {
+            openSavedModal();
+         });
+         var payInst = (typeof bootstrap !== 'undefined' && bootstrap.Modal) ? bootstrap.Modal.getInstance(payEl) : null;
+         if (payInst) payInst.hide();
+         else $(payEl).modal('hide');
+      } else {
+         openSavedModal();
+      }
+   }
 
    $("#cart_submit_for_order").click(function (e) {
       e.preventDefault();
@@ -5107,125 +5237,28 @@
          return document.getElementById("POS_worning").innerHTML = "Enter Delivery Date";
       }
 
+      var $btn = $(this);
+      var origBtnHtml = $btn.html();
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
+
       var $posForm = $('#pyment_POS_cart').length ? $('#pyment_POS_cart') : $('#posprintform');
       $.ajax({
          type: 'POST',
          url: baseUrl + "/admin/order",
          data: $posForm.serialize(),
          success: function (res) {
-            $('#POS_payment_model').modal('hide');
-            toastr.success('Order Success fully Save')
-
-            if (res.order.customer_id != 0) {
-
-               // $('#invoice_header').html('<h3 class="text-uppercase">'+res.shope.name+'</h3>'+
-               //                                  '<h6>Phone : '+res.shope.mobile_number+'</h6>'+
-               //                                  '<h6>Email : '+res.shope.store_email+'</h6>')
-
-               $('#shop_name').html(' ' + res.shope.name + '')
-               $('#shop_no').html(' : ' + res.shope.mobile_number + '')
-               $('#shop_email').html(' : ' + res.shope.store_email + '')
-
-               $('#invoice_order_id').html(' : ' + res.order.order_id + '')
-
-               $('#invoice_order_date').html(' ' + new Date(res.order.order_date).toLocaleDateString('en-CA') + '')
-               $('#invoice_delivery_date').html(' : ' + new Date(res.order.delivery_date).toLocaleDateString('en-CA'));
-
-               $('#invoice_item').html('');
-               $.each(res.cartservice, function (index, value) {
-
-                  $('#invoice_item').append('<tr>' +
-                     ' <td>' + Number(index + 1) + '</td>' +
-                     ' <td>' +
-                     '   <h5 class="mb-0">' + value.service_name + '</h5>' +
-                     '   <span class="mb-0 fs-6">[' + value.service_type_name + '] </span> <br>' +
-                     '</td>' +
-                     '<td> ' + value.service_quntity + ' </td>' +
-                     '<td class="invosymbol">' + value.service_type_price.toFixed(2) + '</td>' +
-                     '</tr>')
-               })
-
-               if (res.addonslist.length < 1) {
-                  $('#POS_addon_invoice_item').addClass('d-none')
-               }
-               $('#addon_item').html('');
-               $.each(res.addonslist, function (index, value) {
-
-                  $('#addon_item').append('<tr>' +
-                     ' <td>' + Number(index + 1) + '</td>' +
-                     '<td> ' + value.name + ' </td>' +
-                     '<td class="invosymbol">' + value.price.toFixed(2) + '</td>' +
-                     '</tr>')
-               })
-
-
-
-               $('#invoice_price').html(res.order.sub_total.toFixed(2));
-               $('#invoice_addon').html(res.order.addon_price.toFixed(2));
-               $('#invoice_tax').html(res.order.tax_amount.toFixed(2));
-               $('#invoice_Discount').html(res.order.extra_discount.toFixed(2));
-               $('#invoice_Coupon').html(res.order.coupon_discount.toFixed(2));
-               $('#invoice_gross').html(res.order.gross_total.toFixed(2));
-
-               $('#invoice_paid_method').html(' ' + res.paymenttype);
-               $('#invoice_paid_amount').html(' ' + res.order.paid_amount.toFixed(2));
-               $('#invoice_due_amount').html(' ' + res.order.balance_amount.toFixed(2));
-
-               $('#invoice_Name_customer').html(res.customer.name);
-               $('#invoice_Number_customer').html(res.customer.number);
-               $('#invoice_Email_customer').html(res.customer.email);
-               const custAddrParts = [res.customer.address, res.customer.city, res.customer.state, res.customer.zipcode].filter(Boolean);
-               $('#invoice_Address_customer').html(custAddrParts.length > 0 ? custAddrParts.join(', ') : (res.customer.address || ''));
-               $('#invoice_Tax_customer').html(res.customer.taxnumber);
-
-
-
-               $('#order_note').html(res.order.note);
-
-               window.currentPosInvoiceOrderId = res.order ? res.order.id : null;
-               window.currentPosNotificationResult = res.notificationResult || null;
-
-               const $commBanner = $('#pos_invoice_comm_banner');
-               const $commIcon = $('#pos_invoice_comm_icon');
-               const $commText = $('#pos_invoice_comm_text');
-               const $commBadge = $('#pos_invoice_comm_badge');
-
-               if ($commBanner.length && res.notificationResult) {
-                  const nr = res.notificationResult;
-                  $commBanner.removeClass('d-none alert-success alert-warning alert-info alert-secondary');
-                  if (nr.sent) {
-                     $commBanner.addClass('alert-success');
-                     $commIcon.attr('class', 'fa fa-check-circle text-success');
-                     $commText.text('Invoice automatically sent via ' + (nr.channel || '').toUpperCase() + ' to ' + (nr.recipient || 'customer'));
-                     $commBadge.attr('class', 'badge bg-success').text('Auto-Sent');
-                     if (typeof toastr !== 'undefined') {
-                        toastr.info('Invoice auto-sent via ' + (nr.channel || '').toUpperCase());
-                     }
-                  } else if (nr.skipped) {
-                     $commBanner.addClass('alert-info');
-                     $commIcon.attr('class', 'fa fa-info-circle text-info');
-                     let skipMsg = 'Electronic auto-send skipped';
-                     if (nr.reason === 'preference_is_print') skipMsg = 'Customer preference is Print — invoice ready for printing';
-                     else if (nr.reason === 'preference_not_set') skipMsg = 'Customer preference not set — print invoice or pick a channel below';
-                     else if (nr.reason === 'auto_send_disabled_at_checkout') skipMsg = 'Auto-send was toggled off at checkout';
-                     $commText.text(skipMsg);
-                     $commBadge.attr('class', 'badge bg-secondary').text('Print Only');
-                  } else if (nr.error) {
-                     $commBanner.addClass('alert-warning');
-                     $commIcon.attr('class', 'fa fa-exclamation-triangle text-warning');
-                     $commText.text('Auto-send notice: ' + nr.error);
-                     $commBadge.attr('class', 'badge bg-warning text-dark').text('Not Sent');
-                  }
-               }
-
-               $('#invoice').modal('show');
-               invocurrency()
-
+            $btn.prop('disabled', false).html(origBtnHtml);
+            if (typeof toastr !== 'undefined') {
+               toastr.success('Order saved successfully');
+            }
+            if ($('#posOrderSavedModal').length) {
+               showPosOrderSavedModal(res, false);
             } else {
-               location.reload();
+               window.location.href = $('#pos_base_url').val() || '/pos-2';
             }
          },
          error: function (xhr) {
+            $btn.prop('disabled', false).html(origBtnHtml);
             var errMsg = (xhr && xhr.responseJSON && xhr.responseJSON.message)
                ? xhr.responseJSON.message
                : 'Error saving order. Please select a customer and try again.';
@@ -5260,20 +5293,34 @@
          return document.getElementById("POS_worning").innerHTML = "Enter Delivery Date";
       }
 
+      var $btn = $(this);
+      var origBtnHtml = $btn.html();
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
+
       $.ajax({
          type: 'POST',
          url: baseUrl + "/admin/edit_order",
          data: $('#pyment_POS_cart').serialize(),
          success: function (res) {
-            $('#POS_payment_model').modal('hide');
-            toastr.success('Order successfully updated');
-            var targetId = (res && res.order && res.order.id) ? res.order.id : ($('#pos_order_id').val() || $('input[name=order_id]').val());
-            setTimeout(function () {
-               window.location.href = baseUrl + "/order/view/" + targetId;
-            }, 600);
+            $btn.prop('disabled', false).html(origBtnHtml);
+            if (typeof toastr !== 'undefined') {
+               toastr.success('Order successfully updated');
+            }
+            if ($('#posOrderSavedModal').length) {
+               showPosOrderSavedModal(res, true);
+            } else {
+               var targetId = (res && res.order && res.order.id) ? res.order.id : ($('#pos_order_id').val() || $('input[name=order_id]').val());
+               setTimeout(function () {
+                  window.location.href = baseUrl + "/order/view/" + targetId;
+               }, 600);
+            }
          },
-         error: function (err) {
-            toastr.error('Failed to update order');
+         error: function (xhr) {
+            $btn.prop('disabled', false).html(origBtnHtml);
+            var errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error))
+               ? (xhr.responseJSON.message || xhr.responseJSON.error)
+               : 'Failed to update order';
+            toastr.error(errMsg);
          }
       });
    });
@@ -5293,8 +5340,11 @@
                window.location.href = baseUrl + "/order/view/" + order_id;
             }, 600);
          },
-         error: function (err) {
-            toastr.error('Failed to save order changes');
+         error: function (xhr) {
+            var errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error))
+               ? (xhr.responseJSON.message || xhr.responseJSON.error)
+               : 'Failed to save order changes';
+            toastr.error(errMsg);
          }
       });
    });
@@ -5317,9 +5367,12 @@
                window.location.href = baseUrl + "/admin/posprint?id=" + encodeURIComponent(order_id);
             }, 300);
          },
-         error: function (err) {
+         error: function (xhr) {
             $btn.prop('disabled', false).html('<i class="fa fa-print me-1"></i><span>Print</span>');
-            toastr.error('Failed to save order changes');
+            var errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error))
+               ? (xhr.responseJSON.message || xhr.responseJSON.error)
+               : 'Failed to save order changes';
+            toastr.error(errMsg);
          }
       });
    });
@@ -5356,9 +5409,12 @@
                window.location.href = baseUrl + "/admin/posprint?id=" + encodeURIComponent(targetId);
             }, 300);
          },
-         error: function (err) {
+         error: function (xhr) {
             $btn.prop('disabled', false).html('<i class="fa fa-print me-2"></i>Print');
-            toastr.error('Failed to update order');
+            var errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error))
+               ? (xhr.responseJSON.message || xhr.responseJSON.error)
+               : 'Failed to update order';
+            toastr.error(errMsg);
          }
       });
    });
@@ -5400,153 +5456,189 @@
 
 
    async function changeOrderStatus(statusid, orderid) {
-
       var baseUrl = window.location.origin;
       $.ajax({
          type: 'GET',
          url: baseUrl + "/order/changestatus/" + statusid + ',' + orderid,
          dataType: 'json',
          success: function (res) {
-            if (res.status == "error") {
-               toastr.error(res.messge)
-            } else if (res.status == "success") {
-               toastr.success(res.messge)
-
+            var msg = (res && (res.message || res.messge)) || '';
+            if (res && res.status == "error") {
+               toastr.error(msg || 'Unable to change order status.');
+            } else if (res && res.status == "success") {
+               toastr.success(msg || 'Order status changed.');
                setTimeout(() => {
-                  location.reload()
-               }, 1000)
+                  location.reload();
+               }, 800);
+            } else {
+               toastr.error(msg || 'Unexpected response while changing order status.');
             }
-
+         },
+         error: function (xhr) {
+            var errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.messge))
+               ? (xhr.responseJSON.message || xhr.responseJSON.messge)
+               : 'Failed to change order status. Please try again.';
+            toastr.error(errMsg);
          }
-      })
+      });
    }
 
 
    async function open_patment_model(orderid) {
-
-
       var baseUrl = window.location.origin;
+      function escHtml(v) {
+         return String(v === null || v === undefined ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+      }
+
       $.ajax({
          type: 'GET',
          url: baseUrl + "/order/paymodel/" + orderid,
          dataType: 'json',
          success: function (res) {
+            var ord = res.order || {};
+            var cust = res.customer || { name: 'Unknown Customer' };
+            var grossVal = Number(ord.gross_total) || 0;
+            var paidVal = Number(ord.paid_amount) || 0;
+            var balVal = Math.max(0, Number(ord.balance_amount) || 0);
+            var history = Array.isArray(res.payment_history) ? res.payment_history : [];
 
+            var historyHtml = '';
+            if (history.length > 0) {
+               var items = history.map(function (p) {
+                  return '<div class="d-flex justify-content-between align-items-center py-1 border-bottom small">' +
+                     '<span><span class="badge bg-primary-subtle text-primary border me-1">' + escHtml(p.payment_method || p.ac_name || 'Payment') + '</span>' +
+                     '<span class="text-muted">' + escHtml(p.payment_date_formatted || '') + '</span></span>' +
+                     '<strong class="text-success invosymbol">' + (Number(p.payment_amount) || 0).toFixed(2) + '</strong>' +
+                     '</div>';
+               }).join('');
+               historyHtml =
+                  '<div class="mb-3 p-2 rounded border bg-light-subtle">' +
+                  '<div class="small fw-semibold text-muted mb-1"><i class="fa fa-history me-1"></i>Prior Payments (' + history.length + ')</div>' +
+                  items +
+                  '</div>';
+            }
 
-            $('#orderlistpaymentmodel').html('<form id="add_order_payment"  method="post" class="need-validation"><div class="row g-2 align-items-center">' +
-               '<div class=" col-12">' +
-
-               '<div class="row mb-50 align-items-center">' +
-               ' <div class="col text-sm">Customer Name:</div>' +
-               '<div class="col-auto text-sm">' + res.customer.name + '</div>' +
+            $('#orderlistpaymentmodel').html(
+               '<form id="add_order_payment" method="post" class="need-validation">' +
+               '<div class="card border shadow-none mb-3"><div class="card-body p-3 small">' +
+               '<div class="d-flex justify-content-between mb-1"><span class="text-muted">Customer:</span><strong>' + escHtml(cust.name || 'Unknown Customer') + '</strong></div>' +
+               '<div class="d-flex justify-content-between mb-1"><span class="text-muted">Order ID:</span><strong>#' + escHtml(ord.order_id || '') + '</strong></div>' +
+               '<div class="d-flex justify-content-between mb-2"><span class="text-muted">Order Date:</span><span>' + (ord.order_date ? new Date(ord.order_date).toLocaleDateString('en-CA') : '-') + '</span></div>' +
+               '<div class="row g-2 text-center border-top pt-2">' +
+               '<div class="col-4"><div class="text-muted small">Total</div><div class="fw-bold invosymbol">' + grossVal.toFixed(2) + '</div></div>' +
+               '<div class="col-4 border-start border-end"><div class="text-muted small">Paid</div><div class="fw-bold text-success invosymbol">' + paidVal.toFixed(2) + '</div></div>' +
+               '<div class="col-4"><div class="text-muted small">Balance</div><div class="fw-bold text-danger invosymbol">' + balVal.toFixed(2) + '</div></div>' +
+               '</div></div></div>' +
+               historyHtml +
+               '<input type="hidden" name="orderid" value="' + escHtml(ord.id) + '">' +
+               '<input type="hidden" name="balan" value="' + balVal.toFixed(2) + '">' +
+               '<input type="hidden" name="source" value="order_list">' +
+               '<div class="row g-3">' +
+               '<div class="col-md-6">' +
+               '<div class="d-flex align-items-center justify-content-between mb-1">' +
+               '<label class="form-label fw-semibold mb-0" for="ol_paid_amount_input">Payment Amount <span class="text-danger">*</span></label>' +
+               '<button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold" id="btn_ol_pay_full">Pay Full</button>' +
                '</div>' +
-
-               '<div class="row mb-50 align-items-center">' +
-               '<div class="col text-sm">Order ID: </div>' +
-               '<div class="col-auto text-sm">' + res.order.order_id + '</div>' +
+               '<input type="number" class="form-control" id="ol_paid_amount_input" name="paid" placeholder="0.00" min="0.01" max="' + balVal.toFixed(2) + '" step="0.01" value="' + balVal.toFixed(2) + '" required>' +
+               '<small class="text-muted">Remaining after payment: <strong id="ol_balance_after_preview" class="text-success">0.00</strong></small>' +
                '</div>' +
-
-               '<div class="row mb-50 align-items-center">' +
-               '<div class="col text-sm">Order Date: </div>' +
-               '<div class="col-auto text-sm">' + new Date(res.order.order_date).toLocaleDateString('en-CA') + '</div>' +
+               '<div class="col-md-6">' +
+               '<label class="form-label fw-semibold" for="payment">Payment Method <span class="text-danger">*</span></label>' +
+               '<select class="form-select" name="payment" id="payment" required>' +
+               '<option value="" disabled>Choose Payment Type</option>' +
+               '</select>' +
                '</div>' +
-
-               '<div class="row mb-50 align-items-center">' +
-               '<div class="col text-sm"> Delivery Date:</div>' +
-               '<div class="col-auto text-sm">' + new Date(res.order.delivery_date).toLocaleDateString('en-CA') + '</div>' +
+               '<div class="col-md-6">' +
+               '<label class="form-label fw-semibold" for="ol_ref_input">Reference # <span class="text-muted fw-normal">(Optional)</span></label>' +
+               '<input type="text" class="form-control" id="ol_ref_input" name="reference_number" placeholder="Txn / Card / Check #">' +
                '</div>' +
-
-               '<hr>' +
-
-               '<div class="row mb-50 align-items-center">' +
-               '<div class="col text-sm"> Order Amount:</div>' +
-               '<div class="col-auto text-sm invosymbol">' + res.order.gross_total.toFixed(2) + '</div>' +
-               '</div>' +
-
-               '<div class="row mb-50 align-items-center">' +
-               '<div class="col text-sm">Paid Amount:</div>' +
-               '<div class="col-auto text-sm invosymbol">' + res.order.paid_amount.toFixed(2) + '</div>' +
-               '</div>' +
-
-               '<hr>' +
-
-               '<div class="row align-items-center">' +
-               '<div class="col text-sm">Balance:</div>' +
-               '<div class="col-auto text-sm invosymbol">' + res.order.balance_amount.toFixed(2) + '</div>' +
-               '</div>' +
-
-               '<hr>' +
-
-               ' <div class="row align-items-center">' +
-               '<div class="col-md-6 mb-1">' +
-               '<label class="form-label">Paid Amount</label>' +
-               '<input type="flot" class="form-control" placeholder="Enter Amount" name="paid" value="0">' +
-               '<input type="hidden"  name="orderid" value="' + res.order.id + '">' +
-               '<input type="hidden"  name="balan" value="' + res.order.balance_amount + '">' +
-               '</div>' +
-               '<div class="col-md-6 mb-1">' +
-               '<label class="form-label">Payment Type</label>' +
-               ' <select class="form-control wide" name="payment" id="payment">' +
-               ' <option value  disabled>Choose Payment Type</option>' +
-               ' </select>' +
+               '<div class="col-md-6">' +
+               '<label class="form-label fw-semibold" for="ol_note_input">Payment Note <span class="text-muted fw-normal">(Optional)</span></label>' +
+               '<input type="text" class="form-control" id="ol_note_input" name="note" placeholder="e.g. Partial payment">' +
                '</div>' +
                '</div>' +
-               '</div>' +
-               '</div></form>')
+               '</form>'
+            );
 
-            $.each(res.account, function (index, data) {
-               console.log(data);
-               $('#payment').append('<option value=' + data.id + '>' + data.ac_name + '</option>')
-            })
-            $('.default-select').selectpicker('refresh');
+            $.each(res.account || [], function (index, data) {
+               var sel = (res.default_payment_type && String(data.id) === String(res.default_payment_type)) ? ' selected' : '';
+               $('#payment').append('<option value="' + escHtml(data.id) + '"' + sel + '>' + escHtml(data.ac_name) + '</option>');
+            });
+            if (res.default_payment_type) {
+               $('#payment').val(String(res.default_payment_type));
+            }
+
+            $('#btn_ol_pay_full').off('click').on('click', function () {
+               $('#ol_paid_amount_input').val(balVal.toFixed(2)).trigger('input');
+            });
+            $('#ol_paid_amount_input').off('input').on('input', function () {
+               var v = Number($(this).val()) || 0;
+               var rem = Math.max(0, balVal - v);
+               $('#ol_balance_after_preview')
+                  .text(rem.toFixed(2))
+                  .toggleClass('text-danger', rem > 0.009)
+                  .toggleClass('text-success', rem <= 0.009);
+            });
+
             $('#addpaymentmodel1').modal('show');
-
-            invocurrency()
+            invocurrency();
+         },
+         error: function (xhr) {
+            var errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.messge))
+               ? (xhr.responseJSON.message || xhr.responseJSON.messge)
+               : 'Unable to open payment dialog.';
+            toastr.error(errMsg);
          }
-      })
+      });
    }
 
 
    $('#add_order_payment_submit').click(function (e) {
       e.preventDefault();
 
-      var balance = Number($('input[name=balan]').val())
-      var paid = Number($('input[name=paid]').val())
-      var payment_type = $('#payment').val()
+      var balance = Number($('input[name=balan]').val()) || 0;
+      var paid = Number($('input[name=paid]').val()) || 0;
+      var payment_type = $('#payment').val();
       var baseUrl = window.location.origin;
-      // alert(balance)
-      // alert(paid)
-      // alert(payment_type)
 
+      if (!Number.isFinite(paid) || paid <= 0) {
+         return toastr.warning('Please enter a payment amount greater than 0');
+      }
+      if (paid > balance + 0.009) {
+         return toastr.warning('Payment amount cannot exceed remaining balance (' + balance.toFixed(2) + ')');
+      }
+      if (!payment_type) {
+         return toastr.warning('Please select a payment method / account');
+      }
 
-
-      if (balance < paid) {
-         return toastr.warning('Paid amount is not more then Order Amount')
-      }
-      if (paid > 0) {
-         if (!payment_type) {
-            return toastr.warning('Please Select Payment Type')
-         }
-      }
-      if (paid < 0) {
-         return toastr.warning('Please Select Payment Amount')
-      }
+      var $btn = $(this);
+      var origHtml = $btn.html();
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
 
       $.ajax({
          type: 'POST',
          url: baseUrl + "/order/addpayment",
          data: $('#add_order_payment').serialize(),
+         dataType: 'json',
          success: function (res) {
-            if (res.status == "success") {
-               toastr.success(res.message)
-
-               setTimeout(() => {
-                  location.reload()
-               }, 100)
+            if (res && res.status === "success") {
+               toastr.success(res.message || 'Payment recorded successfully');
+               setTimeout(function () {
+                  location.reload();
+               }, 250);
+            } else {
+               $btn.prop('disabled', false).html(origHtml);
+               toastr.error((res && res.message) || 'Unable to save payment');
             }
+         },
+         error: function (xhr) {
+            $btn.prop('disabled', false).html(origHtml);
+            var msg = (xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Failed to record payment. Please try again.';
+            toastr.error(msg);
          }
-      })
-
+      });
    })
 
 

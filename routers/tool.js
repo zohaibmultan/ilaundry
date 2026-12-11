@@ -1021,53 +1021,16 @@ router.get("/deletestore/:id", auth, async (req, res) => {
       return res.redirect("/tool/storelist");
     }
 
-    // 1. Find all orders belonging to this store
+    // 1. Permanent Order Records Guard: NEVER allow deleting a store that has existing orders
     const storeOrders = await DataFind(
-      `SELECT id, service_list FROM tbl_order WHERE store_id = '${storeId}' OR transferred_from_store_id = '${storeId}'`,
+      `SELECT id FROM tbl_order WHERE store_id = '${storeId}' OR transferred_from_store_id = '${storeId}'`,
     );
     if (storeOrders && storeOrders.length > 0) {
-      const orderIds = storeOrders.map((o) => `'${o.id}'`).join(",");
-
-      // Delete payments for these orders
-      await DataDelete(
-        "tbl_order_payment",
-        `order_id IN (${orderIds})`,
-        req.hostname,
-        req.protocol,
+      req.flash(
+        "error",
+        `Cannot delete this store because it has ${storeOrders.length} permanent order record(s). Order records cannot be deleted; please deactivate the store instead.`,
       );
-
-      // Collect service list item IDs from orders
-      let cartServiceIds = [];
-      storeOrders.forEach((o) => {
-        if (o.service_list && typeof o.service_list === "string") {
-          o.service_list.split(",").forEach((sid) => {
-            const trimmed = sid.trim();
-            if (trimmed && !isNaN(trimmed)) {
-              cartServiceIds.push(trimmed);
-            }
-          });
-        }
-      });
-
-      if (cartServiceIds.length > 0) {
-        const uniqueCartServiceIds = [...new Set(cartServiceIds)]
-          .map((id) => `'${id}'`)
-          .join(",");
-        await DataDelete(
-          "tbl_cart_servicelist",
-          `id IN (${uniqueCartServiceIds})`,
-          req.hostname,
-          req.protocol,
-        );
-      }
-
-      // Delete orders
-      await DataDelete(
-        "tbl_order",
-        `store_id = '${storeId}' OR transferred_from_store_id = '${storeId}'`,
-        req.hostname,
-        req.protocol,
-      );
+      return res.redirect("/tool/storelist");
     }
 
     // 2. Find carts belonging to this store

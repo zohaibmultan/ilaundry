@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta')-%>
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar', { titel: accessdata?.topbardata?.name })-%>
+
+    <div class="content-body">
+        <div class="container-fluid pb-5">
+            <!-- Header & Filter Card -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <h3 class="card-title mb-1 fw-bold d-flex align-items-center">
+                            <i class="fa fa-shield-alt text-success me-2"></i><%= language.Cashier_Audit_Report || 'Cashier Reconciliation & Anti-Theft Audit' %>
+                        </h3>
+                        <small class="text-muted">Reconcile cash &amp; non-cash drawer collections by staff and review flagged voids, price overrides, discounts, and reprints</small>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" id="btnCashAuditRefresh" class="btn btn-sm btn-outline-primary">
+                            <i class="fa fa-sync-alt me-1"></i>Refresh
+                        </button>
+                        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-secondary">
+                            <i class="fa fa-print me-1"></i><%= language.Print || 'Print' %>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Filter Bar -->
+                <div class="card-body p-3 p-md-4 border-bottom bg-light-subtle">
+                    <div class="row g-2 g-lg-3 align-items-end">
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold text-muted mb-1">Start Date</label>
+                            <input type="date" class="form-control form-control-sm" id="auditStartDate" value="<%= startdate %>">
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold text-muted mb-1">End Date</label>
+                            <input type="date" class="form-control form-control-sm" id="auditEndDate" value="<%= enddate %>">
+                        </div>
+                        <% if (isMaster) { %>
+                        <div class="col-12 col-sm-6 col-md-3">
+                            <label class="form-label small fw-semibold text-muted mb-1">Store</label>
+                            <select class="form-select form-select-sm" id="auditStoreSelect">
+                                <option value="0" <%= store == 0 ? 'selected' : '' %>>All Stores</option>
+                                <% (storeList || []).forEach(function(s) { %>
+                                <option value="<%= s.id %>" <%= store == s.id ? 'selected' : '' %>><%= s.name %></option>
+                                <% }); %>
+                            </select>
+                        </div>
+                        <% } else { %>
+                        <input type="hidden" id="auditStoreSelect" value="<%= store %>">
+                        <% } %>
+                        <div class="col-6 col-sm-6 col-md-3">
+                            <label class="form-label small fw-semibold text-muted mb-1">Event Type</label>
+                            <select class="form-select form-select-sm" id="auditEventTypeSelect">
+                                <option value="all">All Events</option>
+                                <option value="payment_collected">Payment Collected</option>
+                                <option value="payment_voided">Payment Voided</option>
+                                <option value="order_void">Order Voided / Deleted</option>
+                                <option value="status_cancelled">Status Cancelled / Returned</option>
+                                <option value="price_override">Item Rate Override</option>
+                                <option value="addon_price_override">Addon Price Override</option>
+                                <option value="manual_discount">Manual Extra Discount</option>
+                                <option value="item_removed">Saved Item Removed</option>
+                                <option value="qty_reduced">Saved Qty Reduced</option>
+                                <option value="invoice_printed">Invoice Printed / Reprinted</option>
+                                <option value="expense_deleted">Expense Deleted &amp; Reversed</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-sm-6 col-md-2">
+                            <label class="form-label small fw-semibold text-muted mb-1">Risk Level</label>
+                            <select class="form-select form-select-sm" id="auditSeveritySelect">
+                                <option value="all">All Levels</option>
+                                <option value="high">High Risk</option>
+                                <option value="warning">Warning</option>
+                                <option value="info">Info</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- KPI Metric Cards -->
+                <div class="card-body p-3 p-md-4">
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-xl-3">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex align-items-center gap-3">
+                                <div class="p-2 rounded-circle bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                    <i class="fa fa-money-bill-wave fs-5"></i>
+                                </div>
+                                <div>
+                                    <h4 class="fw-bold mb-0 text-success symbol" id="audit_kpi_cash">0.00</h4>
+                                    <div class="text-muted small">Cash Collected</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-6 col-xl-3">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex align-items-center gap-3">
+                                <div class="p-2 rounded-circle bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                    <i class="fa fa-credit-card fs-5"></i>
+                                </div>
+                                <div>
+                                    <h4 class="fw-bold mb-0 text-primary symbol" id="audit_kpi_noncash">0.00</h4>
+                                    <div class="text-muted small">Non-Cash Collected</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-6 col-xl-3">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex align-items-center gap-3">
+                                <div class="p-2 rounded-circle bg-warning-subtle text-warning border border-warning-subtle d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                    <i class="fa fa-undo fs-5"></i>
+                                </div>
+                                <div>
+                                    <h4 class="fw-bold mb-0 text-warning symbol" id="audit_kpi_voided_pay">0.00</h4>
+                                    <div class="text-muted small">Voided Payments</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-6 col-xl-3">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex align-items-center gap-3">
+                                <div class="p-2 rounded-circle bg-danger-subtle text-danger border border-danger-subtle d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                    <i class="fa fa-exclamation-triangle fs-5"></i>
+                                </div>
+                                <div>
+                                    <h4 class="fw-bold mb-0 text-danger" id="audit_kpi_high_risk">0</h4>
+                                    <div class="text-muted small">High-Risk Events</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 1: Cashier Drawer Reconciliation Summary -->
+                    <div class="card border rounded-3 mb-4">
+                        <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold">
+                                <i class="fa fa-cash-register text-success me-2"></i>Cashier Drawer Reconciliation (By Staff &amp; Payment Method)
+                            </h6>
+                            <span class="badge bg-info-subtle text-info border border-info-subtle">Compare Cash column against physical register</span>
+                        </div>
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th class="ps-3">Cashier / Staff</th>
+                                            <% if (isMaster) { %><th>Store</th><% } %>
+                                            <th>Payment Method</th>
+                                            <th class="text-center">Active Txns</th>
+                                            <th class="text-end">Collected Total</th>
+                                            <th class="text-center">Voided Txns</th>
+                                            <th class="text-end pe-3">Voided Total</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="cashierReconciliationBody">
+                                        <tr>
+                                            <td colspan="<%= isMaster ? 7 : 6 %>" class="text-center text-muted py-3">Loading reconciliation data...</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 2: Immutable Financial Audit Log -->
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <h6 class="mb-0 fw-bold">
+                            <i class="fa fa-history text-primary me-2"></i>Immutable Financial &amp; Anti-Theft Audit Log
+                        </h6>
+                    </div>
+
+                    <div class="row g-2 mb-3 align-items-center justify-content-between">
+                        <div class="col-12 col-md-6">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
+                                <input class="form-control" type="search" id="dtCashAuditSearch" placeholder="Search order #, staff name, event, or reason...">
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-3 text-md-end">
+                            <select class="form-select form-select-sm d-inline-block w-auto" id="dtCashAuditLength">
+                                <option value="10">10 entries</option>
+                                <option value="25" selected>25 entries</option>
+                                <option value="50">50 entries</option>
+                                <option value="100">100 entries</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table id="report_cash_audit_table" class="table display server-side-dt align-middle w-100">
+                            <thead>
+                                <tr>
+                                    <th>Date &amp; Time</th>
+                                    <th>Store</th>
+                                    <th>Order</th>
+                                    <th>Event</th>
+                                    <th>Risk</th>
+                                    <th>Staff / Actor</th>
+                                    <th class="text-end">Delta</th>
+                                    <th>Details / Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <%- include('templet/footer')-%>
+    <%- include('templet/script')-%>
+
+    <script>
+        (function () {
+            const isMasterView = <%- JSON.stringify(Boolean(isMaster)) %>;
+
+            function esc(str) {
+                if (str === null || str === undefined) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function fmtNum(val) {
+                const n = Number(val);
+                return Number.isFinite(n) ? n.toFixed(2) : '0.00';
+            }
+
+            const EVENT_LABELS = {
+                payment_collected: { label: 'Payment Collected', cls: 'bg-success-subtle text-success border border-success-subtle', icon: 'fa-dollar-sign' },
+                payment_voided: { label: 'Payment Voided', cls: 'bg-danger-subtle text-danger border border-danger-subtle', icon: 'fa-undo' },
+                order_void: { label: 'Order Voided', cls: 'bg-danger-subtle text-danger border border-danger-subtle', icon: 'fa-ban' },
+                status_cancelled: { label: 'Cancelled / Returned', cls: 'bg-danger-subtle text-danger border border-danger-subtle', icon: 'fa-times-circle' },
+                price_override: { label: 'Rate Override', cls: 'bg-warning-subtle text-warning border border-warning-subtle', icon: 'fa-tag' },
+                addon_price_override: { label: 'Addon Override', cls: 'bg-warning-subtle text-warning border border-warning-subtle', icon: 'fa-puzzle-piece' },
+                manual_discount: { label: 'Manual Discount', cls: 'bg-warning-subtle text-warning border border-warning-subtle', icon: 'fa-percent' },
+                item_removed: { label: 'Item Removed', cls: 'bg-danger-subtle text-danger border border-danger-subtle', icon: 'fa-trash-alt' },
+                qty_reduced: { label: 'Qty Reduced', cls: 'bg-warning-subtle text-warning border border-warning-subtle', icon: 'fa-minus-circle' },
+                invoice_printed: { label: 'Invoice Printed', cls: 'bg-info-subtle text-info border border-info-subtle', icon: 'fa-print' },
+                expense_deleted: { label: 'Expense Reversed', cls: 'bg-warning-subtle text-warning border border-warning-subtle', icon: 'fa-receipt' }
+            };
+
+            function renderCashierSummary(rows) {
+                const $tbody = $('#cashierReconciliationBody');
+                const colSpan = isMasterView ? 7 : 6;
+                if (!rows || rows.length === 0) {
+                    $tbody.html(`<tr><td colspan="${colSpan}" class="text-center text-muted py-3">No payments recorded for the selected date range and store.</td></tr>`);
+                    return;
+                }
+                const html = rows.map(function (r) {
+                    const isCash = String(r.method_name || '').toLowerCase().includes('cash');
+                    const methodBadge = isCash
+                        ? '<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="fa fa-money-bill-wave me-1"></i>' + esc(r.method_name) + '</span>'
+                        : '<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="fa fa-credit-card me-1"></i>' + esc(r.method_name) + '</span>';
+                    const voidCell = r.voided_count > 0
+                        ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">' + r.voided_count + '</span>'
+                        : '<span class="text-muted">0</span>';
+                    return `
+                        <tr>
+                            <td class="ps-3 fw-semibold">${esc(r.cashier_name)}</td>
+                            ${isMasterView ? `<td><span class="small text-muted">${esc(r.store_name || '-')}</span></td>` : ''}
+                            <td>${methodBadge}</td>
+                            <td class="text-center"><span class="badge bg-secondary-subtle text-body border">${r.tx_count}</span></td>
+                            <td class="text-end font-monospace fw-bold text-success">${fmtNum(r.collected_total)}</td>
+                            <td class="text-center">${voidCell}</td>
+                            <td class="text-end pe-3 font-monospace ${r.voided_total > 0 ? 'text-danger fw-bold' : 'text-muted'}">${fmtNum(r.voided_total)}</td>
+                        </tr>
+                    `;
+                }).join('');
+                $tbody.html(html);
+            }
+
+            $(document).ready(function () {
+                const columns = [
+                    {
+                        data: 'created_at',
+                        render: function (data) {
+                            if (!data) return '<span class="text-muted">-</span>';
+                            const d = new Date(data);
+                            return `<span class="text-muted text-nowrap small">${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>`;
+                        }
+                    },
+                    {
+                        data: 'store_name',
+                        render: function (data) {
+                            return `<span class="small">${esc(data || 'Store')}</span>`;
+                        }
+                    },
+                    {
+                        data: 'order_code',
+                        render: function (data, type, row) {
+                            if (!data) return '<span class="text-muted">-</span>';
+                            if (row.order_id) {
+                                return `<a href="/order/view/${row.order_id}" class="fw-bold text-primary font-monospace">#${esc(data)}</a>`;
+                            }
+                            return `<span class="fw-bold font-monospace">#${esc(data)}</span>`;
+                        }
+                    },
+                    {
+                        data: 'event_type',
+                        render: function (data) {
+                            const meta = EVENT_LABELS[data] || { label: data || 'Event', cls: 'bg-secondary-subtle text-body border', icon: 'fa-info-circle' };
+                            return `<span class="badge ${meta.cls}"><i class="fa ${meta.icon} me-1"></i>${esc(meta.label)}</span>`;
+                        }
+                    },
+                    {
+                        data: 'severity',
+                        render: function (data) {
+                            const s = String(data || 'info').toLowerCase();
+                            if (s === 'high') {
+                                return '<span class="badge bg-danger text-white">HIGH</span>';
+                            }
+                            if (s === 'warning') {
+                                return '<span class="badge bg-warning text-dark">WARN</span>';
+                            }
+                            return '<span class="badge bg-secondary-subtle text-body border">INFO</span>';
+                        }
+                    },
+                    {
+                        data: 'actor_name',
+                        render: function (data, type, row) {
+                            const role = row.actor_role ? `<div class="text-muted small">${esc(row.actor_role)}</div>` : '';
+                            return `<div class="fw-semibold">${esc(data || 'System')}</div>${role}`;
+                        }
+                    },
+                    {
+                        data: 'amount_delta',
+                        className: 'text-end font-monospace',
+                        render: function (data, type, row) {
+                            if (data === null || data === undefined) {
+                                return '<span class="text-muted">-</span>';
+                            }
+                            const n = Number(data);
+                            const sign = n > 0 ? '+' : '';
+                            const cls = n < 0 ? 'text-danger fw-bold' : (n > 0 ? 'text-success fw-bold' : 'text-muted');
+                            return `<span class="${cls}">${sign}${fmtNum(n)}</span>`;
+                        }
+                    },
+                    {
+                        data: 'reason',
+                        render: function (data, type, row) {
+                            const text = esc(data || '-');
+                            const ip = row.ip_address ? `<div class="text-muted small">IP: ${esc(row.ip_address)}</div>` : '';
+                            return `<div class="small">${text}</div>${ip}`;
+                        }
+                    }
+                ];
+
+                const dtTable = window.initServerDataTable('#report_cash_audit_table', {
+                    ajaxUrl: '/report/cash-audit/data',
+                    columns: columns,
+                    searchInput: '#dtCashAuditSearch',
+                    pageLengthSelect: '#dtCashAuditLength',
+                    filterSelectors: {
+                        start_date: '#auditStartDate',
+                        end_date: '#auditEndDate',
+                        store_id: '#auditStoreSelect',
+                        event_type: '#auditEventTypeSelect',
+                        severity: '#auditSeveritySelect'
+                    },
+                    order: [[0, 'desc']],
+                    language: {
+                        emptyTable: 'No audit events recorded for the selected criteria'
+                    }
+                });
+
+                $('#btnCashAuditRefresh').on('click', function () {
+                    if (dtTable && typeof dtTable.ajax === 'object') {
+                        dtTable.ajax.reload(null, false);
+                    }
+                });
+
+                $('#report_cash_audit_table').on('xhr.dt', function (e, settings, json) {
+                    if (!json) return;
+                    if (json.kpi) {
+                        $('#audit_kpi_cash').text(fmtNum(json.kpi.cash_collected));
+                        $('#audit_kpi_noncash').text(fmtNum(json.kpi.non_cash_collected));
+                        $('#audit_kpi_voided_pay').text(fmtNum(json.kpi.voided_payment_total));
+                        $('#audit_kpi_high_risk').text(json.kpi.high_risk_count || 0);
+                    }
+                    renderCashierSummary(json.cashierSummary || []);
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

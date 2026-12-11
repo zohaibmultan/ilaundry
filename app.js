@@ -136,6 +136,7 @@ app.use(cors());
 app.use(function (req, res, next) {
   res.locals.success = req.flash("success");
   res.locals.error = req.flash("error");
+  res.locals.pos_edit_error = req.flash("pos_edit_error");
   next();
 });
 

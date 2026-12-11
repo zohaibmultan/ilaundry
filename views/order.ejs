@@ -278,43 +278,6 @@
 
         </div>
 
-        <!-- Delete Order Confirmation Modal -->
-        <div class="modal fade" id="deleteOrderModal" tabindex="-1" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
-                <div class="modal-content text-center p-3" style="border-radius: 16px;">
-                    <div class="modal-body pt-4">
-                        <div class="mb-3">
-                            <div
-                                style="width: 64px; height: 64px; border-radius: 50%; background: rgba(239, 68, 68, 0.12); display: inline-flex; align-items: center; justify-content: center; color: #ef4444; font-size: 28px;">
-                                <i class="fa fa-exclamation-triangle"></i>
-                            </div>
-                        </div>
-                        <h4 class="mb-2 fw-bold text-dark">
-                            <%= language.Delete_Order || 'Delete Order' %>
-                        </h4>
-                        <p class="text-muted mb-1">
-                            <%= language.Are_you_sure_delete || 'Are you sure you want to delete this order?' %>
-                        </p>
-                        <p class="fw-bold text-danger fs-5 mb-3" id="deleteOrderModalCode"></p>
-                        <p class="text-xs text-muted mb-4">
-                            <%= language.Action_cannot_be_undone
-                                || 'This action will remove the order, related payments, and ledger transactions permanently.'
-                                %>
-                        </p>
-                        <div class="d-flex gap-2 justify-content-center">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                                <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
-                            </button>
-                            <a href="#" id="deleteOrderConfirmBtn" class="btn btn-danger">
-                                <i class="fa fa-trash me-2"></i>
-                                <%= language.Delete || 'Yes, Delete' %>
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!--**********************************
             Footer start
         ***********************************-->
@@ -379,35 +342,51 @@
                                     data: 'gross_total',
                                     orderable: false,
                                     render: function (data, type, row) {
-                                        var gross = parseFloat(row.gross_total || 0).toFixed(2);
-                                        var paid = parseFloat(row.paid_amount || 0).toFixed(2);
-                                        var balance = parseFloat(row.balance_amount || 0);
+                                        var grossNum = parseFloat(row.gross_total || 0);
+                                        var paidNum = parseFloat(row.paid_amount || 0);
+                                        var gross = grossNum.toFixed(2);
+                                        var paid = paidNum.toFixed(2);
+                                        var balance = Math.max(0, parseFloat(row.balance_amount || 0));
+                                        var stNum = Number(row.order_status);
 
-                                        // On void orders, only display the total amount (omit Paid breakdown & Add Payment action)
-                                        if (String(row.order_status) === '6' || Number(row.order_status) === 6) {
-                                            return '<div class="symbol fw-bold font-w600">' + gross + '</div>';
+                                        // On void/draft/submitted orders, omit Add Payment action
+                                        if (stNum === 6) {
+                                            return '<div class="symbol fw-bold font-w600 text-muted text-decoration-line-through">' + gross + '</div>';
+                                        }
+                                        if (stNum === 8 || stNum === 9) {
+                                            return '<div class="symbol fw-bold font-w600">' + gross + '</div>' +
+                                                '<div><span class="badge bg-secondary-subtle text-body border btn-xxs">' + (stNum === 8 ? 'Draft' : 'Pending Intake') + '</span></div>';
+                                        }
+
+                                        var payStatusBadge = '';
+                                        if (balance <= 0.009 || grossNum <= 0.009) {
+                                            payStatusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle btn-xxs"><%= language.Fully_Paid || "Fully Paid" %></span>';
+                                        } else if (paidNum > 0.009) {
+                                            payStatusBadge = '<span class="badge bg-warning-subtle text-warning border border-warning-subtle btn-xxs">Partially Paid</span>';
+                                        } else {
+                                            payStatusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle btn-xxs">Unpaid</span>';
                                         }
 
                                         var paymentBtn = '';
-                                        if (balance > 0) {
+                                        if (balance > 0.009) {
                                             if ('<%= accessdata.logas %>' === 'custmor') {
-                                                paymentBtn = '<span class="badge badge-warning light btn-xxs"><%= language.Pending || "Pending" %></span>';
+                                                paymentBtn = payStatusBadge;
                                             } else if (row.canCollectPayment) {
-                                                paymentBtn = '<button type="button" onclick="open_patment_model(\'' + row.id + '\')" class="btn btn-xs btn-outline-success py-1 px-2">' +
+                                                paymentBtn = payStatusBadge + ' <button type="button" onclick="open_patment_model(\'' + row.id + '\')" class="btn btn-xs btn-outline-success py-1 px-2 ms-1">' +
                                                     '<i class="fa fa-plus-circle me-1"></i> <%= language.Add_Payment || "Add Payment" %>' +
                                                     '</button>';
                                             } else {
-                                                paymentBtn = '<span class="badge bg-warning-subtle text-warning-emphasis border btn-xxs"><%= language.Balance_Due || "Balance Due" %></span>';
+                                                paymentBtn = payStatusBadge;
                                             }
                                         } else {
-                                            paymentBtn = '<span class="badge badge-dark light btn-xxs"><%= language.Fully_Paid || "Fully Paid" %></span>';
+                                            paymentBtn = payStatusBadge;
                                         }
 
                                         return '<div class="server-dt-secondary-text mb-1">' +
                                             '<span class="me-1">Total:</span><span class="symbol fw-bold">' + gross + '</span>' +
                                             ' | <span class="me-1">Paid:</span><span class="symbol text-success">' + paid + '</span>' +
                                             '</div>' +
-                                            '<div>' + paymentBtn + '</div>';
+                                            '<div class="d-flex align-items-center flex-wrap gap-1">' + paymentBtn + '</div>';
                                     }
                                 },
                                 {
@@ -452,11 +431,6 @@
                                         actions += '<a href="/order/pos_invoice/' + data + '" class="btn-dt-action btn-print" target="_blank" title="POS Thermal Invoice">' +
                                             '<i class="fa fa-receipt"></i></a>';
 
-                                        if (row.canDelete) {
-                                            actions += '<button type="button" class="btn-dt-action btn-delete" data-bs-toggle="modal" data-bs-target="#deleteOrderModal" data-id="' + data + '" data-orderid="' + row.order_id + '" title="<%= language.Delete || "Delete" %>">' +
-                                                '<i class="fa fa-trash"></i></button>';
-                                        }
-
                                         actions += '</div>';
                                         return actions;
                                     }
@@ -472,13 +446,6 @@
                             width: '100%',
                             allowClear: true
                         });
-                    });
-
-                    $(document).on('click', '.btn-dt-action.btn-delete[data-bs-target="#deleteOrderModal"]', function () {
-                        const orderId = $(this).attr('data-id');
-                        const orderCode = $(this).attr('data-orderid');
-                        $('#deleteOrderModalCode').text(orderCode || ('#' + orderId));
-                        $('#deleteOrderConfirmBtn').attr('href', '/order/delete/' + orderId);
                     });
                 </script>
 </body>

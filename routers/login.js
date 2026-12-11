@@ -1036,12 +1036,8 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
 });
 
 function enrichRecentOrders(orders, accessdata, isMaster = false) {
-  const canDelete = isMaster || Boolean(
-    accessdata &&
-    accessdata.roll &&
-    accessdata.roll.orders &&
-    accessdata.roll.orders.includes("delete")
-  );
+  // Permanent order records: orders can never be deleted
+  const canDelete = false;
   const canEdit = isMaster || Boolean(
     accessdata &&
     accessdata.roll &&

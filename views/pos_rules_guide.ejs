@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta') -%>
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar', { titel: accessdata?.topbardata?.name }) -%>
+
+    <%
+      const curSym = (accessdata && accessdata.symbol) ? accessdata.symbol : '$';
+      const safeRoleLabel = (typeof userRoleLabel !== 'undefined' && userRoleLabel) ? userRoleLabel : 'Staff / Cashier';
+      const safeCanAudit = Boolean(typeof canViewAuditReport !== 'undefined' && canViewAuditReport);
+      const safeCanOverride = Boolean(typeof canOverridePrice !== 'undefined' && canOverridePrice);
+      const safeCanCollect = Boolean(typeof canCollectPayment !== 'undefined' && canCollectPayment);
+      const safeIsMaster = Boolean(typeof isMasterRole !== 'undefined' && isMasterRole);
+      const safeIsStoreAdmin = Boolean(typeof isStoreAdminRole !== 'undefined' && isStoreAdminRole);
+      const safeIsStaff = Boolean(typeof isStaffRole !== 'undefined' && isStaffRole);
+    %>
+
+    <div class="content-body">
+        <div class="container-fluid pb-5">
+
+            <!-- Header & Search Card -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div>
+                        <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                            <h3 class="card-title mb-0 fw-bold d-flex align-items-center">
+                                <i class="fa fa-book-open text-success me-2"></i>POS Rules &amp; Operations Guide
+                            </h3>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
+                                <i class="fa fa-user-shield me-1"></i>Your Role: <%= safeRoleLabel %>
+                            </span>
+                        </div>
+                        <small class="text-muted">Official step-by-step operating manual for creating, editing, voiding orders, collecting full/partial payments, and managing order statuses in Green Process POS.</small>
+                    </div>
+                    <div class="d-flex align-items-center flex-wrap gap-2 d-print-none">
+                        <a href="/pos-2" class="btn btn-sm btn-primary">
+                            <i class="fa fa-bolt me-1"></i>Open POS
+                        </a>
+                        <% if (safeCanAudit) { %>
+                        <a href="/report/cash-audit" class="btn btn-sm btn-outline-success">
+                            <i class="fa fa-shield-alt me-1"></i>Cashier Audit Report
+                        </a>
+                        <% } %>
+                        <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-secondary">
+                            <i class="fa fa-print me-1"></i>Print Guide
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Search & Quick Jump Bar -->
+                <div class="card-body p-3 p-md-4 bg-light-subtle border-bottom d-print-none">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-12 col-lg-5">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
+                                <input type="search" id="posGuideSearch" class="form-control" placeholder="Search rules (e.g. void, deposit, partial payment, draft, delete, deliver)...">
+                                <button type="button" class="btn btn-outline-secondary d-none" id="btnPosGuideClearSearch" title="Clear search">
+                                    <i class="fa fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-7">
+                            <div class="d-flex flex-wrap gap-1 justify-content-lg-end">
+                                <a href="#sec-create" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1">1. Create</a>
+                                <a href="#sec-edit" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1">2. Edit</a>
+                                <a href="#sec-permanent" class="btn btn-xs btn-outline-danger rounded-pill px-2 py-1">3. No Delete</a>
+                                <a href="#sec-void" class="btn btn-xs btn-outline-warning rounded-pill px-2 py-1">4. Void</a>
+                                <a href="#sec-payments" class="btn btn-xs btn-outline-success rounded-pill px-2 py-1">5. Payments</a>
+                                <a href="#sec-status" class="btn btn-xs btn-outline-info rounded-pill px-2 py-1">6. Status Flow</a>
+                                <a href="#sec-pricing" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1">7. Pricing</a>
+                                <a href="#sec-roles" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1">8. Roles</a>
+                                <a href="#sec-faq" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-1">9. FAQ</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="posGuideSearchStatus" class="small text-muted mt-2 d-none"></div>
+                </div>
+
+                <!-- 4 Golden Rules At-a-Glance -->
+                <div class="card-body p-3 p-md-4">
+                    <div class="row g-3">
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="p-3 rounded-3 border border-danger-subtle bg-danger-subtle h-100">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <span class="badge bg-danger text-white rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                                        <i class="fa fa-lock"></i>
+                                    </span>
+                                    <h6 class="fw-bold mb-0 text-danger">Orders Are Permanent</h6>
+                                </div>
+                                <p class="small mb-0 text-body">Once an order is created, it can <strong>never be deleted</strong> by anyone (Staff, Store Admin, or Master Admin).</p>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="p-3 rounded-3 border border-warning-subtle bg-warning-subtle h-100">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <span class="badge bg-warning text-dark rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                                        <i class="fa fa-ban"></i>
+                                    </span>
+                                    <h6 class="fw-bold mb-0 text-warning-emphasis">Void Only Before Deposit</h6>
+                                </div>
+                                <p class="small mb-0 text-body">An order can be voided <strong>only before any payment/deposit</strong> is made. After any payment, voiding is locked for everyone.</p>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="p-3 rounded-3 border border-success-subtle bg-success-subtle h-100">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <span class="badge bg-success text-white rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                                        <i class="fa fa-wallet"></i>
+                                    </span>
+                                    <h6 class="fw-bold mb-0 text-success">Flexible Partial Payments</h6>
+                                </div>
+                                <p class="small mb-0 text-body">Accept <strong><%= curSym %>0</strong> at intake, partial installments anytime, and final balance at collection with full audit history.</p>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="p-3 rounded-3 border border-info-subtle bg-info-subtle h-100">
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <span class="badge bg-info text-white rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                                        <i class="fa fa-check-double"></i>
+                                    </span>
+                                    <h6 class="fw-bold mb-0 text-info-emphasis">Pay Before Delivery</h6>
+                                </div>
+                                <p class="small mb-0 text-body">Staff cannot mark an order as <strong>Deliver</strong> while a balance is still unpaid. Collect full balance first (Admin override logged).</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 1: Creating an Order -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-create">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-primary text-white me-2">1</span>
+                        <i class="fa fa-plus-circle text-primary me-2"></i>Creating an Order (New Intake &amp; Drafts)
+                    </h5>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">POS-2 Intake Flow</span>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-2"><i class="fa fa-user-check text-primary me-2"></i>Step 1: Select Customer &amp; Service</div>
+                                <ul class="small mb-0 ps-3">
+                                    <li class="mb-1">Every order requires a valid registered customer (Walk-in placeholder is blocked).</li>
+                                    <li class="mb-1">Search by name or phone in the <strong>Select Service</strong> popup or cart Customer box, or click <strong>+ New Customer</strong>.</li>
+                                    <li>Choose the <strong>Job Map / Service</strong> (e.g., Dry Clean, Leather, Alterations) to load configured item prices.</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-2"><i class="fa fa-tshirt text-success me-2"></i>Step 2: Add Items &amp; Details</div>
+                                <ul class="small mb-0 ps-3">
+                                    <li class="mb-1">Click garment cards to add to cart; adjust quantity (must be <code>&gt; 0</code>).</li>
+                                    <li class="mb-1">Tag optional <strong>Brand</strong>, <strong>Color / Pattern</strong>, <strong>Gender</strong>, <strong>Declared Value</strong>, and <strong>Per-Item Addons</strong>.</li>
+                                    <li>Verify the <strong>Order Type</strong> badge (<code>S • S</code>, <code>S • D</code>, <code>P • D</code>, <code>P • S</code>) and auto-calculated <strong>Ready Schedule</strong>.</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-2"><i class="fa fa-save text-info me-2"></i>Step 3: Save, Checkout or Print</div>
+                                <ul class="small mb-0 ps-3">
+                                    <li class="mb-1"><strong>Save Order</strong>: Saves the cart as a <strong>Draft</strong> (<code>Draft</code> status) so you can finish it later without taking payment.</li>
+                                    <li class="mb-1"><strong>Make Payment</strong>: Opens checkout to finalize the order with <strong><%= curSym %>0</strong> (pay later), a <strong>partial deposit</strong>, or <strong>full payment</strong>.</li>
+                                    <li><strong>Print</strong>: Prints Customer Invoice + Auto-Cut Cloth Wash Tags (1 tag per physical garment piece).</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="alert alert-info mb-0 d-flex align-items-start gap-2 small">
+                        <i class="fa fa-paper-plane mt-1"></i>
+                        <div>
+                            <strong>Auto-Notification Rule:</strong> When an order is finalized, Green Process checks the customer's saved <strong>Communication Preference</strong> (Print, Email, SMS, or WhatsApp Chat) and automatically dispatches the invoice via their preferred electronic channel (if enabled) while logging the dispatch.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 2: Editing an Existing Order -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-edit">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-primary text-white me-2">2</span>
+                        <i class="fa fa-edit text-primary me-2"></i>Editing an Existing Order &amp; Edit Locks
+                    </h5>
+                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Protected After Payment</span>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-6">
+                            <h6 class="fw-bold mb-2">How to Open an Existing Order in POS</h6>
+                            <ul class="small mb-3">
+                                <li class="mb-1">Type the <strong>Order #</strong> in the POS cart search bar and click the search icon, <em>or</em></li>
+                                <li class="mb-1">Search by <strong>Order #, Customer Name, or Phone</strong> inside the <strong>Select Service</strong> popup, <em>or</em></li>
+                                <li class="mb-1">Click the customer's <strong>ID Card icon</strong> to open Customer Details and click any Recent Order, <em>or</em></li>
+                                <li>Click the <strong>Edit (pencil)</strong> icon from the <strong>Orders List</strong> or <strong>Order Details</strong> page.</li>
+                            </ul>
+                            <div class="p-3 rounded-3 border bg-light-subtle small">
+                                <strong>Finalizing a Draft Order:</strong> When you open a <code>Draft</code> order in POS and click <strong>Save Order</strong> or <strong>Make Payment</strong>, the system automatically promotes it from <code>Draft</code> to <code>Pending</code>.
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <h6 class="fw-bold mb-2 text-danger"><i class="fa fa-shield-alt me-1"></i>Strict Post-Payment Edit Locks</h6>
+                            <div class="list-group list-group-flush border rounded-3 small">
+                                <div class="list-group-item bg-transparent d-flex align-items-start gap-2">
+                                    <i class="fa fa-ban text-danger mt-1"></i>
+                                    <div><strong>Cannot Shrink Below Paid Amount (All Roles):</strong> Removing items, reducing quantity, lowering rates, or applying coupons/discounts is strictly blocked if the new order total would drop below the <strong>already paid amount</strong>.</div>
+                                </div>
+                                <div class="list-group-item bg-transparent d-flex align-items-start gap-2">
+                                    <i class="fa fa-lock text-warning mt-1"></i>
+                                    <div><strong>Fully Paid &amp; Delivered Orders Locked for Staff:</strong> Staff cannot add/remove items or change rates on Fully Paid or Delivered orders. Only Store Admins or Master Admins can adjust them (after reversing payment if needed).</div>
+                                </div>
+                                <div class="list-group-item bg-transparent d-flex align-items-start gap-2">
+                                    <i class="fa fa-times-circle text-danger mt-1"></i>
+                                    <div><strong>Voided/Cancelled Orders Permanently Locked:</strong> No edits or payments are permitted on voided orders.</div>
+                                </div>
+                                <div class="list-group-item bg-transparent d-flex align-items-start gap-2">
+                                    <i class="fa fa-history text-info mt-1"></i>
+                                    <div><strong>Audit Logged:</strong> Every item removal, quantity reduction, rate override, and discount change on a saved order is permanently recorded in the Anti-Theft Audit Log.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 3: Permanent Order Records (No Delete) -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 border-start border-4 border-danger pos-guide-section" id="sec-permanent">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold text-danger d-flex align-items-center">
+                        <span class="badge bg-danger text-white me-2">3</span>
+                        <i class="fa fa-trash-alt me-2"></i>Permanent Order Records — Order Deletion Is Disabled
+                    </h5>
+                    <span class="badge bg-danger text-white">Zero Tolerance Anti-Theft Rule</span>
+                </div>
+                <div class="card-body p-4">
+                    <div class="alert alert-danger d-flex align-items-start gap-3 mb-3">
+                        <i class="fa fa-exclamation-triangle fs-4 mt-1"></i>
+                        <div>
+                            <h6 class="fw-bold mb-1">Once Created, an Order Record Can NEVER Be Deleted</h6>
+                            <p class="mb-0 small">To prevent cash theft and missing tickets, order deletion is permanently removed across the entire system. <strong>No user — not Staff, not Store Admin, and not Master Admin — can delete a created order.</strong></p>
+                        </div>
+                    </div>
+                    <div class="row g-3 small">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-1"><i class="fa fa-eye-slash text-danger me-1"></i>No Delete Buttons in UI</div>
+                                <p class="text-muted mb-0">Delete Order actions have been removed from the Orders List, Order Details, Admin Dashboard, and Staff Dashboard.</p>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-1"><i class="fa fa-shield-alt text-danger me-1"></i>Backend Endpoint Locked</div>
+                                <p class="text-muted mb-0">Any direct attempt to access the order delete URL returns <strong>403 Forbidden</strong> and records a <strong>HIGH-RISK</strong> alert in the Cashier Audit Log.</p>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-1"><i class="fa fa-store-slash text-danger me-1"></i>Store Cascade Guard</div>
+                                <p class="text-muted mb-0">Even Master Admins cannot delete a store if it has existing order records (deactivate the store instead to preserve order history).</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 4: Voiding / Cancelling an Order -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-void">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-warning text-dark me-2">4</span>
+                        <i class="fa fa-ban text-warning me-2"></i>Voiding / Cancelling an Order (Pre-Deposit Only)
+                    </h5>
+                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Locked Once Any Deposit Is Made</span>
+                </div>
+                <div class="card-body p-4">
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-md-6">
+                            <div class="p-3 rounded-3 border border-success-subtle bg-success-subtle h-100">
+                                <h6 class="fw-bold text-success mb-2"><i class="fa fa-check-circle me-2"></i>When Void IS Allowed</h6>
+                                <ul class="small mb-0 ps-3">
+                                    <li class="mb-1"><strong>Zero deposit or payment has ever been made</strong> on the order (<code><%= curSym %>0.00</code> paid and 0 payment records).</li>
+                                    <li class="mb-1">Before checkout on an active POS intake cart, or on a saved unpaid order (by an Admin or Staff with Void permission).</li>
+                                    <li class="mb-1">A <strong>Void Reason is mandatory</strong> and permanently stamped on the order notes &amp; audit trail.</li>
+                                    <li>Voiding sets status to <code>Voided / Cancelled</code>, resets remaining balance to <code><%= curSym %>0.00</code> (so customer dues are not inflated), and automatically releases assigned storage racks.</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <div class="p-3 rounded-3 border border-danger-subtle bg-danger-subtle h-100">
+                                <h6 class="fw-bold text-danger mb-2"><i class="fa fa-lock me-2"></i>When Void Is PERMANENTLY Blocked</h6>
+                                <ul class="small mb-0 ps-3">
+                                    <li class="mb-1"><strong>Once ANY payment or deposit (partial or full) is recorded</strong> — Cash, Card, Check, or Deposit — the order can <strong>never be voided by anyone</strong> (Staff, Store Admin, or Master Admin).</li>
+                                    <li class="mb-1"><strong>Strict Historical Rule:</strong> Even if an Admin later reverses/voids a payment entry, the order still remains non-voidable because a deposit was taken on it.</li>
+                                    <li class="mb-1">In POS Edit Mode, the <strong>Void</strong> button shows a padlock icon and is disabled; in Order Details, <code>Cancelled</code> is locked with <em>(Deposit Recorded)</em>.</li>
+                                    <li><strong>Voided Orders Are Terminal:</strong> A voided order can never be reopened — create a new order if the customer returns.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 5: Payments & Partial Payments -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-payments">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-success text-white me-2">5</span>
+                        <i class="fa fa-money-bill-wave text-success me-2"></i>Payments, Partial Payments &amp; Payment Reversals
+                    </h5>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Multi-Installment History</span>
+                </div>
+                <div class="card-body p-4">
+                    <h6 class="fw-bold mb-2">Real-World Multi-Payment Example (<%= curSym %>200.00 Order)</h6>
+                    <div class="row g-2 mb-4 small">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Day 1 — Intake</span>
+                                    <span class="fw-bold text-danger">Unpaid</span>
+                                </div>
+                                <div class="fw-semibold">Customer pays <%= curSym %>0.00 at drop-off</div>
+                                <div class="text-muted">Paid: <%= curSym %>0.00 &bull; Balance: <strong><%= curSym %>200.00</strong></div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Day 2 — Mid-Week</span>
+                                    <span class="fw-bold text-warning-emphasis">Partially Paid</span>
+                                </div>
+                                <div class="fw-semibold">Customer pays <%= curSym %>50.00 in Cash</div>
+                                <div class="text-muted">Paid: <%= curSym %>50.00 &bull; Balance: <strong><%= curSym %>150.00</strong></div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 rounded-3 border bg-light-subtle h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">Day 4 — Collection</span>
+                                    <span class="fw-bold text-success">Fully Paid</span>
+                                </div>
+                                <div class="fw-semibold">Customer pays <%= curSym %>150.00 by Card</div>
+                                <div class="text-muted">Paid: <%= curSym %>200.00 &bull; Balance: <strong><%= curSym %>0.00</strong></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 small">
+                        <div class="col-12 col-lg-6">
+                            <h6 class="fw-bold mb-2">Payment Collection Rules</h6>
+                            <ul class="mb-0">
+                                <li class="mb-1"><strong>3 Collection Screens:</strong> Collect payments in <strong>POS-2 Checkout / Edit Mode</strong>, on the <strong>Order Details</strong> page, or via the <strong>Add Payment</strong> button on the <strong>Orders List</strong>.</li>
+                                <li class="mb-1"><strong>Permission Required:</strong> Staff must have the <code>Order Payment Collect</code> permission to record payments.</li>
+                                <li class="mb-1"><strong>Amount Bounds:</strong> Every payment must be <code>&gt; 0</code> and <strong>cannot exceed the remaining balance</strong>. Overpayments and negative values are rejected automatically.</li>
+                                <li class="mb-1"><strong>Blocked Order States:</strong> Payments cannot be recorded on <code>Draft</code>, <code>Submitted</code> (unaccepted pickup), or <code>Voided/Cancelled</code> orders.</li>
+                                <li><strong>Complete Ledger Trail:</strong> Every installment records date &amp; time, payment method (Cash/Card/Check/Deposit), optional Reference # and Note, Cashier Name, Balance Before, Balance After, and credits the store's accounting ledger atomically.</li>
+                            </ul>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <h6 class="fw-bold mb-2 text-danger"><i class="fa fa-undo me-1"></i>Voiding / Reversing an Individual Payment</h6>
+                            <div class="p-3 rounded-3 border bg-light-subtle">
+                                <ul class="mb-0">
+                                    <li class="mb-1"><strong>Admin-Only Control:</strong> Only <strong>Master Admins</strong> and <strong>Store Admins</strong> can void an individual payment entry (on Order Details → Payment History). Regular staff never have access to void payments.</li>
+                                    <li class="mb-1"><strong>Mandatory Reason:</strong> The admin must enter a reason (e.g., <em>"Wrong method selected — re-entered as Card"</em>).</li>
+                                    <li class="mb-1"><strong>Immutable Strike-Through:</strong> The voided payment row is never deleted — it stays visible with a red <code>Voided</code> badge, admin name, timestamp, and reason.</li>
+                                    <li><strong>Automatic Ledger Reversal:</strong> Reversing a payment recalculates the order's paid &amp; balance totals, deducts the amount from the store account, inserts a <code>PAYMENT_VOID</code> transaction, and logs a <strong>HIGH-RISK</strong> audit event.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 6: Order Status Lifecycle -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-status">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-info text-white me-2">6</span>
+                        <i class="fa fa-project-diagram text-info me-2"></i>Order Status Lifecycle &amp; Delivery Gate
+                    </h5>
+                    <span class="badge bg-info-subtle text-info border border-info-subtle">Synced With Racks &amp; Route Calendar</span>
+                </div>
+                <div class="card-body p-4">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+                        <span class="badge bg-secondary-subtle text-body border px-3 py-2">Draft / Submitted</span>
+                        <i class="fa fa-arrow-right text-muted"></i>
+                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-2">1. Pending</span>
+                        <i class="fa fa-arrow-right text-muted"></i>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">2. Processing</span>
+                        <i class="fa fa-arrow-right text-muted"></i>
+                        <span class="badge bg-info-subtle text-info border border-info-subtle px-3 py-2">3. Ready To deliver (Assign Racks)</span>
+                        <i class="fa fa-arrow-right text-muted"></i>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">4. Deliver (Releases Racks)</span>
+                        <i class="fa fa-arrow-right text-muted"></i>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2">5. Returned (Optional)</span>
+                    </div>
+
+                    <div class="row g-3 small">
+                        <div class="col-12 col-md-6">
+                            <ul class="mb-0">
+                                <li class="mb-2"><strong>Ready To deliver (Status 3):</strong> Prompts rack assignment on Order Details and sends the <em>Ready for Pickup</em> (counter) or <em>Out for Delivery</em> (route) customer alert — never an "Order Delivered" message.</li>
+                                <li class="mb-2"><strong>Deliver (Status 4) &amp; Route Sync:</strong> Marking an order as <code>Deliver</code> automatically marks Route Delivery completed (<code>is_delivered = 1</code>), records timestamp, and releases storage racks. Toggling delivery on the Route Calendar automatically updates the order status to <code>Deliver</code>.</li>
+                                <li><strong>Route Pick-up Prerequisite:</strong> On <code>Pick-up • Delivery</code> orders, garments must be marked <strong>Picked Up</strong> before they can be marked <strong>Delivered</strong>.</li>
+                            </ul>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <ul class="mb-0">
+                                <li class="mb-2"><strong>Unpaid Delivery Gate:</strong> Staff <strong>cannot</strong> mark an order as <code>Deliver</code> while <code>balance &gt; <%= curSym %>0.00</code>. Collect the remaining balance first. Only Master/Store Admins can override unpaid delivery (automatically logged in the Audit Report).</li>
+                                <li class="mb-2"><strong>No Invalid Status Jumps:</strong> Draft and Submitted orders cannot skip intake directly to <code>Deliver</code> or <code>Returned</code>. Internal statuses (<code>Transfer</code>, <code>Draft</code>, <code>Submitted</code>) cannot be manually picked from status dropdowns.</li>
+                                <li><strong>Cancelled / Voided Is Terminal:</strong> Once voided (before any deposit), an order can never be changed back to an active status.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 7: Pricing, Rates, Addons, Discounts & Coupons -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-pricing">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-secondary text-white me-2">7</span>
+                        <i class="fa fa-tags text-secondary me-2"></i>Pricing, Addons, Manual Discounts &amp; Coupons
+                    </h5>
+                    <span class="badge <%= safeCanOverride ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-body border' %>">
+                        <i class="fa <%= safeCanOverride ? 'fa-unlock' : 'fa-lock' %> me-1"></i>
+                        Your Account: <%= safeCanOverride ? 'Price/Discount Override Enabled' : 'Catalog Prices Enforced' %>
+                    </span>
+                </div>
+                <div class="card-body p-4 small">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-1"><i class="fa fa-sliders-h text-primary me-1"></i>Rate &amp; Addon Overrides</div>
+                                <p class="text-muted mb-0">Changing an item's unit rate or entering a custom addon price requires the <strong>POS Price / Discount Override</strong> permission. Restricted staff use catalog/Job-Map prices automatically. Negative rates are always blocked.</p>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-1"><i class="fa fa-percent text-warning me-1"></i>Manual Extra Discounts</div>
+                                <p class="text-muted mb-0">Manual Extra Discounts (Fixed or %) in Checkout, Edit Order, or Drafts require override permission and must stay between <code>0</code> and the order total. Every manual discount is logged in the Audit Report.</p>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 border rounded-3 bg-light-subtle h-100">
+                                <div class="fw-bold mb-1"><i class="fa fa-ticket-alt text-success me-1"></i>Coupon Validation</div>
+                                <p class="text-muted mb-0">Coupons are strictly validated server-side for: <strong>Active status</strong>, <strong>valid Start/End dates</strong>, <strong>assigned Store</strong>, <strong>Minimum Purchase</strong>, <strong>Customer usage limit</strong>, and cannot push a saved order total below the already paid amount.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 8: Role Permissions Matrix -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-roles">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-primary text-white me-2">8</span>
+                        <i class="fa fa-users-cog text-primary me-2"></i>Role Permissions Matrix (Who Can Do What)
+                    </h5>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Enforced on Every Request</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th class="ps-4">POS / Order Action</th>
+                                    <th class="text-center <%= safeIsStaff ? 'table-primary' : '' %>">
+                                        Staff / Cashier <% if (safeIsStaff) { %><span class="badge bg-primary ms-1">You</span><% } %>
+                                    </th>
+                                    <th class="text-center <%= safeIsStoreAdmin ? 'table-primary' : '' %>">
+                                        Store Admin <% if (safeIsStoreAdmin) { %><span class="badge bg-primary ms-1">You</span><% } %>
+                                    </th>
+                                    <th class="text-center <%= safeIsMaster ? 'table-primary' : '' %>">
+                                        Master Admin <% if (safeIsMaster) { %><span class="badge bg-primary ms-1">You</span><% } %>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Create New Order / Save Draft</td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Own Store)</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Own Store)</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">All Stores</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Edit Unpaid / In-Progress Order</td>
+                                    <td class="text-center"><span class="badge bg-info-subtle text-info border border-info-subtle">If Orders: Edit</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Own Store)</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">All Stores</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Edit Fully Paid or Delivered Order</td>
+                                    <td class="text-center"><span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa fa-lock me-1"></i>Blocked</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Admin Only (Total &ge; Paid)</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Admin Only (Total &ge; Paid)</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Collect Full or Partial Payment</td>
+                                    <td class="text-center"><span class="badge bg-info-subtle text-info border border-info-subtle">If Payment Collect</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Own Store)</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">All Stores</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Void / Reverse a Recorded Payment</td>
+                                    <td class="text-center"><span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa fa-lock me-1"></i>Blocked</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Allowed (Reason + Logged)</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Allowed (Reason + Logged)</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Void / Cancel Order <em>Before Any Deposit</em></td>
+                                    <td class="text-center"><span class="badge bg-info-subtle text-info border border-info-subtle">If Orders: Delete/Void</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Reason Required)</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Reason Required)</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-danger">Void / Cancel Order <em>After Any Deposit</em></td>
+                                    <td class="text-center"><span class="badge bg-danger text-white"><i class="fa fa-ban me-1"></i>Never Allowed</span></td>
+                                    <td class="text-center"><span class="badge bg-danger text-white"><i class="fa fa-ban me-1"></i>Never Allowed</span></td>
+                                    <td class="text-center"><span class="badge bg-danger text-white"><i class="fa fa-ban me-1"></i>Never Allowed</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold text-danger">Delete a Created Order Record</td>
+                                    <td class="text-center"><span class="badge bg-danger text-white"><i class="fa fa-ban me-1"></i>Never Allowed</span></td>
+                                    <td class="text-center"><span class="badge bg-danger text-white"><i class="fa fa-ban me-1"></i>Never Allowed</span></td>
+                                    <td class="text-center"><span class="badge bg-danger text-white"><i class="fa fa-ban me-1"></i>Never Allowed</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Override Item Rate / Addon Price / Extra Discount</td>
+                                    <td class="text-center"><span class="badge bg-info-subtle text-info border border-info-subtle">If Override Permission</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Logged)</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Allowed (Logged)</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">Mark Unpaid Order as Delivered</td>
+                                    <td class="text-center"><span class="badge bg-danger-subtle text-danger border border-danger-subtle"><i class="fa fa-lock me-1"></i>Blocked</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Override Allowed (Logged)</span></td>
+                                    <td class="text-center"><span class="badge bg-warning-subtle text-warning border border-warning-subtle">Override Allowed (Logged)</span></td>
+                                </tr>
+                                <tr>
+                                    <td class="ps-4 fw-semibold">View Cashier Audit &amp; Drawer Reconciliation</td>
+                                    <td class="text-center"><span class="badge bg-info-subtle text-info border border-info-subtle">If Financial Reports</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">Own Store</span></td>
+                                    <td class="text-center"><span class="badge bg-success-subtle text-success border border-success-subtle">All Stores</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Section 9: Anti-Theft Audit Trail & Quick FAQ -->
+            <div class="card border-0 shadow-sm rounded-3 mb-4 pos-guide-section" id="sec-faq">
+                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 fw-bold d-flex align-items-center">
+                        <span class="badge bg-secondary text-white me-2">9</span>
+                        <i class="fa fa-question-circle text-primary me-2"></i>Anti-Theft Audit Trail &amp; Cashier Quick FAQ
+                    </h5>
+                    <% if (safeCanAudit) { %>
+                    <a href="/report/cash-audit" class="btn btn-xs btn-outline-success d-print-none">
+                        <i class="fa fa-external-link-alt me-1"></i>Open Cashier Audit Report
+                    </a>
+                    <% } %>
+                </div>
+                <div class="card-body p-4">
+                    <div class="p-3 rounded-3 border bg-light-subtle mb-4 small">
+                        <div class="fw-bold mb-1"><i class="fa fa-shield-alt text-success me-2"></i>What Is Automatically Monitored?</div>
+                        <p class="mb-0 text-muted">Every store's <strong>Cashier Audit &amp; Reconciliation</strong> report tracks per-cashier <strong>Cash vs. Non-Cash</strong> drawer totals alongside every <strong>invoice print/reprint</strong>, <strong>rate/addon override</strong>, <strong>manual discount</strong>, <strong>saved item removal</strong>, <strong>quantity reduction</strong>, <strong>order void</strong>, <strong>payment reversal</strong>, <strong>unpaid delivery override</strong>, <strong>expense deletion reversal</strong>, and any <strong>blocked delete/void attempt</strong>.</p>
+                    </div>
+
+                    <div class="accordion" id="posGuideFaqAccordion">
+                        <div class="accordion-item pos-faq-item">
+                            <h2 class="accordion-header" id="faqHead1">
+                                <button class="accordion-button fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody1" aria-expanded="true" aria-controls="faqBody1">
+                                    Why is the Void button disabled (locked) on an order in POS?
+                                </button>
+                            </h2>
+                            <div id="faqBody1" class="accordion-collapse collapse show" aria-labelledby="faqHead1" data-bs-parent="#posGuideFaqAccordion">
+                                <div class="accordion-body small">
+                                    An order's <strong>Void</strong> button locks permanently as soon as <strong>any deposit or payment</strong> (even a small partial payment) has been recorded on it, or if the order is already Voided. This prevents deleting or voiding cash deposits after taking money from a customer.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item pos-faq-item">
+                            <h2 class="accordion-header" id="faqHead2">
+                                <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody2" aria-expanded="false" aria-controls="faqBody2">
+                                    A customer paid a <%= curSym %>20 cash deposit and now wants to cancel — what should I do?
+                                </button>
+                            </h2>
+                            <div id="faqBody2" class="accordion-collapse collapse" aria-labelledby="faqHead2" data-bs-parent="#posGuideFaqAccordion">
+                                <div class="accordion-body small">
+                                    Because a deposit was recorded, the order record cannot be deleted or voided. Call your <strong>Store Admin</strong> or <strong>Master Admin</strong>: they can formally reverse the <%= curSym %>20 payment in <strong>Order Details → Payment History → Void</strong> (with a documented reason so the cash drawer balance stays accurate) and mark the order as <strong>Returned</strong> with a clear note.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item pos-faq-item">
+                            <h2 class="accordion-header" id="faqHead3">
+                                <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody3" aria-expanded="false" aria-controls="faqBody3">
+                                    Why won't the system let me mark an order as "Deliver"?
+                                </button>
+                            </h2>
+                            <div id="faqBody3" class="accordion-collapse collapse" aria-labelledby="faqHead3" data-bs-parent="#posGuideFaqAccordion">
+                                <div class="accordion-body small">
+                                    Check two things: (1) If the order still has an <strong>unpaid balance</strong>, staff must collect the remaining payment first (use <strong>Add Payment → Pay Full</strong>) before marking it Delivered. (2) If it is a <code>Pick-up • Delivery</code> order, make sure the <strong>Picked Up</strong> switch is checked first.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item pos-faq-item">
+                            <h2 class="accordion-header" id="faqHead4">
+                                <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody4" aria-expanded="false" aria-controls="faqBody4">
+                                    Why can't I remove an item or lower the price on a paid order?
+                                </button>
+                            </h2>
+                            <div id="faqBody4" class="accordion-collapse collapse" aria-labelledby="faqHead4" data-bs-parent="#posGuideFaqAccordion">
+                                <div class="accordion-body small">
+                                    Two protections apply: (1) Fully Paid and Delivered orders are locked from item/price edits for staff. (2) Even for Admins, the system blocks any edit that would reduce the order total below the <strong>already paid amount</strong>. If an adjustment is legitimately required, a Store/Master Admin must first void the excess payment in Order Details, then update the items.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item pos-faq-item">
+                            <h2 class="accordion-header" id="faqHead5">
+                                <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody5" aria-expanded="false" aria-controls="faqBody5">
+                                    I saved a Draft order — why can't I click "Add Payment" on it yet?
+                                </button>
+                            </h2>
+                            <div id="faqBody5" class="accordion-collapse collapse" aria-labelledby="faqHead5" data-bs-parent="#posGuideFaqAccordion">
+                                <div class="accordion-body small">
+                                    Draft orders are incomplete intake carts. Click <strong>Edit</strong> to open the Draft in POS-2, confirm the items and schedule, and click <strong>Make Payment</strong> (or <strong>Save Order</strong>). That automatically promotes the order from <code>Draft</code> to <code>Pending</code> and lets you collect <%= curSym %>0, partial, or full payment.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item pos-faq-item">
+                            <h2 class="accordion-header" id="faqHead6">
+                                <button class="accordion-button collapsed fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody6" aria-expanded="false" aria-controls="faqBody6">
+                                    I accidentally recorded a payment under "Cash" instead of "Card" — how do I fix it?
+                                </button>
+                            </h2>
+                            <div id="faqBody6" class="accordion-collapse collapse" aria-labelledby="faqHead6" data-bs-parent="#posGuideFaqAccordion">
+                                <div class="accordion-body small">
+                                    Ask your <strong>Store Admin</strong> or <strong>Master Admin</strong> to open <strong>Order Details → Payment History</strong>, click <strong>Void</strong> on the incorrect Cash entry (entering <em>"Recorded as Cash by mistake — re-entering as Card"</em>), and then click <strong>Add Payment</strong> to record the exact amount under <strong>Card</strong>. Both the Cash and Card account balances will automatically stay accurate.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <%- include('templet/footer') -%>
+    <%- include('templet/script') -%>
+
+    <script>
+        (function () {
+            const $search = $('#posGuideSearch');
+            const $clear = $('#btnPosGuideClearSearch');
+            const $status = $('#posGuideSearchStatus');
+
+            function filterGuide() {
+                const q = String($search.val() || '').trim().toLowerCase();
+                $clear.toggleClass('d-none', !q);
+
+                const $sections = $('.pos-guide-section');
+                if (!q) {
+                    $sections.removeClass('d-none');
+                    $('.pos-faq-item').removeClass('d-none');
+                    $status.addClass('d-none').text('');
+                    return;
+                }
+
+                let matchedSections = 0;
+                $sections.each(function () {
+                    const $sec = $(this);
+                    const text = $sec.text().toLowerCase();
+                    const isMatch = text.includes(q);
+                    $sec.toggleClass('d-none', !isMatch);
+                    if (isMatch) matchedSections++;
+                });
+
+                // Also open matching FAQ items automatically
+                $('.pos-faq-item').each(function () {
+                    const $item = $(this);
+                    const match = $item.text().toLowerCase().includes(q);
+                    $item.toggleClass('d-none', !match);
+                    if (match) {
+                        $item.find('.accordion-collapse').addClass('show');
+                        $item.find('.accordion-button').removeClass('collapsed');
+                    }
+                });
+
+                $status
+                    .removeClass('d-none')
+                    .text(
+                        matchedSections > 0
+                            ? `Showing ${matchedSections} matching section${matchedSections === 1 ? '' : 's'} for "${$search.val().trim()}".`
+                            : `No sections matched "${$search.val().trim()}". Try keywords like "void", "deposit", "partial", "draft", or "deliver".`
+                    );
+            }
+
+            $search.on('input', filterGuide);
+            $clear.on('click', function () {
+                $search.val('').trigger('input').focus();
+            });
+        })();
+    </script>
+</body>
+
+</html>
