@@ -28,17 +28,17 @@
                     <div>
                         <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
                             <h3 class="card-title mb-0 fw-bold d-flex align-items-center">
-                                <i class="fa fa-book-open text-success me-2"></i>POS Rules &amp; Operations Guide
+                                <i class="fa fa-book-open text-success me-2"></i>WebPOS Rules &amp; Operations Guide
                             </h3>
                             <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
                                 <i class="fa fa-user-shield me-1"></i>Your Role: <%= safeRoleLabel %>
                             </span>
                         </div>
-                        <small class="text-muted">Official step-by-step operating manual for creating, editing, voiding orders, collecting full/partial payments, and managing order statuses in Green Process POS.</small>
+                        <small class="text-muted">Official step-by-step operating manual for creating, editing, voiding orders, collecting full/partial payments, and managing order statuses in Green Process WebPOS by iCleaners.net Solution.</small>
                     </div>
                     <div class="d-flex align-items-center flex-wrap gap-2 d-print-none">
                         <a href="/pos-2" class="btn btn-sm btn-primary">
-                            <i class="fa fa-bolt me-1"></i>Open POS
+                            <i class="fa fa-bolt me-1"></i>Open WebPOS
                         </a>
                         <% if (safeCanAudit) { %>
                         <a href="/report/cash-audit" class="btn btn-sm btn-outline-success">
@@ -141,7 +141,7 @@
                         <span class="badge bg-primary text-white me-2">1</span>
                         <i class="fa fa-plus-circle text-primary me-2"></i>Creating an Order (New Intake &amp; Drafts)
                     </h5>
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">POS-2 Intake Flow</span>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">WebPOS Intake Flow</span>
                 </div>
                 <div class="card-body p-4">
                     <div class="row g-3 mb-3">
@@ -197,15 +197,15 @@
                 <div class="card-body p-4">
                     <div class="row g-3">
                         <div class="col-12 col-lg-6">
-                            <h6 class="fw-bold mb-2">How to Open an Existing Order in POS</h6>
+                            <h6 class="fw-bold mb-2">How to Open an Existing Order in WebPOS</h6>
                             <ul class="small mb-3">
-                                <li class="mb-1">Type the <strong>Order #</strong> in the POS cart search bar and click the search icon, <em>or</em></li>
+                                <li class="mb-1">Type the <strong>Order #</strong> in the WebPOS cart search bar and click the search icon, <em>or</em></li>
                                 <li class="mb-1">Search by <strong>Order #, Customer Name, or Phone</strong> inside the <strong>Select Service</strong> popup, <em>or</em></li>
                                 <li class="mb-1">Click the customer's <strong>ID Card icon</strong> to open Customer Details and click any Recent Order, <em>or</em></li>
                                 <li>Click the <strong>Edit (pencil)</strong> icon from the <strong>Orders List</strong> or <strong>Order Details</strong> page.</li>
                             </ul>
                             <div class="p-3 rounded-3 border bg-light-subtle small">
-                                <strong>Finalizing a Draft Order:</strong> When you open a <code>Draft</code> order in POS and click <strong>Save Order</strong> or <strong>Make Payment</strong>, the system automatically promotes it from <code>Draft</code> to <code>Pending</code>.
+                                <strong>Finalizing a Draft Order:</strong> When you open a <code>Draft</code> order in WebPOS and click <strong>Save Order</strong> or <strong>Make Payment</strong>, the system automatically promotes it from <code>Draft</code> to <code>Pending</code>.
                             </div>
                         </div>
                         <div class="col-12 col-lg-6">
@@ -289,7 +289,7 @@
                                 <h6 class="fw-bold text-success mb-2"><i class="fa fa-check-circle me-2"></i>When Void IS Allowed</h6>
                                 <ul class="small mb-0 ps-3">
                                     <li class="mb-1"><strong>Zero deposit or payment has ever been made</strong> on the order (<code><%= curSym %>0.00</code> paid and 0 payment records).</li>
-                                    <li class="mb-1">Before checkout on an active POS intake cart, or on a saved unpaid order (by an Admin or Staff with Void permission).</li>
+                                    <li class="mb-1">Before checkout on an active WebPOS intake cart, or on a saved unpaid order (by an Admin or Staff with Void permission).</li>
                                     <li class="mb-1">A <strong>Void Reason is mandatory</strong> and permanently stamped on the order notes &amp; audit trail.</li>
                                     <li>Voiding sets status to <code>Voided / Cancelled</code>, resets remaining balance to <code><%= curSym %>0.00</code> (so customer dues are not inflated), and automatically releases assigned storage racks.</li>
                                 </ul>
@@ -301,7 +301,7 @@
                                 <ul class="small mb-0 ps-3">
                                     <li class="mb-1"><strong>Once ANY payment or deposit (partial or full) is recorded</strong> — Cash, Card, Check, or Deposit — the order can <strong>never be voided by anyone</strong> (Staff, Store Admin, or Master Admin).</li>
                                     <li class="mb-1"><strong>Strict Historical Rule:</strong> Even if an Admin later reverses/voids a payment entry, the order still remains non-voidable because a deposit was taken on it.</li>
-                                    <li class="mb-1">In POS Edit Mode, the <strong>Void</strong> button shows a padlock icon and is disabled; in Order Details, <code>Cancelled</code> is locked with <em>(Deposit Recorded)</em>.</li>
+                                    <li class="mb-1">In WebPOS Edit Mode, the <strong>Void</strong> button shows a padlock icon and is disabled; in Order Details, <code>Cancelled</code> is locked with <em>(Deposit Recorded)</em>.</li>
                                     <li><strong>Voided Orders Are Terminal:</strong> A voided order can never be reopened — create a new order if the customer returns.</li>
                                 </ul>
                             </div>
@@ -358,7 +358,7 @@
                         <div class="col-12 col-lg-6">
                             <h6 class="fw-bold mb-2">Payment Collection Rules</h6>
                             <ul class="mb-0">
-                                <li class="mb-1"><strong>3 Collection Screens:</strong> Collect payments in <strong>POS-2 Checkout / Edit Mode</strong>, on the <strong>Order Details</strong> page, or via the <strong>Add Payment</strong> button on the <strong>Orders List</strong>.</li>
+                                <li class="mb-1"><strong>3 Collection Screens:</strong> Collect payments in <strong>WebPOS Checkout / Edit Mode</strong>, on the <strong>Order Details</strong> page, or via the <strong>Add Payment</strong> button on the <strong>Orders List</strong>.</li>
                                 <li class="mb-1"><strong>Permission Required:</strong> Staff must have the <code>Order Payment Collect</code> permission to record payments.</li>
                                 <li class="mb-1"><strong>Amount Bounds:</strong> Every payment must be <code>&gt; 0</code> and <strong>cannot exceed the remaining balance</strong>. Overpayments and negative values are rejected automatically.</li>
                                 <li class="mb-1"><strong>Blocked Order States:</strong> Payments cannot be recorded on <code>Draft</code>, <code>Submitted</code> (unaccepted pickup), or <code>Voided/Cancelled</code> orders.</li>
@@ -440,7 +440,7 @@
                         <div class="col-12 col-md-4">
                             <div class="p-3 border rounded-3 bg-light-subtle h-100">
                                 <div class="fw-bold mb-1"><i class="fa fa-sliders-h text-primary me-1"></i>Rate &amp; Addon Overrides</div>
-                                <p class="text-muted mb-0">Changing an item's unit rate or entering a custom addon price requires the <strong>POS Price / Discount Override</strong> permission. Restricted staff use catalog/Job-Map prices automatically. Negative rates are always blocked.</p>
+                                <p class="text-muted mb-0">Changing an item's unit rate or entering a custom addon price requires the <strong>WebPOS Price / Discount Override</strong> permission. Restricted staff use catalog/Job-Map prices automatically. Negative rates are always blocked.</p>
                             </div>
                         </div>
                         <div class="col-12 col-md-4">
@@ -473,7 +473,7 @@
                         <table class="table table-hover align-middle mb-0 small">
                             <thead>
                                 <tr>
-                                    <th class="ps-4">POS / Order Action</th>
+                                    <th class="ps-4">WebPOS / Order Action</th>
                                     <th class="text-center <%= safeIsStaff ? 'table-primary' : '' %>">
                                         Staff / Cashier <% if (safeIsStaff) { %><span class="badge bg-primary ms-1">You</span><% } %>
                                     </th>
@@ -581,7 +581,7 @@
                         <div class="accordion-item pos-faq-item">
                             <h2 class="accordion-header" id="faqHead1">
                                 <button class="accordion-button fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faqBody1" aria-expanded="true" aria-controls="faqBody1">
-                                    Why is the Void button disabled (locked) on an order in POS?
+                                    Why is the Void button disabled (locked) on an order in WebPOS?
                                 </button>
                             </h2>
                             <div id="faqBody1" class="accordion-collapse collapse show" aria-labelledby="faqHead1" data-bs-parent="#posGuideFaqAccordion">
@@ -638,7 +638,7 @@
                             </h2>
                             <div id="faqBody5" class="accordion-collapse collapse" aria-labelledby="faqHead5" data-bs-parent="#posGuideFaqAccordion">
                                 <div class="accordion-body small">
-                                    Draft orders are incomplete intake carts. Click <strong>Edit</strong> to open the Draft in POS-2, confirm the items and schedule, and click <strong>Make Payment</strong> (or <strong>Save Order</strong>). That automatically promotes the order from <code>Draft</code> to <code>Pending</code> and lets you collect <%= curSym %>0, partial, or full payment.
+                                    Draft orders are incomplete intake carts. Click <strong>Edit</strong> to open the Draft in WebPOS, confirm the items and schedule, and click <strong>Make Payment</strong> (or <strong>Save Order</strong>). That automatically promotes the order from <code>Draft</code> to <code>Pending</code> and lets you collect <%= curSym %>0, partial, or full payment.
                                 </div>
                             </div>
                         </div>

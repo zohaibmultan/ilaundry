@@ -1,6 +1,6 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="author" content="Green Process">
+<meta name="author" content="Green Process WebPOS by iCleaners.net Solution">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
   (function() {
@@ -88,11 +88,12 @@
     });
   })();
 </script>
+<script src="/lang-bundle/<%= typeof language_name !== 'undefined' ? language_name : 'en' %>.js?v=2"></script>
 <script>
   window.APP_LANG = "<%= typeof language_name !== 'undefined' ? language_name : 'en' %>";
   window.APP_IS_RTL = <%= typeof isRTL !== 'undefined' && isRTL ? 'true' : 'false' %>;
   window.__ = function(key, fallback) {
-    var dict = <%- typeof langJson !== 'undefined' ? langJson : '{}' %>;
+    var dict = window.__LANG_DICT__ || {};
     return dict[key] || fallback || (key ? String(key).replace(/_/g, ' ') : '');
   };
   if (window.APP_IS_RTL) {
@@ -104,7 +105,7 @@
   }
 </script>
 <title>
-  <%= accessdata?.masterstore?.app_name || 'Green Process' %>
+  <%= (accessdata?.masterstore?.app_name || 'Green Process') %> WebPOS
 </title>
 <!-- Favicon icon -->
 <link rel="icon" type="image/png" sizes="16x16" href="<%= accessdata?.masterstore?.app_favicon ? ('/uploads/' + accessdata.masterstore.app_favicon) : '/images/green-process-favicon.png' %>">
@@ -113,10 +114,11 @@
 <link href="/vendor/datatables/css/rowReorder.dataTables.min.css" rel="stylesheet">
 <!-- global style sheet for topbar and sidebar -->
 
-<!-- Google Fonts (Inter) -->
+<!-- Google Fonts (Inter) - Non-blocking load -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 
 <link rel="stylesheet" type="text/css" href="/vendor/flag-icon.css">
 <link rel="stylesheet" href="/vendor/select2/css/select2.min.css">
@@ -124,9 +126,6 @@
 <link href="/vendor/bootstrap-select/dist/css/bootstrap-select.min.css" rel="stylesheet">
 <!-- Toastr -->
 <link rel="stylesheet" href="/vendor/toastr/css/toastr.min.css">
-
-<!-- jQuery-ui  -->
-<link rel="stylesheet" href="/Changes/jquery-ui.css">
 
 <!-- Liquid Glass Theme & Typography Scale -->
 <link rel="stylesheet" href="/css/liquid-glass-theme.css?v=3">

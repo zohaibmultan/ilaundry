@@ -4,10 +4,10 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="author" content="Green Process">
+    <meta name="author" content="Green Process WebPOS by iCleaners.net Solution">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>
-        <%= data?.app_name || 'Green Process' %> &bull; Customer Sign Up
+        <%= data?.app_name || 'Green Process' %> WebPOS &bull; Customer Sign Up
     </title>
 
     <!-- Early Theme Loader -->
@@ -264,7 +264,7 @@
                         </div>
 
                         <div class="text-center small text-muted py-2">
-                            Copyright &copy; 2026 <%= data?.app_name || 'Green Process' %> All rights reserved.
+                            <%= data?.footer || 'Copyright © 2026 Green Process WebPOS by iCleaners.net Solution' %>. All rights reserved.
                         </div>
                     </div>
                 </div>
@@ -275,68 +275,11 @@
     <script src="/vendor/global/global.min.js"></script>
     <script src="/vendor/bootstrap-select/dist/js/bootstrap-select.min.js"></script>
     <script src="/vendor/toastr/js/toastr.min.js"></script>
+    <script src="/js/core/auth-shell.js?v=1"></script>
+
+    <!-- Registration Form Handlers -->
     <script>
-        if (typeof toastr !== 'undefined') {
-            toastr.options = toastr.options || {};
-            toastr.options.closeButton = true;
-            toastr.options.closeHtml = '<button type="button" class="toast-close-button" aria-label="Close">&times;</button>';
-            toastr.options.progressBar = true;
-            toastr.options.positionClass = "toast-top-right";
-            toastr.options.timeOut = 5000;
-            toastr.options.extendedTimeOut = 1500;
-            toastr.options.newestOnTop = true;
-        }
-    </script>
-
-    <!-- Theme Switcher, Form Handlers & Password Logic -->
-    <script>
-        function setCookie(name, value, days) {
-            var expires = "";
-            if (days) {
-                var date = new Date();
-                date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
-                expires = "; expires=" + date.toUTCString();
-            }
-            document.cookie = name + "=" + (value || "") + expires + "; path=/";
-        }
-
-        function getCookie(name) {
-            var nameEQ = name + "=";
-            var ca = document.cookie.split(';');
-            for (var i = 0; i < ca.length; i++) {
-                var c = ca[i];
-                while (c.charAt(0) == ' ') c = c.substring(1, c.length);
-                if (c.indexOf(nameEQ) == 0) return c.substring(nameEQ.length, c.length);
-            }
-            return null;
-        }
-
-        function applyAuthTheme(theme) {
-            if (theme === 'dark') {
-                $('html, body').attr('data-theme-version', 'dark').addClass('dark-only');
-                $('.lighticon').addClass('d-none');
-                $('.darkicon').removeClass('d-none');
-                $('#theme_label').text('Light Mode');
-            } else {
-                $('html, body').attr('data-theme-version', 'light').removeClass('dark-only');
-                $('.lighticon').removeClass('d-none');
-                $('.darkicon').addClass('d-none');
-                $('#theme_label').text('Dark Mode');
-            }
-        }
-
         $(document).ready(function () {
-            var currentTheme = getCookie('theme_version') || localStorage.getItem('theme_version') || 'light';
-            applyAuthTheme(currentTheme);
-
-            $('#auth_theme_toggle').on('click', function (e) {
-                e.preventDefault();
-                var active = $('html').attr('data-theme-version');
-                var newTheme = (active === 'dark') ? 'light' : 'dark';
-                setCookie('theme_version', newTheme, 365);
-                localStorage.setItem('theme_version', newTheme);
-                applyAuthTheme(newTheme);
-            });
 
             function showRegisterFeedbackModal(type, message) {
                 var isSuccess = (type === 'success');

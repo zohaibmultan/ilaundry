@@ -19,6 +19,8 @@ var conn = mysql.createPool({
     connectionLimit: connectionLimit,
     waitForConnections: true,
     queueLimit: 0,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
     charset: 'utf8mb4',
 });
 

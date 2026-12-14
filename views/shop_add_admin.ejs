@@ -276,7 +276,7 @@
                                     <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
                                         <i class="fa fa-percentage text-primary me-2"></i><%= language.FINANCE_SETTINGS || 'Financial & Tax Parameters' %>
                                     </h5>
-                                    <small class="text-muted">Set franchise commission, local sales tax, and POS value override rate.</small>
+                                    <small class="text-muted">Set franchise commission, local sales tax, and WebPOS value override rate.</small>
                                 </div>
                             </div>
                             <div class="card-body p-4">
@@ -317,7 +317,7 @@
                                             <input type="number" step="0.01" min="0" max="100" class="form-control" name="override_rate_percent" value="<%= overrideRateVal %>" required>
                                             <span class="input-group-text bg-light fw-bold">%</span>
                                         </div>
-                                        <small class="text-muted fs-12">Percentage of item Value used to override service Rate in POS (default 10%).</small>
+                                        <small class="text-muted fs-12">Percentage of item Value used to override service Rate in WebPOS (default 10%).</small>
                                     </div>
                                 </div>
                             </div>
@@ -393,14 +393,14 @@
                                             </div>
                                         </div>
 
-                                        <!-- POS-2 Job Item Prices -->
+                                        <!-- WebPOS Job Item Prices -->
                                         <div class="col-12 col-md-6">
                                             <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
                                                 <div class="form-check form-switch m-0">
                                                     <input class="form-check-input import-module-check" type="checkbox" id="import_job_prices" name="import_job_prices" value="1" checked>
                                                     <label class="form-check-label fw-semibold small" for="import_job_prices">
-                                                        POS-2 Job Item Prices
-                                                        <span class="d-block fw-normal text-muted fs-12" id="hint_job_prices">Remapped price matrix for POS-2</span>
+                                                        WebPOS Job Item Prices
+                                                        <span class="d-block fw-normal text-muted fs-12" id="hint_job_prices">Remapped price matrix for WebPOS</span>
                                                     </label>
                                                 </div>
                                                 <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_job_prices">0</span>
@@ -469,7 +469,7 @@
                                                 <div class="form-check form-switch m-0">
                                                     <input class="form-check-input import-module-check" type="checkbox" id="import_store_settings" name="import_store_settings" value="1">
                                                     <label class="form-check-label fw-semibold small" for="import_store_settings">
-                                                        Ready Schedule &amp; POS Settings
+                                                        Ready Schedule &amp; WebPOS Settings
                                                         <span class="d-block fw-normal text-muted fs-12">Lead days, cutoff, image size, addon row</span>
                                                     </label>
                                                 </div>
@@ -628,20 +628,7 @@
         const EXISTING_LOGO_URL = <%- JSON.stringify(hasExistingLogo ? ('/uploads/' + s.logo) : '') %>;
 
         // Password visibility toggle helper
-        function togglePasswordVisibility(fieldId, btn) {
-            const input = document.getElementById(fieldId);
-            const icon = btn.querySelector('i');
-            if (!input || !icon) return;
-            if (input.type === 'password') {
-                input.type = 'text';
-                icon.classList.remove('fa-eye');
-                icon.classList.add('fa-eye-slash');
-            } else {
-                input.type = 'password';
-                icon.classList.remove('fa-eye-slash');
-                icon.classList.add('fa-eye');
-            }
-        }
+        // Uses global window.togglePasswordVisibility from /js/core/app-utils.js
 
         // Live image preview
         function showPreview(event) {
@@ -726,7 +713,7 @@
                     if (hintJobPrices) hintJobPrices.textContent = 'Requires both Job Types & Service Items';
                 } else {
                     cbJobPrices.disabled = false;
-                    if (hintJobPrices) hintJobPrices.textContent = 'Remapped price matrix for POS-2';
+                    if (hintJobPrices) hintJobPrices.textContent = 'Remapped price matrix for WebPOS';
                 }
             }
 

@@ -263,163 +263,29 @@
 
     <%- include('templet/script') -%>
 
+    <script src="/js/core/price-matrix-editor.js?v=1"></script>
     <script>
-        (function () {
-            const $form = $('#jobTypePricesForm');
-            const $table = $('#jtPriceTable');
-            if (!$table.length) return;
-
-            let activeFilter = 'all';
-
-            function parseAmount(rawVal) {
-                if (rawVal === undefined || rawVal === null) return 0;
-                const str = String(rawVal).trim();
-                if (!str) return 0;
-                const n = Number(str);
-                if (!Number.isFinite(n) || n <= 0) return 0;
-                return Math.round(n * 100) / 100;
-            }
-
-            function updateRowState($input) {
-                const $row = $input.closest('.jt-price-row');
-                const val = parseAmount($input.val());
-                const isPriced = val > 0;
-
-                $row.attr('data-priced', isPriced ? '1' : '0');
-                $row.toggleClass('jt-price-row-active', isPriced);
-
-                const $pill = $row.find('.jt-item-status-pill');
-                $pill
-                    .text(isPriced ? 'Priced' : 'Not Saved (0)')
-                    .toggleClass('status-active', isPriced)
-                    .toggleClass('status-cancelled', !isPriced);
-
-                $row.find('.btn-jt-clear-price').toggleClass('d-none', !isPriced);
-            }
-
-            function recalculateSummary() {
-                let total = 0;
-                let priced = 0;
-                let hasChanges = false;
-
-                $table.find('.jt-price-input').each(function () {
-                    total++;
-                    const current = parseAmount($(this).val());
-                    const initial = parseAmount($(this).attr('data-initial'));
-                    if (current > 0) priced++;
-                    if (current !== initial) hasChanges = true;
-                });
-
-                const unpriced = Math.max(0, total - priced);
-                $('#jtPriceStatTotal').text(total);
-                $('#jtPriceStatPriced').text(priced);
-                $('#jtPriceStatUnpriced').text(unpriced);
-                $('#jtFilterCountAll').text(total);
-                $('#jtFilterCountPriced').text(priced);
-                $('#jtFilterCountUnpriced').text(unpriced);
-                $('#jtFooterPricedCount').text(priced);
-                $('#jtFooterUnpricedCount').text(unpriced);
-                $('#jtUnsavedBadge').toggleClass('d-none', !hasChanges);
-            }
-
-            function applyFilters() {
-                const query = ($('#jtPriceSearch').val() || '').trim().toLowerCase();
-                let visibleCount = 0;
-
-                $table.find('tbody .jt-price-row').each(function () {
-                    const $row = $(this);
-                    const name = String($row.attr('data-name') || '');
-                    const code = String($row.attr('data-code') || '');
-                    const isPriced = $row.attr('data-priced') === '1';
-
-                    const matchesQuery = !query || name.includes(query) || code.includes(query);
-                    const matchesTab =
-                        activeFilter === 'all' ||
-                        (activeFilter === 'priced' && isPriced) ||
-                        (activeFilter === 'unpriced' && !isPriced);
-
-                    const show = matchesQuery && matchesTab;
-                    $row.toggleClass('d-none', !show);
-                    if (show) visibleCount++;
-                });
-
-                $('#jtPriceEmptyFilter').toggleClass('d-none', visibleCount > 0);
-            }
-
-            // Input focus: select text for quick typing
-            $table.on('focus', '.jt-price-input', function () {
-                this.select();
-            });
-
-            // Live input update
-            $table.on('input', '.jt-price-input', function () {
-                updateRowState($(this));
-                recalculateSummary();
-            });
-
-            // Normalize formatting on blur (clamps negative / empty to 0.00)
-            $table.on('blur', '.jt-price-input', function () {
-                const amt = parseAmount($(this).val());
-                $(this).val(amt.toFixed(2));
-                updateRowState($(this));
-                recalculateSummary();
-                if (activeFilter !== 'all') applyFilters();
-            });
-
-            // Press Enter to jump cleanly to the next visible price box
-            $table.on('keydown', '.jt-price-input', function (e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    const visibleInputs = $table.find('tbody .jt-price-row:not(.d-none) .jt-price-input:not(:disabled)');
-                    const idx = visibleInputs.index(this);
-                    if (idx >= 0 && idx + 1 < visibleInputs.length) {
-                        visibleInputs.eq(idx + 1).focus();
-                    } else {
-                        $(this).blur();
-                    }
-                }
-            });
-
-            // Quick clear button (reset row price to 0.00)
-            $table.on('click', '.btn-jt-clear-price', function () {
-                const $input = $(this).closest('.jt-price-input-group').find('.jt-price-input');
-                $input.val('0.00');
-                updateRowState($input);
-                recalculateSummary();
-                if (activeFilter !== 'all') applyFilters();
-            });
-
-            // Debounced search
-            let searchTimer = null;
-            $('#jtPriceSearch').on('input', function () {
-                clearTimeout(searchTimer);
-                searchTimer = setTimeout(applyFilters, 180);
-            });
-
-            // Filter tab buttons
-            $('.jt-price-filter-btn').on('click', function () {
-                $('.jt-price-filter-btn').removeClass('active');
-                $(this).addClass('active');
-                activeFilter = $(this).attr('data-filter') || 'all';
-                applyFilters();
-            });
-
-            // Serialize all rows into JSON payload on submit (including filtered-out rows)
-            $form.on('submit', function () {
-                const payload = {};
-                $table.find('.jt-price-input').each(function () {
-                    const sid = $(this).attr('data-service-id');
-                    if (!sid) return;
-                    const amt = parseAmount($(this).val());
-                    payload[sid] = amt > 0 ? amt.toFixed(2) : '0';
-                });
-                $('#jtPricesPayload').val(JSON.stringify(payload));
-
-                const $btn = $('#btnSaveJobPrices');
-                $btn.prop('disabled', true);
-                $btn.find('span').text('Saving...');
-            });
-        })();
+        window.initPriceMatrixEditor({
+            mode: 'table',
+            formSelector: '#jobTypePricesForm',
+            containerSelector: '#jtPriceTable',
+            itemSelector: '.jt-price-row',
+            dataIdAttr: 'data-service-id',
+            searchSelector: '#jtPriceSearch',
+            filterBtnSelector: '.jt-price-filter-btn',
+            emptyFilterSelector: '#jtPriceEmptyFilter',
+            statTotal: '#jtPriceStatTotal',
+            statPriced: '#jtPriceStatPriced',
+            statUnpriced: '#jtPriceStatUnpriced',
+            filterCountAll: '#jtFilterCountAll',
+            filterCountPriced: '#jtFilterCountPriced',
+            filterCountUnpriced: '#jtFilterCountUnpriced',
+            footerPriced: '#jtFooterPricedCount',
+            footerUnpriced: '#jtFooterUnpricedCount',
+            unsavedBadge: '#jtUnsavedBadge',
+            payloadSelector: '#jtPricesPayload',
+            saveBtnSelector: '#btnSaveJobPrices'
+        });
     </script>
 </body>
 

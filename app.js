@@ -23,6 +23,34 @@ if (process.env.NODE_ENV === "production" && process.env.ENABLE_DEV_RELOAD !== "
   app.set("view cache", false);
 }
 
+// Serve static assets & cached language bundles BEFORE express-session
+// so CSS/JS/images/fonts never trigger MySQL tbl_sessions queries.
+const { languageMiddleware, getLangJson } = require("./middelwer/language");
+app.get("/lang-bundle/:lang.js", (req, res) => {
+  const safeLang = String(req.params.lang || "en").replace(/[^a-zA-Z0-9_-]/g, "") || "en";
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(`window.__LANG_DICT__=${getLangJson(safeLang)};`);
+});
+
+const isProd = process.env.NODE_ENV === "production";
+app.use(express.static(path.join(__dirname, "public"), {
+  maxAge: isProd ? "7d" : "1h",
+  etag: true,
+  lastModified: true,
+  setHeaders(res, filePath) {
+    const norm = filePath.replace(/\\/g, "/");
+    if (/\/(vendor|images|icons|fonts)\//i.test(norm)) {
+      res.setHeader("Cache-Control", "public, max-age=604800");
+    }
+  },
+}));
+app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
+  maxAge: "7d",
+  etag: true,
+  lastModified: true,
+}));
+
 // Persistent MySQL Session Store to prevent memory leaks in shared hosting
 const sessionStore = new MySQLStore(
   {
@@ -74,7 +102,7 @@ const orderTypes = require("./public/js/shared/orderTypes");
 
 app.use((req, res, next) => {
   res.locals.orderTypes = orderTypes;
-  res.locals.scriptFile = `<script src="/vendor/global/global.min.js"></script>\n<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>\n<script src="/Changes/jquery-ui.min.js"></script>\n<script src="/js/shared/orderTypes.js"></script>`;
+  res.locals.scriptFile = `<script src="/vendor/global/global.min.js"></script>\n<script src="/js/shared/orderTypes.js"></script>`;
   res.locals.show_demo_accounts = process.env.show_demo_accounts !== undefined
     ? String(process.env.show_demo_accounts).trim().toLowerCase() === "true"
     : true;
@@ -88,22 +116,9 @@ app.use((req, res, next) => {
   next();
 });
 
-// Static assets with browser caching
-const staticMaxAge = process.env.NODE_ENV === "production" ? "7d" : 0;
-app.use(express.static(path.join(__dirname, "public"), {
-  maxAge: staticMaxAge,
-  etag: true,
-  lastModified: true,
-}));
-app.use("/uploads", express.static(path.join(__dirname, "uploads"), {
-  maxAge: staticMaxAge,
-  etag: true,
-  lastModified: true,
-}));
-
 // Apply no-cache only to dynamic HTML / API routes, never to static files
 app.use((req, res, next) => {
-  if (req.method === "GET" && !req.path.startsWith("/uploads") && !req.path.startsWith("/vendor") && !req.path.startsWith("/css") && !req.path.startsWith("/js") && !req.path.startsWith("/images")) {
+  if (req.method === "GET" && !req.path.startsWith("/uploads") && !req.path.startsWith("/vendor") && !req.path.startsWith("/css") && !req.path.startsWith("/js") && !req.path.startsWith("/images") && !req.path.startsWith("/lang-bundle")) {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
     res.setHeader("Pragma", "no-cache");
     res.setHeader("Expires", "0");
@@ -128,7 +143,6 @@ if (process.env.NODE_ENV !== "production" || process.env.ENABLE_DEV_RELOAD === "
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(cookieParser());
-const { languageMiddleware } = require("./middelwer/language");
 app.use(languageMiddleware);
 app.use(flash());
 app.use(cors());

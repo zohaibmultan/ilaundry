@@ -990,7 +990,7 @@
                                 <div class="form-group">
                                     <div class="d-flex align-items-center justify-content-between">
                                         <label class="form-label col-2"><strong>
-                                                <%= language.POS_Price_Discount_Override || 'POS Rate / Discount Override' %>
+                                                <%= language.POS_Price_Discount_Override || 'WebPOS Rate / Discount Override' %>
                                             </strong></label>
                                         <div class="form-check col-2 ms-4">
                                             <input class="form-check-input" type="checkbox" id="update_pos_price_discount_override_edit"
@@ -1966,7 +1966,7 @@
                                 <div class="form-group">
                                     <div class="d-flex align-items-center justify-content-between">
                                         <label class="form-label col-2"><strong>
-                                                <%= language.POS_Price_Discount_Override || 'POS Rate / Discount Override' %>
+                                                <%= language.POS_Price_Discount_Override || 'WebPOS Rate / Discount Override' %>
                                             </strong></label>
                                         <div class="form-check col-2 ms-4">
                                             <input class="form-check-input" type="checkbox" id="updatestore_pos_price_discount_override_edit"
@@ -3100,7 +3100,7 @@
                                 <div class="form-group">
                                     <div class="d-flex align-items-center justify-content-between">
                                         <label class="form-label col-2"><strong>
-                                                <%= language.POS_Price_Discount_Override || 'POS Rate / Discount Override' %>
+                                                <%= language.POS_Price_Discount_Override || 'WebPOS Rate / Discount Override' %>
                                             </strong></label>
                                         <div class="form-check col-2 ms-4">
                                             <input class="form-check-input" type="checkbox" id="add_pos_price_discount_override_edit"
@@ -3195,15 +3195,7 @@
                 </script>
 
                 <script>
-                    function escapeHtml(str) {
-                        if (!str) return '';
-                        return String(str)
-                          .replace(/&/g, '&amp;')
-                          .replace(/</g, '&lt;')
-                          .replace(/>/g, '&gt;')
-                          .replace(/"/g, '&quot;')
-                          .replace(/'/g, '&#039;');
-                    }
+                    // Uses global window.escapeHtml from /js/core/app-utils.js
 
                     function changeRoleStatus(id, currentStatus) {
                         const newStatus = currentStatus === 'active' ? 'deactive' : 'active';

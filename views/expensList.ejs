@@ -461,15 +461,7 @@
                     });
                 </script>
                 <script>
-                    function escapeHtml(str) {
-                        if (!str) return '';
-                        return String(str)
-                          .replace(/&/g, '&amp;')
-                          .replace(/</g, '&lt;')
-                          .replace(/>/g, '&gt;')
-                          .replace(/"/g, '&quot;')
-                          .replace(/'/g, '&#039;');
-                    }
+                    // Uses global window.escapeHtml from /js/core/app-utils.js
 
                     function formatExpenseDate(dStr) {
                         if (!dStr) return '-';

@@ -10,18 +10,7 @@
    }
 </script>
 <script src="/vendor/toastr/js/toastr.min.js"></script>
-<script>
-   if (typeof toastr !== 'undefined') {
-      toastr.options = toastr.options || {};
-      toastr.options.closeButton = true;
-      toastr.options.closeHtml = '<button type="button" class="toast-close-button" aria-label="Close">&times;</button>';
-      toastr.options.progressBar = true;
-      toastr.options.positionClass = "toast-bottom-right";
-      toastr.options.timeOut = 5000;
-      toastr.options.extendedTimeOut = 1500;
-      toastr.options.newestOnTop = true;
-   }
-</script>
+<script src="/js/core/app-utils.js?v=1"></script>
 <script src="/vendor/select2/js/select2.full.min.js"></script>
 <script>
    if (window.jQuery && jQuery.fn && jQuery.fn.select2) {
@@ -97,7 +86,7 @@
       <div class="modal-content border-0 shadow-lg rounded-3">
          <div class="modal-header border-bottom py-3 px-4">
             <h5 class="modal-title fw-bold text-danger d-flex align-items-center mb-0" id="posEditOrderErrorModalLabel">
-               <i class="fa fa-exclamation-triangle me-2"></i>Unable to Open Order in POS
+               <i class="fa fa-exclamation-triangle me-2"></i>Unable to Open Order in WebPOS
             </h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
          </div>
@@ -144,23 +133,26 @@
 </script>
 <script>
    (function () {
+      var dismissed = false;
       function dismissPreloader() {
+         if (dismissed) return;
+         dismissed = true;
          var p = document.getElementById("preloader");
          if (p) {
             p.style.opacity = "0";
-            p.style.transition = "opacity 0.3s ease";
-            setTimeout(function () { p.style.display = "none"; }, 300);
+            p.style.transition = "opacity 0.15s ease";
+            setTimeout(function () { p.style.display = "none"; }, 160);
          }
          var w = document.getElementById("main-wrapper");
          if (w && !w.classList.contains("show")) {
             w.classList.add("show");
          }
       }
-      if (document.readyState === "complete") {
+      if (document.readyState !== "loading") {
          dismissPreloader();
       } else {
-         window.addEventListener("load", dismissPreloader);
-         setTimeout(dismissPreloader, 1000);
+         document.addEventListener("DOMContentLoaded", dismissPreloader);
+         setTimeout(dismissPreloader, 400);
       }
    })();
 </script>

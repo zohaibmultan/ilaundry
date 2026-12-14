@@ -68,9 +68,9 @@
             </li>
             <% } else if (accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
             <li class="nav-item me-2 d-flex align-items-center">
-              <a href="/pos-2" class="header-pos-btn" title="Point of Sale / New Order">
+              <a href="/pos-2" class="header-pos-btn" title="WebPOS / New Order">
                 <i class="fa fa-shopping-bag"></i>
-                <span class="d-none d-sm-inline">+ <%= language.POS || 'New Order / POS' %></span>
+                <span class="d-none d-sm-inline">+ <%= language.POS || 'New Order / WebPOS' %></span>
               </a>
             </li>
             <% } %>
@@ -171,7 +171,7 @@
             <!-- POS Rules Guide Quick Help (Staff & Admins Only) -->
             <% if (accessdata?.logas !== 'custmor') { %>
             <li class="nav-item me-2">
-              <a class="header-icon-btn" href="/pos-2/rules-guide" target="_blank" title="POS Rules & Operations Guide">
+              <a class="header-icon-btn" href="/pos-2/rules-guide" target="_blank" title="WebPOS Rules & Operations Guide">
                 <i class="fa fa-book-open fs-5"></i>
               </a>
             </li>
@@ -384,7 +384,7 @@
           <a href="/pos-2/rules-guide" class="ai-icon" aria-expanded="false">
             <i class="fa fa-book-open"></i>
             <span class="nav-text">
-              POS Rules Guide
+              WebPOS Rules Guide
             </span>
           </a>
         </li>
@@ -753,20 +753,18 @@
 
     <!-- Master Shop Sticky Footer Branding -->
     <div class="sidebar-sticky-branding">
-      <div class="sidebar-branding-card d-flex align-items-center gap-2 p-2">
+      <div class="sidebar-branding-card d-flex align-items-center gap-2 p-2" title="Green Process WebPOS by iCleaners.net Solution">
         <% const masterLogoImg=accessdata?.masterstore?.app_logo || '' ; const
           masterStoreName=accessdata?.masterstore?.app_name || 'Green Process' ; %>
         <div class="sidebar-branding-logo-box d-flex align-items-center justify-content-center">
-          <img src="<%= masterLogoImg ? ('/uploads/' + masterLogoImg) : '/images/green-process-logo.png' %>" alt="<%= masterStoreName %>" class="sidebar-master-logo" onerror="this.onerror=null;this.src='/images/green-process-logo.png';">
+          <img src="<%= masterLogoImg ? ('/uploads/' + masterLogoImg) : '/images/green-process-logo.png' %>" alt="Green Process WebPOS by iCleaners.net Solution" class="sidebar-master-logo" onerror="this.onerror=null;this.src='/images/green-process-logo.png';">
         </div>
         <div class="sidebar-branding-text text-truncate">
           <div class="sidebar-brand-name fw-bold text-truncate fs-13">
-            <%= masterStoreName %>
+            <%= masterStoreName %> WebPOS
           </div>
           <div class="sidebar-brand-developed fs-11 text-truncate">
-            <%= language.Developed_by || 'Developed by' %> <span class="fw-semibold text-primary">
-              <%= masterStoreName %>
-            </span>
+            by <span class="fw-semibold text-primary">iCleaners.net Solution</span>
           </div>
         </div>
       </div>

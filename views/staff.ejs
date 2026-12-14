@@ -1221,7 +1221,7 @@
 
                                 <div class="form-group">
                                   <div class="d-flex align-items-center ">
-                                    <label class="form-label col-2"><strong><%= language.POS_Price_Discount_Override || 'POS Rate / Discount Override' %></strong></label>
+                                    <label class="form-label col-2"><strong><%= language.POS_Price_Discount_Override || 'WebPOS Rate / Discount Override' %></strong></label>
                                     <% if(rolldata[0]?.pos_price_discount_override?.includes('edit')){ %>
                                       <div class="form-check col-2 ms-4">
                                           <input class="form-check-input" type="checkbox" id="update_pos_price_discount_override_edit" name="pos_price_discount_override" value="edit">
@@ -1317,7 +1317,7 @@
                                   <div class="card-header py-2 px-3 bg-light-subtle d-flex align-items-center justify-content-between border-bottom">
                                       <div class="fw-bold text-dark d-flex align-items-center gap-2">
                                           <i class="fa fa-cash-register text-primary"></i>
-                                          <span><%= language.POS || 'Point of Sale (POS)' %></span>
+                                          <span><%= language.POS || 'WebPOS' %></span>
                                       </div>
                                       <div class="form-check form-switch m-0" title="Toggle all permissions for this module">
                                           <input class="form-check-input module-toggle-switch" type="checkbox" role="switch" data-module="pos">
@@ -2043,9 +2043,9 @@
                                   <div class="card-header py-2 px-3 bg-light-subtle d-flex align-items-center justify-content-between border-bottom">
                                       <div class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
                                           <i class="fa fa-tags text-warning"></i>
-                                          <span><%= language.POS_Price_Discount_Override || 'POS Rate & Discount Override' %></span>
+                                          <span><%= language.POS_Price_Discount_Override || 'WebPOS Rate & Discount Override' %></span>
                                       </div>
-                                      <div class="form-check form-switch m-0" title="Toggle POS Price/Discount Override">
+                                      <div class="form-check form-switch m-0" title="Toggle WebPOS Price/Discount Override">
                                           <input class="form-check-input module-toggle-switch" type="checkbox" role="switch" data-module="pos_price_discount_override">
                                       </div>
                                   </div>
@@ -2053,7 +2053,7 @@
                                       <div class="form-check">
                                           <input class="form-check-input perm-chk" type="checkbox" id="updatestore_pos_price_discount_override_edit" name="pos_price_discount_override" value="edit">
                                           <label class="form-check-label fs-13" for="updatestore_pos_price_discount_override_edit">
-                                              <%= language.Allow_POS_Rate_Discount_Override || 'Allow manual POS price & extra discount override' %>
+                                              <%= language.Allow_POS_Rate_Discount_Override || 'Allow manual WebPOS price & extra discount override' %>
                                           </label>
                                       </div>
                                   </div>
@@ -2138,15 +2138,7 @@
         <%- include('templet/script')-%>
 
         <script>
-            function escapeHtml(str) {
-                if (!str) return '';
-                return String(str)
-                  .replace(/&/g, '&amp;')
-                  .replace(/</g, '&lt;')
-                  .replace(/>/g, '&gt;')
-                  .replace(/"/g, '&quot;')
-                  .replace(/'/g, '&#039;');
-            }
+            // Uses global window.escapeHtml from /js/core/app-utils.js
 
             function changeStaffStatus(id, currentApproved, checkboxElem) {
                 let newStatus = 'active';

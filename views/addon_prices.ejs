@@ -301,230 +301,31 @@
 
     <%- include('templet/script') -%>
 
+    <script src="/js/core/price-matrix-editor.js?v=1"></script>
     <script>
-        (function () {
-            const $form = $('#addonPricesForm');
-            const $tree = $('#addonPriceTreeContainer');
-            if (!$tree.length) return;
-
-            let activeFilter = 'all';
-            let hasUnsavedChanges = false;
-            let isSubmitting = false;
-
-            function parseAmount(rawVal) {
-                if (rawVal === undefined || rawVal === null) return 0;
-                const str = String(rawVal).trim();
-                if (!str) return 0;
-                const n = Number(str);
-                if (!Number.isFinite(n) || n <= 0) return 0;
-                return Math.round(n * 100) / 100;
-            }
-
-            function updateNodeState($input) {
-                const $item = $input.closest('.addon-price-tree-item');
-                const $row = $item.children('.jt-tree-row');
-                const val = parseAmount($input.val());
-                const isPriced = val > 0;
-
-                $item.attr('data-priced', isPriced ? '1' : '0');
-                $row.toggleClass('jt-price-row-active', isPriced);
-
-                const $pill = $row.find('.jt-item-status-pill');
-                $pill
-                    .text(isPriced ? 'Priced' : 'Not Saved (0)')
-                    .toggleClass('status-active', isPriced)
-                    .toggleClass('status-cancelled', !isPriced);
-
-                $row.find('.btn-jt-clear-price').toggleClass('d-none', !isPriced);
-            }
-
-            function recalculateSummary() {
-                let total = 0;
-                let priced = 0;
-                let dirty = false;
-
-                $tree.find('.jt-price-input').each(function () {
-                    total++;
-                    const current = parseAmount($(this).val());
-                    const initial = parseAmount($(this).attr('data-initial'));
-                    if (current > 0) priced++;
-                    if (current !== initial) dirty = true;
-                });
-
-                hasUnsavedChanges = dirty;
-                const unpriced = Math.max(0, total - priced);
-                $('#addonPriceStatTotal').text(total);
-                $('#addonPriceStatPriced').text(priced);
-                $('#addonPriceStatUnpriced').text(unpriced);
-                $('#addonFilterCountAll').text(total);
-                $('#addonFilterCountPriced').text(priced);
-                $('#addonFilterCountUnpriced').text(unpriced);
-                $('#addonFooterPricedCount').text(priced);
-                $('#addonFooterUnpricedCount').text(unpriced);
-                $('#addonUnsavedBadge').toggleClass('d-none', !dirty);
-            }
-
-            function setBranchExpanded($item, expanded) {
-                const $childrenUl = $item.children('.jt-tree-children');
-                const $toggleBtn = $item.children('.jt-tree-row').find('.jt-tree-toggle');
-                if (!$childrenUl.length) return;
-                $childrenUl.toggleClass('d-none', !expanded);
-                $toggleBtn.attr('aria-expanded', expanded ? 'true' : 'false');
-                $toggleBtn.find('i')
-                    .toggleClass('fa-chevron-down', expanded)
-                    .toggleClass('fa-chevron-right', !expanded);
-            }
-
-            function filterTreeNode($item, query) {
-                const name = String($item.attr('data-name') || '');
-                const desc = String($item.attr('data-desc') || '');
-                const isPriced = $item.attr('data-priced') === '1';
-
-                const matchesQuery = !query || name.includes(query) || desc.includes(query);
-                const matchesTab =
-                    activeFilter === 'all' ||
-                    (activeFilter === 'priced' && isPriced) ||
-                    (activeFilter === 'unpriced' && !isPriced);
-
-                const selfMatches = matchesQuery && matchesTab;
-                let anyChildVisible = false;
-
-                const $childItems = $item.children('.jt-tree-children').children('.addon-price-tree-item');
-                $childItems.each(function () {
-                    if (filterTreeNode($(this), query)) {
-                        anyChildVisible = true;
-                    }
-                });
-
-                const show = selfMatches || anyChildVisible;
-                $item.toggleClass('d-none', !show);
-
-                const $row = $item.children('.jt-tree-row');
-                $row.toggleClass('jt-match-highlight', Boolean(query) && selfMatches);
-
-                if ((query || activeFilter !== 'all') && anyChildVisible) {
-                    setBranchExpanded($item, true);
-                }
-
-                return show;
-            }
-
-            function applyFilters() {
-                const query = ($('#addonPriceSearch').val() || '').trim().toLowerCase();
-                let visibleRoots = 0;
-
-                $tree.children('.jt-tree-list').children('.addon-price-tree-item').each(function () {
-                    if (filterTreeNode($(this), query)) {
-                        visibleRoots++;
-                    }
-                });
-
-                $('#addonPriceEmptyFilter').toggleClass('d-none', visibleRoots > 0);
-            }
-
-            // Expand / collapse single branch
-            $tree.on('click', '.jt-tree-toggle', function () {
-                const $btn = $(this);
-                const $item = $btn.closest('.addon-price-tree-item');
-                const expanded = $btn.attr('aria-expanded') === 'true';
-                setBranchExpanded($item, !expanded);
-            });
-
-            // Expand / collapse all branches
-            $('#btnAddonExpandAll').on('click', function () {
-                $tree.find('.addon-price-tree-item').each(function () {
-                    setBranchExpanded($(this), true);
-                });
-            });
-            $('#btnAddonCollapseAll').on('click', function () {
-                $tree.find('.addon-price-tree-item').each(function () {
-                    setBranchExpanded($(this), false);
-                });
-            });
-
-            // Input focus: select text for quick typing
-            $tree.on('focus', '.jt-price-input', function () {
-                this.select();
-            });
-
-            // Live input update
-            $tree.on('input', '.jt-price-input', function () {
-                updateNodeState($(this));
-                recalculateSummary();
-            });
-
-            // Normalize formatting on blur
-            $tree.on('blur', '.jt-price-input', function () {
-                const amt = parseAmount($(this).val());
-                $(this).val(amt.toFixed(2));
-                updateNodeState($(this));
-                recalculateSummary();
-                if (activeFilter !== 'all') applyFilters();
-            });
-
-            // Press Enter to jump cleanly to next visible price input
-            $tree.on('keydown', '.jt-price-input', function (e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    const visibleInputs = $tree.find('.jt-price-input:visible:not(:disabled)');
-                    const idx = visibleInputs.index(this);
-                    if (idx >= 0 && idx + 1 < visibleInputs.length) {
-                        visibleInputs.eq(idx + 1).focus();
-                    } else {
-                        $(this).blur();
-                    }
-                }
-            });
-
-            // Quick clear button (reset node price to 0.00)
-            $tree.on('click', '.btn-jt-clear-price', function () {
-                const $input = $(this).closest('.jt-price-input-group').find('.jt-price-input');
-                $input.val('0.00');
-                updateNodeState($input);
-                recalculateSummary();
-                if (activeFilter !== 'all') applyFilters();
-            });
-
-            // Debounced search
-            let searchTimer = null;
-            $('#addonPriceSearch').on('input', function () {
-                clearTimeout(searchTimer);
-                searchTimer = setTimeout(applyFilters, 180);
-            });
-
-            // Filter tab buttons
-            $('.addon-price-filter-btn').on('click', function () {
-                $('.addon-price-filter-btn').removeClass('active');
-                $(this).addClass('active');
-                activeFilter = $(this).attr('data-filter') || 'all';
-                applyFilters();
-            });
-
-            // Warn on accidental navigation with unsaved edits
-            window.addEventListener('beforeunload', function (e) {
-                if (hasUnsavedChanges && !isSubmitting) {
-                    e.preventDefault();
-                    e.returnValue = '';
-                }
-            });
-
-            // Serialize all tree price inputs into JSON payload on submit (including collapsed/filtered nodes)
-            $form.on('submit', function () {
-                isSubmitting = true;
-                const payload = {};
-                $tree.find('.jt-price-input').each(function () {
-                    const jtid = $(this).attr('data-job-type-id');
-                    if (!jtid) return;
-                    const amt = parseAmount($(this).val());
-                    payload[jtid] = amt > 0 ? amt.toFixed(2) : '0';
-                });
-                $('#addonPricesPayload').val(JSON.stringify(payload));
-
-                const $btn = $('#btnSaveAddonPrices');
-                $btn.prop('disabled', true);
-                $btn.find('span').text('Saving...');
-            });
-        })();
+        window.initPriceMatrixEditor({
+            mode: 'tree',
+            formSelector: '#addonPricesForm',
+            containerSelector: '#addonPriceTreeContainer',
+            itemSelector: '.addon-price-tree-item',
+            dataIdAttr: 'data-job-type-id',
+            searchSelector: '#addonPriceSearch',
+            filterBtnSelector: '.addon-price-filter-btn',
+            emptyFilterSelector: '#addonPriceEmptyFilter',
+            expandAllSelector: '#btnAddonExpandAll',
+            collapseAllSelector: '#btnAddonCollapseAll',
+            statTotal: '#addonPriceStatTotal',
+            statPriced: '#addonPriceStatPriced',
+            statUnpriced: '#addonPriceStatUnpriced',
+            filterCountAll: '#addonFilterCountAll',
+            filterCountPriced: '#addonFilterCountPriced',
+            filterCountUnpriced: '#addonFilterCountUnpriced',
+            footerPriced: '#addonFooterPricedCount',
+            footerUnpriced: '#addonFooterUnpricedCount',
+            unsavedBadge: '#addonUnsavedBadge',
+            payloadSelector: '#addonPricesPayload',
+            saveBtnSelector: '#btnSaveAddonPrices'
+        });
     </script>
 </body>
 

@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>POS Receipt - <%= (order && order.order_id) ? order.order_id : '' %></title>
+  <title>WebPOS Receipt - <%= (order && order.order_id) ? order.order_id : '' %></title>
   <script src="/JsBarcode.all.min.js"></script>
   <style>
     @page {
@@ -1449,9 +1449,8 @@
 
     <div class="receipt-footer">
       <div>*** Thank You For Your Business! ***</div>
-      <div>Powered By <b>
-          <%= (master && master.app_name) ? master.app_name : 'Green Process' %>
-        </b></div>
+      <div><b><%= (master && master.app_name) ? master.app_name : 'Green Process' %> WebPOS</b></div>
+      <div>by iCleaners.net Solution</div>
     </div>
   </div>
 
@@ -1778,7 +1777,7 @@
 
         if (!online) {
           showNotification(
-            `<b>Silent Printing Error:</b> Cannot connect to local printing server on <b>${serverUrl}</b>. Ensure the POS Printing Server app is running.`,
+            `<b>Silent Printing Error:</b> Cannot connect to local printing server on <b>${serverUrl}</b>. Ensure the WebPOS Printing Server app is running.`,
             "danger"
           );
           return;
@@ -1876,7 +1875,7 @@
 
         if (!online) {
           showNotification(
-            `<b>Silent Printing Error:</b> Cannot connect to local printing server on <b>${serverUrl}</b>. Ensure the POS Printing Server app is running.`,
+            `<b>Silent Printing Error:</b> Cannot connect to local printing server on <b>${serverUrl}</b>. Ensure the WebPOS Printing Server app is running.`,
             "danger"
           );
           return;
@@ -1952,7 +1951,7 @@
 
         if (!online) {
           showNotification(
-            `<b>Silent Printing Error:</b> Cannot connect to local printing server on <b>${serverUrl}</b>. Ensure the POS Printing Server app is running.`,
+            `<b>Silent Printing Error:</b> Cannot connect to local printing server on <b>${serverUrl}</b>. Ensure the WebPOS Printing Server app is running.`,
             "danger"
           );
           return;

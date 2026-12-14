@@ -203,8 +203,8 @@
           <a href="/index" class="btn btn-sm pos-mobile-icon-btn text-decoration-none flex-shrink-0" id="pos_mobile_dashboard_link" title="<%= (typeof language !== 'undefined' && language.Dashboard) ? language.Dashboard : 'Back to Dashboard' %>" aria-label="Back to Dashboard">
             <i class="fas fa-arrow-left"></i>
           </a>
-          <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold px-2.5 py-1 pos-mobile-brand-badge flex-shrink-0">
-            <i class="fa fa-bolt me-1"></i><%= isPos2Mode ? 'Web POS' : 'POS' %>
+          <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold px-2.5 py-1 pos-mobile-brand-badge flex-shrink-0" title="Green Process WebPOS by iCleaners.net Solution">
+            <i class="fa fa-bolt me-1"></i>WebPOS
           </span>
           <% if (activeStoreHeaderName) { %>
           <span class="pos-mobile-store-label text-truncate fw-semibold" id="posMobileHeaderStoreName"><%= activeStoreHeaderName %></span>
@@ -212,7 +212,7 @@
           <span class="pos-mobile-store-label text-truncate fw-semibold d-none" id="posMobileHeaderStoreName"></span>
           <% } %>
         </div>
-        <button type="button" class="btn btn-sm pos-mobile-icon-btn position-relative flex-shrink-0" id="posMobileMenuToggleBtn" data-bs-toggle="offcanvas" data-bs-target="#posMobileMenuDrawer" aria-controls="posMobileMenuDrawer" title="Menu" aria-label="Open POS Menu">
+        <button type="button" class="btn btn-sm pos-mobile-icon-btn position-relative flex-shrink-0" id="posMobileMenuToggleBtn" data-bs-toggle="offcanvas" data-bs-target="#posMobileMenuDrawer" aria-controls="posMobileMenuDrawer" title="Menu" aria-label="Open WebPOS Menu">
           <i class="fas fa-bars"></i>
           <% if (notifCount > 0) { %>
           <span class="header-badge-dot"></span>
@@ -318,7 +318,7 @@
             <a href="/pos-2/rules-guide" target="_blank" class="btn pos-mobile-drawer-btn d-flex align-items-center justify-content-between w-100 text-decoration-none">
               <span class="d-flex align-items-center gap-2">
                 <i class="fas fa-book-open text-success"></i>
-                <span>POS Rules &amp; Guide</span>
+                <span>WebPOS Rules &amp; Guide</span>
               </span>
               <i class="fas fa-external-link-alt opacity-50 fs-11"></i>
             </a>
@@ -397,8 +397,8 @@
                   <span class="d-none d-sm-inline fw-semibold fs-12"> Dashboard</span>
                 </a>
                 <% if (isPos2Mode) { %>
-                <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold px-2 py-1 fs-12">
-                  <i class="fa fa-bolt me-1"></i>Web POS
+                <span class="badge bg-primary-subtle text-primary rounded-pill fw-bold px-2 py-1 fs-12" title="Green Process WebPOS by iCleaners.net Solution">
+                  <i class="fa fa-bolt me-1"></i>WebPOS
                 </span>
                 <% } %>
 
@@ -701,7 +701,7 @@
                     <% } %>
                     <span class="pos2-card-price-badge"><%= itemPriceText %></span>
                     <div class="ratio ratio-1x1 bg-light position-relative">
-                      <img src="<%= data.pos_image_url || ('/uploads/' + (typeof posImageSize !== 'undefined' ? (posImageSize + '/') : '') + data.image) %>" class="card-img-top w-100 h-100 pos-service-img" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');" alt="<%= data.name %>">
+                      <img src="<%= data.pos_image_url || ('/uploads/' + (typeof posImageSize !== 'undefined' ? (posImageSize + '/') : '') + data.image) %>" loading="lazy" decoding="async" class="card-img-top w-100 h-100 pos-service-img" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');" alt="<%= data.name %>">
                       <div class="pos-service-fallback-icon position-absolute top-0 start-0 w-100 h-100 align-items-center justify-content-center text-primary fs-3 d-none">
                         <i class="fa fa-tshirt"></i>
                       </div>
@@ -830,7 +830,7 @@
                           </label>
                           <% if (login !== 'customer') { %>
                           <div class="input-group input-group-sm">
-                            <input type="text" id="pos_order_id" class="form-control pos-input-sm fw-bold text-dark" value="<%= cart.order_id %>" data-original-order-id="<%= cart.order_id %>" placeholder="Order #" autocomplete="off" title="Enter an order number and click search to open it in POS">
+                            <input type="text" id="pos_order_id" class="form-control pos-input-sm fw-bold text-dark" value="<%= cart.order_id %>" data-original-order-id="<%= cart.order_id %>" placeholder="Order #" autocomplete="off" title="Enter an order number and click search to open it in WebPOS">
                             <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btn_pos_search_order" title="Search & Open Order">
                               <i class="fa fa-search fs-11"></i>
                             </button>
@@ -2423,7 +2423,7 @@
           </div>
         </div>
         <div class="modal-footer border-top py-2 px-4 bg-light-subtle d-flex justify-content-between">
-          <small class="text-muted"><i class="fa fa-info-circle text-primary me-1"></i>Use <strong>Open in POS</strong> to load and edit, or <strong>Release Order</strong> upon customer pickup.</small>
+          <small class="text-muted"><i class="fa fa-info-circle text-primary me-1"></i>Use <strong>Open in WebPOS</strong> to load and edit, or <strong>Release Order</strong> upon customer pickup.</small>
           <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
@@ -2827,7 +2827,7 @@
             <div class="col-12 col-lg-7 d-flex flex-column">
               <div class="input-group mb-2">
                 <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
-                <input type="text" class="form-control" id="pos_brand_search_input" placeholder="Search brand in POS Search Key (e.g. ZARA, GUCCI, ARMANI, ZEGNA)..." autocomplete="off">
+                <input type="text" class="form-control" id="pos_brand_search_input" placeholder="Search brand in WebPOS Search Key (e.g. ZARA, GUCCI, ARMANI, ZEGNA)..." autocomplete="off">
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="btn_pos_brand_search_clear" title="Clear Search">
                   <i class="fa fa-times"></i>
                 </button>
@@ -3588,7 +3588,7 @@
 
           const htmlParts = matches.map(function(item) {
             const thumbHtml = item.imgSrc
-              ? '<img src="' + escapeMobileHtml(item.imgSrc) + '" class="pos-mobile-search-thumb" onerror="this.style.display=\'none\'; this.nextElementSibling.classList.remove(\'d-none\'); this.nextElementSibling.classList.add(\'d-flex\');" alt="' + escapeMobileHtml(item.name) + '">' +
+              ? '<img src="' + escapeMobileHtml(item.imgSrc) + '" loading="lazy" decoding="async" class="pos-mobile-search-thumb" onerror="this.style.display=\'none\'; this.nextElementSibling.classList.remove(\'d-none\'); this.nextElementSibling.classList.add(\'d-flex\');" alt="' + escapeMobileHtml(item.name) + '">' +
                 '<span class="pos-mobile-search-thumb-fallback d-none align-items-center justify-content-center"><i class="fa fa-tshirt"></i></span>'
               : '<span class="pos-mobile-search-thumb-fallback d-flex align-items-center justify-content-center"><i class="fa fa-tshirt"></i></span>';
             const pcsHtml = item.pcsText
@@ -3756,15 +3756,7 @@
         // =====================================================================
         let modalSelectedCustomerId = null;
 
-        function escapeHtml(str) {
-          if (str === null || str === undefined) return '';
-          return String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-        }
+        // Uses global window.escapeHtml from /js/core/app-utils.js
 
         function formatPosCustomerName(c) {
           if (!c) return '';
@@ -4243,8 +4235,8 @@
                     <td class="text-end">
                       <div class="d-flex align-items-center justify-content-end gap-1 flex-wrap">
                         <a href="/admin/edit/${ord.id}" class="btn btn-xs btn-outline-info py-1 px-2 btn-pos-open-order"
-                          title="Open and edit this order in POS">
-                          <i class="fa fa-cash-register me-1"></i>Open in POS
+                          title="Open and edit this order in WebPOS">
+                          <i class="fa fa-cash-register me-1"></i>Open in WebPOS
                         </a>
                         <button type="button" class="btn btn-xs btn-outline-primary py-1 px-2 btn-pos-edit-order-rack"
                           data-order-id="${ord.id}"
@@ -4912,14 +4904,7 @@
       const currencyAfter = Number(<%- JSON.stringify((accessdata && accessdata.plac) ? accessdata.plac : 0) %>) === 1;
       const currentEditOrderId = <%- JSON.stringify(isEditMode && cart && cart.id ? String(cart.id) : '') %>;
 
-      function escapeHtml(val) {
-        return String(val === null || val === undefined ? '' : val)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&#39;');
-      }
+      // Uses global window.escapeHtml from /js/core/app-utils.js
 
       function fmtMoney(num) {
         const val = (Number(num) || 0).toFixed(2);
@@ -5122,7 +5107,7 @@
                     actionCell =
                       '<td class="text-end pe-3">' +
                       '<a href="' + escapeHtml(o.editUrl) + '" class="btn btn-xs btn-primary d-inline-flex align-items-center gap-1 fw-semibold">' +
-                      '<i class="fa fa-external-link-alt fs-10"></i><span>Open in POS</span>' +
+                      '<i class="fa fa-external-link-alt fs-10"></i><span>Open in WebPOS</span>' +
                       '</a>' +
                       '</td>';
                   } else {
@@ -5233,7 +5218,7 @@
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=15"></script>
+  <script src="/js/pos2.js?v=17"></script>
 </body>
 
 </html>

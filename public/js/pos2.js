@@ -205,7 +205,7 @@
     const fallbackIcon = resolveJobTypeFallbackIcon(node.name, isSubType);
     const mediaHtml = node.image_url
       ? `<div class="pos2-jt-tile-media">` +
-          `<img src="${escapeHtml(node.image_url)}" alt="${escapeHtml(node.name)}" class="pos2-jt-tile-img" onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">` +
+          `<img src="${escapeHtml(node.image_url)}" loading="lazy" decoding="async" alt="${escapeHtml(node.name)}" class="pos2-jt-tile-img" onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">` +
           `<span class="pos2-jt-tile-icon d-none"><i class="fas ${fallbackIcon}"></i></span>` +
         `</div>`
       : `<div class="pos2-jt-tile-media"><span class="pos2-jt-tile-icon"><i class="fas ${fallbackIcon}"></i></span></div>`;
@@ -474,7 +474,7 @@
           pcsBadge +
           `<span class="pos2-card-price-badge">${escapeHtml(priceLabel)}</span>` +
           `<div class="ratio ratio-1x1 bg-light position-relative">` +
-          `<img src="${escapeHtml(imgUrl)}" class="card-img-top w-100 h-100 pos-service-img" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');" alt="${escapeHtml(svc.name)}">` +
+          `<img src="${escapeHtml(imgUrl)}" loading="lazy" decoding="async" class="card-img-top w-100 h-100 pos-service-img" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');" alt="${escapeHtml(svc.name)}">` +
           `<div class="pos-service-fallback-icon position-absolute top-0 start-0 w-100 h-100 align-items-center justify-content-center text-primary fs-3 d-none"><i class="fa fa-tshirt"></i></div>` +
           `</div>` +
           `<div class="card-body d-flex flex-column align-items-center justify-content-center gap-1">` +
@@ -1022,7 +1022,7 @@
       orders.length +
       (orders.length === 1 ? " Matching Order" : " Matching Orders") +
       "</span>" +
-      '<span class="text-muted fs-10">Click an order to open in POS</span>' +
+      '<span class="text-muted fs-10">Click an order to open in WebPOS</span>' +
       "</div>";
 
     const itemsHtml = orders
@@ -1177,7 +1177,7 @@
           const targetUrl = (targetOrd && targetOrd.editUrl) || res.editUrl;
           if (targetUrl) {
             if (typeof toastr !== "undefined") {
-              toastr.success("Order #" + (targetOrd?.order_id || cleanVal) + " found. Opening in POS...");
+              toastr.success("Order #" + (targetOrd?.order_id || cleanVal) + " found. Opening in WebPOS...");
             }
             window.location.href = baseUrl + targetUrl;
             return;

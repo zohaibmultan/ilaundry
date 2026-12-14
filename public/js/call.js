@@ -3181,7 +3181,7 @@
       $tbody.empty();
 
       if (!posBrandCurrentList.length) {
-         $tbody.html('<tr><td colspan="5" class="text-center py-4 text-muted">No matching brands found in POS Search Key.</td></tr>');
+         $tbody.html('<tr><td colspan="5" class="text-center py-4 text-muted">No matching brands found in WebPOS Search Key.</td></tr>');
          return;
       }
 

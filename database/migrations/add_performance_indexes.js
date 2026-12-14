@@ -1,132 +1,120 @@
-const { DataFind } = require('../../middelwer/databaseQurey');
-const { conn } = require('../../middelwer/db');
-
 /**
- * Migration: Add performance indexes to core tables.
- * Idempotently checks if each index already exists before creating it.
+ * Non-destructive, idempotent MySQL Performance Index Migration.
+ * Covers all core transactional, auth, role, payment, catalog, and notification tables.
+ * Inspects SHOW INDEX and SHOW COLUMNS before adding indexes (auto-applying
+ * prefix lengths on TEXT/BLOB columns if encountered in legacy schemas).
+ *
+ * Run: node database/migrations/add_performance_indexes.js
  */
-async function migrate() {
-  const promiseConn = conn.promise();
+const path = require("path");
+require("dotenv").config({ path: path.join(__dirname, "../../config.env") });
+const mysql = require("mysql2/promise");
 
-  const indexDefinitions = [
-    // tbl_order indexes
-    {
-      table: 'tbl_order',
-      index: 'idx_order_store_status_id',
-      columns: '(store_id, order_status, id)',
-      desc: 'Optimizes store-level order filtering, status queries, and ID sorting'
-    },
-    {
-      table: 'tbl_order',
-      index: 'idx_order_order_id',
-      columns: '(order_id)',
-      desc: 'Optimizes barcode lookups, POS upfront invoice search, and void lookup'
-    },
-    {
-      table: 'tbl_order',
-      index: 'idx_order_customer_id',
-      columns: '(customer_id)',
-      desc: 'Optimizes customer order history and total count lookups'
-    },
-    {
-      table: 'tbl_order',
-      index: 'idx_order_created_by',
-      columns: '(created_by)',
-      desc: 'Optimizes staff-specific dashboard queries and staff order counts'
-    },
-    {
-      table: 'tbl_order',
-      index: 'idx_order_order_date',
-      columns: '(order_date)',
-      desc: 'Optimizes date range reports and chronological sorting'
-    },
+const INDEX_SPECS = [
+  // tbl_order — store filtering, barcode/order_id lookup, customer history, staff dashboard, date reports
+  { table: "tbl_order", name: "idx_order_store_status_id", cols: ["store_id", "order_status", "id"] },
+  { table: "tbl_order", name: "idx_order_order_id", cols: ["order_id"] },
+  { table: "tbl_order", name: "idx_order_customer_id", cols: ["customer_id"] },
+  { table: "tbl_order", name: "idx_order_created_by", cols: ["created_by"] },
+  { table: "tbl_order", name: "idx_order_order_date", cols: ["order_date"] },
 
-    // tbl_cart indexes
-    {
-      table: 'tbl_cart',
-      index: 'idx_cart_created_by',
-      columns: '(created_by)',
-      desc: 'Optimizes active user cart lookup on every POS interaction'
-    },
-    {
-      table: 'tbl_cart',
-      index: 'idx_cart_store_id',
-      columns: '(store_id)',
-      desc: 'Optimizes store-level cart cleanups and checks'
-    },
-    {
-      table: 'tbl_cart',
-      index: 'idx_cart_customer_id',
-      columns: '(customer_id)',
-      desc: 'Optimizes customer cart lookup and validation'
-    },
+  // tbl_cart — active WebPOS cart lookup & validation
+  { table: "tbl_cart", name: "idx_cart_created_by", cols: ["created_by"] },
+  { table: "tbl_cart", name: "idx_cart_store_id", cols: ["store_id"] },
+  { table: "tbl_cart", name: "idx_cart_customer_id", cols: ["customer_id"] },
 
-    // tbl_customer indexes
-    {
-      table: 'tbl_customer',
-      index: 'idx_customer_store_approved_delet',
-      columns: '(store_ID, approved, delet_flage)',
-      desc: 'Optimizes customer list filtering by store and active status'
-    },
-    {
-      table: 'tbl_customer',
-      index: 'idx_customer_number',
-      columns: '(number)',
-      desc: 'Optimizes POS live customer phone number lookup'
-    },
-    {
-      table: 'tbl_customer',
-      index: 'idx_customer_name',
-      columns: '(first_name, last_name)',
-      desc: 'Optimizes customer search by first/last name'
-    },
+  // tbl_cart_servicelist — service lookup & cascade checks
+  { table: "tbl_cart_servicelist", name: "idx_cart_svclist_service_id", cols: ["service_id"] },
 
-    // tbl_notification indexes
-    {
-      table: 'tbl_notification',
-      index: 'idx_notification_received_id',
-      columns: '(received, id)',
-      desc: 'Optimizes unread notification polling and count queries'
-    },
+  // tbl_customer — store filtering, phone lookup, name search
+  { table: "tbl_customer", name: "idx_customer_store_approved_delet", cols: ["store_ID", "approved", "delet_flage"] },
+  { table: "tbl_customer", name: "idx_customer_number", cols: ["number"] },
+  { table: "tbl_customer", name: "idx_customer_name", cols: ["first_name", "last_name"] },
 
-    // tbl_services & tbl_services_type
-    {
-      table: 'tbl_services',
-      index: 'idx_services_store_status_seq',
-      columns: '(store_ID, status, sequence_no)',
-      desc: 'Optimizes POS service catalog lookup and sequence sorting'
-    },
-    {
-      table: 'tbl_services_type',
-      index: 'idx_services_type_store_status_seq',
-      columns: '(store_ID, status, sequence_no)',
-      desc: 'Optimizes POS category lookup and sequence sorting'
-    }
-  ];
+  // tbl_notification — topbar notifications & unread queries
+  { table: "tbl_notification", name: "idx_notification_received_id", cols: ["received", "id"] },
 
-  try {
-    console.log('--- Starting Database Performance Indexes Migration ---');
+  // tbl_services & tbl_services_type — catalog lookup & sequence sorting
+  { table: "tbl_services", name: "idx_services_store_status_seq", cols: ["store_ID", "status", "sequence_no"] },
+  { table: "tbl_services_type", name: "idx_services_type_store_status_seq", cols: ["store_ID", "status", "sequence_no"] },
 
-    for (const def of indexDefinitions) {
-      const existingIndexes = await DataFind(`SHOW INDEX FROM ${def.table}`);
-      const indexNames = existingIndexes.map(idx => idx.Key_name);
+  // tbl_admin — login, staff list, role lookup
+  { table: "tbl_admin", name: "idx_admin_username", cols: ["username"] },
+  { table: "tbl_admin", name: "idx_admin_store_staff_delet", cols: ["store_ID", "is_staff", "delet_flage"] },
+  { table: "tbl_admin", name: "idx_admin_roll_id", cols: ["roll_id"] },
 
-      if (indexNames.includes(def.index)) {
-        console.log(`[SKIP] ${def.table}.${def.index} already exists.`);
-      } else {
-        console.log(`[ADDING] ${def.table}.${def.index} ${def.columns} (${def.desc})...`);
-        await promiseConn.query(`ALTER TABLE ${def.table} ADD INDEX ${def.index} ${def.columns}`);
-        console.log(`[SUCCESS] ${def.table}.${def.index} created.`);
+  // tbl_staff_roll — permission lookups by staff_id & main_roll_id
+  { table: "tbl_staff_roll", name: "idx_staff_roll_staff_id", cols: ["staff_id"] },
+  { table: "tbl_staff_roll", name: "idx_staff_roll_main_roll_id", cols: ["main_roll_id"] },
+
+  // tbl_order_payment — Cash Audit, partial payment history, daily reports
+  { table: "tbl_order_payment", name: "idx_order_payment_order_void", cols: ["order_id", "is_voided"] },
+  { table: "tbl_order_payment", name: "idx_order_payment_date_void", cols: ["payment_date", "is_voided"] },
+  { table: "tbl_order_payment", name: "idx_order_payment_collector_date", cols: ["received_by", "payment_date"] },
+];
+
+async function run() {
+  const conn = await mysql.createConnection({
+    host: (process.env.DB_HOST || "127.0.0.1").replace(/['"]/g, "").trim(),
+    port: Number(String(process.env.DB_PORT || "3306").replace(/['"]/g, "").trim()) || 3306,
+    user: (process.env.DB_USER || "root").replace(/['"]/g, "").trim(),
+    password: process.env.DB_PASSWORD !== undefined ? String(process.env.DB_PASSWORD).replace(/^["']|["']$/g, "") : "",
+    database: (process.env.DB_NAME || "iclezgkg_icleaners").replace(/['"]/g, "").trim(),
+    connectTimeout: 8000,
+  });
+
+  console.log("=== Running Performance Index Migration ===");
+  let added = 0;
+  let skipped = 0;
+
+  for (const spec of INDEX_SPECS) {
+    try {
+      const [existingIdx] = await conn.query(`SHOW INDEX FROM \`${spec.table}\` WHERE Key_name = ?`, [spec.name]);
+      if (existingIdx && existingIdx.length > 0) {
+        console.log(`  [SKIP] ${spec.table}.${spec.name} already exists`);
+        skipped++;
+        continue;
       }
-    }
 
-    console.log('--- Database Performance Indexes Migration Completed Successfully ---');
-    process.exit(0);
-  } catch (err) {
-    console.error('Migration failed:', err.message);
-    process.exit(1);
+      const [colRows] = await conn.query(`SHOW COLUMNS FROM \`${spec.table}\``);
+      const colTypes = {};
+      colRows.forEach((c) => {
+        colTypes[c.Field] = String(c.Type || "").toLowerCase();
+      });
+
+      const missingCols = spec.cols.filter((c) => !colTypes[c]);
+      if (missingCols.length > 0) {
+        console.log(`  [SKIP] ${spec.table}.${spec.name} — missing columns: ${missingCols.join(", ")}`);
+        skipped++;
+        continue;
+      }
+
+      const colExprs = spec.cols.map((c) => {
+        const t = colTypes[c];
+        if (t.includes("text") || t.includes("blob")) {
+          return `\`${c}\`(100)`;
+        }
+        const m = t.match(/varchar\((\d+)\)/);
+        if (m && Number(m[1]) > 191) {
+          return `\`${c}\`(100)`;
+        }
+        return `\`${c}\``;
+      });
+
+      const sql = `ALTER TABLE \`${spec.table}\` ADD INDEX \`${spec.name}\` (${colExprs.join(", ")})`;
+      await conn.query(sql);
+      console.log(`  [ADDED] ${spec.table}.${spec.name} (${colExprs.join(", ")})`);
+      added++;
+    } catch (err) {
+      console.error(`  [ERROR] ${spec.table}.${spec.name}:`, err.message);
+    }
   }
+
+  console.log(`=== Done: ${added} added, ${skipped} skipped ===`);
+  await conn.end();
 }
 
-migrate();
-
+run().catch((err) => {
+  console.error("Migration failed:", err.message);
+  process.exit(1);
+});

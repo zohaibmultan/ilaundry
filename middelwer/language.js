@@ -66,34 +66,22 @@ function createLanguageProxy(langCode) {
   });
 }
 
-const { DataFind } = require('./databaseQurey');
-
-let multiLanguageCache = {
-  enabled: true,
-  lastChecked: 0
-};
+const { getMasterShop, invalidateMasterCache } = require('./masterCache');
 
 async function getMultiLanguageEnabled() {
-  const now = Date.now();
-  if (now - multiLanguageCache.lastChecked < 3000) {
-    return multiLanguageCache.enabled;
-  }
   try {
-    const rows = await DataFind("SELECT multi_language_enabled FROM tbl_master_shop WHERE id=1 LIMIT 1");
-    if (rows && rows.length > 0 && (rows[0].multi_language_enabled === 0 || rows[0].multi_language_enabled === '0' || rows[0].multi_language_enabled === false)) {
-      multiLanguageCache.enabled = false;
-    } else {
-      multiLanguageCache.enabled = true;
+    const master = await getMasterShop();
+    if (master && (master.multi_language_enabled === 0 || master.multi_language_enabled === '0' || master.multi_language_enabled === false)) {
+      return false;
     }
+    return true;
   } catch (e) {
-    // Keep cached or default to true on error
+    return true;
   }
-  multiLanguageCache.lastChecked = now;
-  return multiLanguageCache.enabled;
 }
 
 function invalidateMultiLanguageCache() {
-  multiLanguageCache.lastChecked = 0;
+  invalidateMasterCache();
 }
 
 const languageMiddleware = async (req, res, next) => {

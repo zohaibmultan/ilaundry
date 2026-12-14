@@ -53,7 +53,7 @@
                                     <% if (typeof canAccessPos !== 'undefined' && canAccessPos) { %>
                                         <a href="/pos-2" class="btn btn-primary px-4 py-2 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
                                             <i class="fas fa-cash-register"></i>
-                                            <span><%= language.POS_Screen || 'Open POS Screen' %></span>
+                                            <span><%= language.POS_Screen || 'Open WebPOS Screen' %></span>
                                         </a>
                                     <% } %>
                                     <% if (typeof canReadOrders !== 'undefined' && canReadOrders) { %>
@@ -249,7 +249,7 @@
                                                                     <button type="button" class="btn-dt-action btn-print" id="print_barcode" data-bs-toggle="modal" data-bs-target="#exampleModalLong" data-id="<%= order.id %>" title="<%= language.Barcode || 'Barcode' %>">
                                                                         <i class="fa fa-barcode"></i>
                                                                     </button>
-                                                                    <a href="/order/pos_invoice/<%= order.id %>" class="btn-dt-action btn-print" target="_blank" title="POS Thermal Invoice">
+                                                                    <a href="/order/pos_invoice/<%= order.id %>" class="btn-dt-action btn-print" target="_blank" title="WebPOS Thermal Invoice">
                                                                         <i class="fa fa-receipt"></i>
                                                                     </a>
                                                                 <% } %>
@@ -266,7 +266,7 @@
                                             <i class="fas fa-clipboard-list text-muted fs-3"></i>
                                         </div>
                                         <h5 class="fw-bold text-dark mb-1"><%= language.No_Orders_Found || 'No Orders Created Yet' %></h5>
-                                        <p class="text-muted fs-13 mb-3">You have not created any customer orders yet. Use the POS screen to place your first booking.</p>
+                                        <p class="text-muted fs-13 mb-3">You have not created any customer orders yet. Use the WebPOS screen to place your first booking.</p>
                                         <% if (typeof canAccessPos !== 'undefined' && canAccessPos) { %>
                                             <a href="/admin" class="btn btn-primary px-4 py-2 rounded-pill fw-semibold">
                                                 <i class="fas fa-plus me-1"></i> <%= language.Create_First_Order || 'Create First Order' %>

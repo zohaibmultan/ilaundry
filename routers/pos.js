@@ -1164,24 +1164,32 @@ router.get("/getservicetype/:id", auth, async (req, res) => {
       (s.no_of_items || 1);
 
     const typlist = [];
+    const parsedTypeIds = types
+      .map((t) => parseInt(t, 10))
+      .filter((n) => Number.isInteger(n) && n > 0);
+    const uniqueTypeIds = [...new Set(parsedTypeIds)];
+    const jtMap = new Map();
+    const stMap = new Map();
+    if (uniqueTypeIds.length > 0) {
+      const placeholders = uniqueTypeIds.map(() => "?").join(",");
+      const [jtRows, stRows] = await Promise.all([
+        mySqlQury(
+          `SELECT id, name FROM tbl_job_types WHERE id IN (${placeholders}) AND store_id = ? AND (parent_id IS NULL OR parent_id = 0)`,
+          [...uniqueTypeIds, parseInt(s.store_ID, 10) || 0],
+        ),
+        mySqlQury(
+          `SELECT id, services_type FROM tbl_services_type WHERE id IN (${placeholders})`,
+          uniqueTypeIds,
+        ),
+      ]);
+      (jtRows || []).forEach((r) => jtMap.set(Number(r.id), r.name));
+      (stRows || []).forEach((r) => stMap.set(Number(r.id), r.services_type));
+    }
     for (let i = 0; i < types.length; i++) {
       const typeId = types[i];
       if (!typeId) continue;
-      let typeName = "";
-      const jtResult = await DataFind(
-        "SELECT name FROM tbl_job_types WHERE id = ? AND store_id = ? AND (parent_id IS NULL OR parent_id = 0) LIMIT 1",
-        [parseInt(typeId, 10) || 0, parseInt(s.store_ID, 10) || 0],
-      );
-      if (jtResult && jtResult.length > 0) {
-        typeName = jtResult[0].name;
-      } else {
-        const stResult = await DataFind(
-          "SELECT services_type FROM tbl_services_type WHERE id = " + typeId,
-        );
-        if (stResult && stResult.length > 0) {
-          typeName = stResult[0].services_type;
-        }
-      }
+      const numericId = parseInt(typeId, 10) || 0;
+      const typeName = jtMap.get(numericId) || stMap.get(numericId) || "";
       if (typeName) {
         typlist.push({
           id: typeId,
@@ -4012,17 +4020,33 @@ router.post("/item_addons", auth, async (req, res) => {
 
     const selectedAddons = [];
     const overriddenAddons = [];
+    const cartAddonMap = new Map();
+    const cartResolvedPrices = new Map();
+    if (addonIds.length > 0) {
+      const uniqueIds = [...new Set(addonIds)];
+      const placeholders = uniqueIds.map(() => "?").join(",");
+      const [allAddonRows, resolvedList] = await Promise.all([
+        mySqlQury(`SELECT id, addon, price FROM tbl_addons WHERE id IN (${placeholders})`, uniqueIds),
+        Promise.all(
+          uniqueIds.map((aid) =>
+            resolveAddonUnitPriceForItem({
+              storeId: cartStoreId,
+              addonId: aid,
+              itemJobTypeId,
+              fallbackJobTypeId: cartJobTypeId,
+            }),
+          ),
+        ),
+      ]);
+      (allAddonRows || []).forEach((r) => cartAddonMap.set(Number(r.id), r));
+      uniqueIds.forEach((aid, idx) => cartResolvedPrices.set(aid, resolvedList[idx]));
+    }
     for (const addonId of addonIds) {
-      const aRows = await mySqlQury("SELECT id, addon, price FROM tbl_addons WHERE id = ? LIMIT 1", [addonId]);
-      if (aRows && aRows.length > 0) {
-        const resolvedJobPrice = await resolveAddonUnitPriceForItem({
-          storeId: cartStoreId,
-          addonId,
-          itemJobTypeId,
-          fallbackJobTypeId: cartJobTypeId,
-        });
+      const addonRow = cartAddonMap.get(addonId);
+      if (addonRow) {
+        const resolvedJobPrice = cartResolvedPrices.has(addonId) ? cartResolvedPrices.get(addonId) : null;
         const effectiveDefaultPrice =
-          resolvedJobPrice !== null ? resolvedJobPrice : Math.max(0, parseFloat(aRows[0].price) || 0);
+          resolvedJobPrice !== null ? resolvedJobPrice : Math.max(0, parseFloat(addonRow.price) || 0);
         const customRaw = req.body["addon_price_" + addonId];
         let unitPrice = effectiveDefaultPrice;
         if (customRaw !== undefined && String(customRaw).trim() !== "") {
@@ -4039,8 +4063,8 @@ router.post("/item_addons", auth, async (req, res) => {
             }
             unitPrice = roundMoney(parsedCustom);
             overriddenAddons.push({
-              addon_id: Number(aRows[0].id),
-              name: String(aRows[0].addon || "").trim(),
+              addon_id: Number(addonRow.id),
+              name: String(addonRow.addon || "").trim(),
               default_price: roundMoney(effectiveDefaultPrice),
               override_price: unitPrice,
             });
@@ -4048,6 +4072,7 @@ router.post("/item_addons", auth, async (req, res) => {
             unitPrice = roundMoney(effectiveDefaultPrice);
           }
         }
+        const aRows = [addonRow];
         selectedAddons.push({
           id: Number(aRows[0].id),
           name: String(aRows[0].addon || "").trim(),
@@ -4173,17 +4198,33 @@ router.post("/edit_item_addons", auth, async (req, res) => {
 
     const selectedAddons = [];
     const overriddenAddons = [];
+    const orderAddonMap = new Map();
+    const orderResolvedPrices = new Map();
+    if (addonIds.length > 0) {
+      const uniqueIds = [...new Set(addonIds)];
+      const placeholders = uniqueIds.map(() => "?").join(",");
+      const [allAddonRows, resolvedList] = await Promise.all([
+        mySqlQury(`SELECT id, addon, price FROM tbl_addons WHERE id IN (${placeholders})`, uniqueIds),
+        Promise.all(
+          uniqueIds.map((aid) =>
+            resolveAddonUnitPriceForItem({
+              storeId: orderStoreId,
+              addonId: aid,
+              itemJobTypeId,
+              fallbackJobTypeId: orderJobTypeId,
+            }),
+          ),
+        ),
+      ]);
+      (allAddonRows || []).forEach((r) => orderAddonMap.set(Number(r.id), r));
+      uniqueIds.forEach((aid, idx) => orderResolvedPrices.set(aid, resolvedList[idx]));
+    }
     for (const addonId of addonIds) {
-      const aRows = await mySqlQury("SELECT id, addon, price FROM tbl_addons WHERE id = ? LIMIT 1", [addonId]);
-      if (aRows && aRows.length > 0) {
-        const resolvedJobPrice = await resolveAddonUnitPriceForItem({
-          storeId: orderStoreId,
-          addonId,
-          itemJobTypeId,
-          fallbackJobTypeId: orderJobTypeId,
-        });
+      const addonRow = orderAddonMap.get(addonId);
+      if (addonRow) {
+        const resolvedJobPrice = orderResolvedPrices.has(addonId) ? orderResolvedPrices.get(addonId) : null;
         const effectiveDefaultPrice =
-          resolvedJobPrice !== null ? resolvedJobPrice : Math.max(0, parseFloat(aRows[0].price) || 0);
+          resolvedJobPrice !== null ? resolvedJobPrice : Math.max(0, parseFloat(addonRow.price) || 0);
         const customRaw = req.body["addon_price_" + addonId];
         let unitPrice = effectiveDefaultPrice;
         if (customRaw !== undefined && String(customRaw).trim() !== "") {
@@ -4200,8 +4241,8 @@ router.post("/edit_item_addons", auth, async (req, res) => {
             }
             unitPrice = roundMoney(parsedCustom);
             overriddenAddons.push({
-              addon_id: Number(aRows[0].id),
-              name: String(aRows[0].addon || "").trim(),
+              addon_id: Number(addonRow.id),
+              name: String(addonRow.addon || "").trim(),
               default_price: roundMoney(effectiveDefaultPrice),
               override_price: unitPrice,
             });
@@ -4209,6 +4250,7 @@ router.post("/edit_item_addons", auth, async (req, res) => {
             unitPrice = roundMoney(effectiveDefaultPrice);
           }
         }
+        const aRows = [addonRow];
         selectedAddons.push({
           id: Number(aRows[0].id),
           name: String(aRows[0].addon || "").trim(),
@@ -4324,24 +4366,30 @@ router.post("/addonsadd", auth, async (req, res) => {
     var price = 0;
     const selected_addons = [];
 
+    const cleanAddonIds = [...new Set(newaddonarry.map((a) => parseInt(a, 10)).filter((n) => Number.isInteger(n) && n > 0))];
+    const batchAddonMap = new Map();
+    if (cleanAddonIds.length > 0) {
+      const placeholders = cleanAddonIds.map(() => "?").join(",");
+      const batchRows = await mySqlQury(`SELECT id, addon, price FROM tbl_addons WHERE id IN (${placeholders})`, cleanAddonIds);
+      (batchRows || []).forEach((r) => batchAddonMap.set(Number(r.id), r));
+    }
+
     for (const addonId of newaddonarry) {
       const cleanId = parseInt(addonId, 10);
       if (!cleanId) continue;
-      const x = await DataFind(
-        "SELECT id, addon, price FROM tbl_addons WHERE id=" + cleanId,
-      );
-      if (x && x.length > 0) {
+      const row = batchAddonMap.get(cleanId);
+      if (row) {
         const customItemRateRaw = req.body["addon_price_" + cleanId];
         const itemPrice =
           customItemRateRaw !== undefined && String(customItemRateRaw).trim() !== ""
             ? Math.max(0, parseFloat(customItemRateRaw) || 0)
-            : Math.max(0, parseFloat(x[0].price) || 0);
+            : Math.max(0, parseFloat(row.price) || 0);
         price += itemPrice;
         selected_addons.push({
-          id: x[0].id,
-          addon: x[0].addon,
+          id: row.id,
+          addon: row.addon,
           price: Number(itemPrice.toFixed(2)),
-          default_price: Number((parseFloat(x[0].price) || 0).toFixed(2)),
+          default_price: Number((parseFloat(row.price) || 0).toFixed(2)),
         });
       }
     }
@@ -4429,24 +4477,30 @@ router.post("/edit_onsadd", auth, async (req, res) => {
     var price = 0;
     const selected_addons = [];
 
+    const cleanAddonIds = [...new Set(newaddonarry.map((a) => parseInt(a, 10)).filter((n) => Number.isInteger(n) && n > 0))];
+    const batchAddonMap = new Map();
+    if (cleanAddonIds.length > 0) {
+      const placeholders = cleanAddonIds.map(() => "?").join(",");
+      const batchRows = await mySqlQury(`SELECT id, addon, price FROM tbl_addons WHERE id IN (${placeholders})`, cleanAddonIds);
+      (batchRows || []).forEach((r) => batchAddonMap.set(Number(r.id), r));
+    }
+
     for (const addonId of newaddonarry) {
       const cleanId = parseInt(addonId, 10);
       if (!cleanId) continue;
-      const x = await DataFind(
-        "SELECT id, addon, price FROM tbl_addons WHERE id=" + cleanId,
-      );
-      if (x && x.length > 0) {
+      const row = batchAddonMap.get(cleanId);
+      if (row) {
         const customItemRateRaw = req.body["addon_price_" + cleanId];
         const itemPrice =
           customItemRateRaw !== undefined && String(customItemRateRaw).trim() !== ""
             ? Math.max(0, parseFloat(customItemRateRaw) || 0)
-            : Math.max(0, parseFloat(x[0].price) || 0);
+            : Math.max(0, parseFloat(row.price) || 0);
         price += itemPrice;
         selected_addons.push({
-          id: x[0].id,
-          addon: x[0].addon,
+          id: row.id,
+          addon: row.addon,
           price: Number(itemPrice.toFixed(2)),
-          default_price: Number((parseFloat(x[0].price) || 0).toFixed(2)),
+          default_price: Number((parseFloat(row.price) || 0).toFixed(2)),
         });
       }
     }
