@@ -5500,6 +5500,47 @@ a:hover { color:var(--g-heading); }
 }
 :is(body,[data-theme-version]) :is(.btn-outline-primary,.cc-btn-outline):hover {
   background:rgba(var(--g-accent-rgb),.12) !important;
+  color:var(--g-accent-text) !important;
+}
+:is(body,[data-theme-version]) .btn-outline-secondary {
+  background:var(--g-inset) !important;
+  border:1px solid var(--g-secondary-text) !important;
+  color:var(--g-secondary-text) !important;
+}
+:is(body,[data-theme-version]) .btn-outline-secondary:is(:hover,:active,.active,.show) {
+  background:var(--g-secondary) !important;
+  border-color:var(--g-secondary) !important;
+  color:#fff !important;
+}
+:is(body,[data-theme-version]) .btn-outline-success {
+  background:var(--g-inset) !important;
+  border:1px solid var(--g-success-text) !important;
+  color:var(--g-success-text) !important;
+}
+:is(body,[data-theme-version]) .btn-outline-success:is(:hover,:active,.active,.show) {
+  background:var(--g-success) !important;
+  border-color:var(--g-success) !important;
+  color:#fff !important;
+}
+:is(body,[data-theme-version]) .btn-outline-info {
+  background:var(--g-inset) !important;
+  border:1px solid var(--g-info-text) !important;
+  color:var(--g-info-text) !important;
+}
+:is(body,[data-theme-version]) .btn-outline-info:is(:hover,:active,.active,.show) {
+  background:var(--g-info) !important;
+  border-color:var(--g-info) !important;
+  color:#fff !important;
+}
+:is(body,[data-theme-version]) .btn-outline-danger {
+  background:var(--g-inset) !important;
+  border:1px solid var(--g-danger-text) !important;
+  color:var(--g-danger-text) !important;
+}
+:is(body,[data-theme-version]) .btn-outline-danger:is(:hover,:active,.active,.show) {
+  background:var(--g-danger) !important;
+  border-color:var(--g-danger) !important;
+  color:#fff !important;
 }
 :is(body,[data-theme-version]) .btn-secondary { background:var(--g-secondary) !important; border-color:var(--g-secondary) !important; color:#fff !important; }
 :is(body,[data-theme-version]) .btn-success { background:var(--g-success) !important; border-color:var(--g-success) !important; color:#fff !important; }

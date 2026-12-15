@@ -449,8 +449,6 @@ router.get("/edit/:id", auth, async (req, res) => {
       customer_types,
       communication_preferences: communication_preferences || [],
       service_list: service_list || [],
-      categoryList: [],
-      subcategoryList: [],
       ismulty: false,
       customerList: customerList || [],
       addonlist: addonlist || [],
@@ -524,16 +522,10 @@ router.get("/servicelist/:id", auth, async (req, res) => {
         safeStoreId +
         " ORDER BY sequence_no ASC, id ASC",
     );
-    const categories = await DataFind(
-      `SELECT id, name, sequence_no FROM tbl_service_category WHERE store_ID = '${safeStoreId}' AND delete_flage = '0' AND status = '0' ORDER BY sequence_no ASC, name ASC`,
-    );
-    const subcategories = await DataFind(
-      `SELECT id, category_id, name, sequence_no FROM tbl_service_subcategory WHERE store_ID = '${safeStoreId}' AND delete_flage = '0' AND status = '0' ORDER BY sequence_no ASC, name ASC`,
-    );
     const posImageSize = await getEffectivePosImageSize(safeStoreId);
     await attachPosImageMeta(service_list, safeStoreId, posImageSize);
 
-    res.status(200).json({ service_list, categories, subcategories, pos_image_size: posImageSize });
+    res.status(200).json({ service_list, pos_image_size: posImageSize });
   } catch (error) {
     console.log(error);
     res.status(500).json({ error: "Internal Server Error" });

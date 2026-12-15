@@ -96,8 +96,6 @@ async function cloneStoreSetupData({
     parentJobTypes: 0,
     subJobTypes: 0,
     serviceTypes: 0,
-    categories: 0,
-    subcategories: 0,
     services: 0,
     jobItemPrices: 0,
     addons: 0,
@@ -119,8 +117,6 @@ async function cloneStoreSetupData({
     const jobTypeIdMap = new Map(); // oldJtId -> newJtId
     const parentJobTypeIdMap = new Map(); // oldParentJtId -> newParentJtId
     const serviceTypeIdMap = new Map(); // oldSvcTypeId -> newSvcTypeId
-    const categoryIdMap = new Map(); // oldCatId -> newCatId
-    const subcategoryIdMap = new Map(); // oldSubcatId -> newSubcatId
     const serviceIdMap = new Map(); // oldSvcId -> newSvcId
 
     // 1. Job Types & Sub-Types (topological BFS so multi-level parent_id always remaps cleanly)
@@ -216,47 +212,10 @@ async function cloneStoreSetupData({
         counts.serviceTypes++;
       }
 
-      // 2b. Service categories & subcategories (if present on source store)
-      const [srcCats] = await dbConn.query(
-        `SELECT id, name, sequence_no, status
-         FROM tbl_service_category
-         WHERE store_ID = ? AND delete_flage = '0'
-         ORDER BY sequence_no ASC, id ASC`,
-        [String(srcId)]
-      );
-      for (const cat of srcCats || []) {
-        const [ins] = await dbConn.query(
-          `INSERT INTO tbl_service_category (name, sequence_no, status, store_ID, delete_flage)
-           VALUES (?, ?, ?, ?, '0')`,
-          [cat.name || "", Number(cat.sequence_no) || 0, cat.status !== undefined ? String(cat.status) : "0", String(dstId)]
-        );
-        categoryIdMap.set(Number(cat.id), Number(ins.insertId));
-        counts.categories++;
-      }
-
-      const [srcSubcats] = await dbConn.query(
-        `SELECT id, category_id, name, sequence_no, status
-         FROM tbl_service_subcategory
-         WHERE store_ID = ? AND delete_flage = '0'
-         ORDER BY sequence_no ASC, id ASC`,
-        [String(srcId)]
-      );
-      for (const sub of srcSubcats || []) {
-        const mappedCat = sub.category_id ? categoryIdMap.get(Number(sub.category_id)) : null;
-        if (!mappedCat) continue;
-        const [ins] = await dbConn.query(
-          `INSERT INTO tbl_service_subcategory (category_id, name, sequence_no, status, store_ID, delete_flage)
-           VALUES (?, ?, ?, ?, ?, '0')`,
-          [mappedCat, sub.name || "", Number(sub.sequence_no) || 0, sub.status !== undefined ? String(sub.status) : "0", String(dstId)]
-        );
-        subcategoryIdMap.set(Number(sub.id), Number(ins.insertId));
-        counts.subcategories++;
-      }
-
-      // 2c. Clone tbl_services with smart services_type_id CSV remapping
+      // 2b. Clone tbl_services with smart services_type_id CSV remapping
       const [srcServices] = await dbConn.query(
-        `SELECT id, category_id, subcategory_id, services_type_id, item_code, name, image,
-                services_type_price, status, sequance_no, sequence_no,
+        `SELECT id, services_type_id, item_code, name, image,
+                services_type_price, status, sequence_no,
                 services_type_sequence, services_type_items, services_type_ready_time, no_of_items
          FROM tbl_services
          WHERE store_ID = ?
@@ -286,33 +245,23 @@ async function cloneStoreSetupData({
           }
         }
 
-        const newCatId = svc.category_id && categoryIdMap.has(Number(svc.category_id))
-          ? categoryIdMap.get(Number(svc.category_id))
-          : null;
-        const newSubcatId = svc.subcategory_id && subcategoryIdMap.has(Number(svc.subcategory_id))
-          ? subcategoryIdMap.get(Number(svc.subcategory_id))
-          : null;
-
-        const cleanSeq = Number(svc.sequence_no) || Number(svc.sequance_no) || 0;
+        const cleanSeq = Number(svc.sequence_no) || 0;
         const cleanItems = parseInt(svc.no_of_items, 10) > 0 ? parseInt(svc.no_of_items, 10) : 1;
 
         const [ins] = await dbConn.query(
           `INSERT INTO tbl_services
-            (store_ID, category_id, subcategory_id, services_type_id, item_code, name, image,
-             services_type_price, status, sequance_no, sequence_no,
+            (store_ID, services_type_id, item_code, name, image,
+             services_type_price, status, sequence_no,
              services_type_sequence, services_type_items, services_type_ready_time, no_of_items)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             String(dstId),
-            newCatId,
-            newSubcatId,
             remappedTypeTokens.join(","),
             svc.item_code !== undefined ? svc.item_code : null,
             svc.name || "",
             svc.image || "",
             svc.services_type_price || "",
             svc.status !== undefined ? String(svc.status) : "0",
-            cleanSeq,
             cleanSeq,
             svc.services_type_sequence || "",
             svc.services_type_items || "",

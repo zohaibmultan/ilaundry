@@ -379,17 +379,6 @@
         </li>
         <% } %>
 
-        <% if (accessdata?.logas !== 'custmor') { %>
-        <li>
-          <a href="/pos-2/rules-guide" class="ai-icon" aria-expanded="false">
-            <i class="fa fa-book-open"></i>
-            <span class="nav-text">
-              WebPOS Rules Guide
-            </span>
-          </a>
-        </li>
-        <% } %>
-
         <% if(accessdata?.logas !='custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.racks?.includes('read'))){ %>
         <li>
           <a href="/order/racks" class="has-arrow ai-icon" aria-expanded="false">
@@ -471,12 +460,6 @@
             </span>
           </a>
           <ul aria-expanded="false">
-            <%# <li><a href="/services/category"> %>
-            <%#= language.Categories || 'Categories' %>
-            <%# </a></li> %>
-            <%# <li><a href="/services/subcategory"> %>
-            <%#= language.Sub_Categories || 'Sub Categories' %>
-            <%# </a></li> %>
             <%# <li> %>
               <%# <a href="/services/type"> %>
                 <%#= language.Services_Types %>
@@ -742,7 +725,7 @@
       </li>
 
       <li><a href="/logout" class="has-arrow ai-icon" aria-expanded="false">
-          <i class="fa fa-sign-out-alt text-danger logout"></i>
+          <i class="fa fa-sign-out-alt"></i>
           <span class="nav-text">
             <%= language.Logout %>
           </span>

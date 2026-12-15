@@ -736,8 +736,6 @@ router.get("/", auth, async (req, res) => {
       customer_types,
       communication_preferences: communication_preferences || [],
       service_list,
-      categoryList: [],
-      subcategoryList: [],
       ismulty,
       customerList,
       addonlist,

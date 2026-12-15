@@ -193,16 +193,6 @@
                                                 <div class="min-w-0 flex-grow-1">
                                                     <div class="d-flex align-items-center flex-wrap gap-2">
                                                         <span class="fw-bold text-truncate"><%= node.name %></span>
-                                                        <% if (node.depth === 0) { %>
-                                                        <span class="badge bg-primary-subtle text-primary rounded-pill">Job Type</span>
-                                                        <% } else { %>
-                                                        <span class="badge bg-secondary-subtle text-secondary rounded-pill">Sub-Type (L<%= node.depth %>)</span>
-                                                        <% } %>
-                                                        <% if (hasChildren) { %>
-                                                        <span class="badge bg-info-subtle text-info rounded-pill">
-                                                            <%= node.childCount %> <%= node.childCount === 1 ? 'sub-type' : 'sub-types' %>
-                                                        </span>
-                                                        <% } %>
                                                     </div>
                                                     <% if (node.description) { %>
                                                     <div class="text-muted text-truncate jt-tree-desc mt-1" title="<%= node.description %>">

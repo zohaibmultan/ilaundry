@@ -930,15 +930,11 @@
 
 
 
-   // POS Service Filtering System (Search + Category + Subcategory + POS-2 Sub-Type)
-   window.selectedPosCategory = 'all';
-   window.selectedPosSubcategory = 'all';
+   // WebPOS Service Filtering System (Search + Job Sub-Type)
    window.selectedPos2JobTypeFilter = 'all';
 
    window.filterPosServices = function () {
       let search_query = ($('#service_pos_search').val() || '').trim().toLowerCase();
-      let catId = String(window.selectedPosCategory || 'all');
-      let subcatId = String(window.selectedPosSubcategory || 'all');
       let jtFilterId = String(window.selectedPos2JobTypeFilter || 'all');
 
       let cards = document.querySelectorAll('#pos_service .pos-service-item, #pos_service .services');
@@ -948,15 +944,11 @@
          let serviceName = (card.getAttribute('data-name') || card.textContent || '').toLowerCase();
          let jtName = (card.getAttribute('data-job-type-name') || '').toLowerCase();
          let itemJtId = String(card.getAttribute('data-job-type-id') || '');
-         let itemCatId = String(card.getAttribute('data-category-id') || '');
-         let itemSubcatId = String(card.getAttribute('data-subcategory-id') || '');
 
          let matchesSearch = !search_query || serviceName.includes(search_query) || (jtName && jtName.includes(search_query));
-         let matchesCategory = (catId === 'all') || (itemCatId === catId);
-         let matchesSubcategory = (subcatId === 'all') || (itemSubcatId === subcatId);
          let matchesJobType = (jtFilterId === 'all') || (itemJtId === jtFilterId);
 
-         if (matchesSearch && matchesCategory && matchesSubcategory && matchesJobType) {
+         if (matchesSearch && matchesJobType) {
             card.classList.remove("is-hidden");
             visibleCount++;
          } else {
@@ -996,58 +988,6 @@
       if (e.key === "Escape") {
          $(this).val('').trigger('input');
       }
-   });
-
-   // Handle Category Pill Click
-   $(document).on("click", ".pos-cat-pill", function (e) {
-      e.preventDefault();
-      let catId = $(this).attr("data-cat-id") || "all";
-      window.selectedPosCategory = catId;
-      window.selectedPosSubcategory = "all";
-
-      $(".pos-cat-pill").removeClass("btn-primary active fw-semibold").addClass("btn-outline-secondary");
-      $(this).removeClass("btn-outline-secondary").addClass("btn-primary active fw-semibold");
-
-      let $subBar = $("#pos_subcategory_pills");
-      if (catId === "all") {
-         $subBar.addClass("d-none");
-      } else {
-         let matchingSubCount = 0;
-         $(".pos-subcat-pill").each(function () {
-            let parentCatId = $(this).attr("data-parent-cat-id");
-            let subId = $(this).attr("data-subcat-id");
-            if (subId === "all") {
-               $(this).removeClass("btn-outline-secondary").addClass("btn-primary active");
-               $(this).show();
-            } else if (String(parentCatId) === String(catId)) {
-               $(this).removeClass("btn-primary active").addClass("btn-outline-secondary");
-               $(this).show();
-               matchingSubCount++;
-            } else {
-               $(this).hide();
-            }
-         });
-
-         if (matchingSubCount > 0) {
-            $subBar.removeClass("d-none");
-         } else {
-            $subBar.addClass("d-none");
-         }
-      }
-
-      window.filterPosServices();
-   });
-
-   // Handle Subcategory Pill Click
-   $(document).on("click", ".pos-subcat-pill", function (e) {
-      e.preventDefault();
-      let subcatId = $(this).attr("data-subcat-id") || "all";
-      window.selectedPosSubcategory = subcatId;
-
-      $(".pos-subcat-pill").removeClass("btn-primary active").addClass("btn-outline-secondary");
-      $(this).removeClass("btn-outline-secondary").addClass("btn-primary active");
-
-      window.filterPosServices();
    });
 
    $('body').on("change", "#pos_store_id", async function () {
@@ -1109,7 +1049,7 @@
                      : '';
                   var imgUrl = value.pos_image_url || ('../../uploads/' + activeSize + '/' + encodeURIComponent(value.image || ''));
                   $('#pos_service').append(
-                     '<a href="#" class="pos-service-item services text-decoration-none" data-name="' + (value.name || '').toLowerCase() + '" data-category-id="' + (value.category_id || '') + '" data-subcategory-id="' + (value.subcategory_id || '') + '" data-bs-toggle="modal" data-bs-target="#service_type_model" data-id="' + value.id + '">' +
+                     '<a href="#" class="pos-service-item services text-decoration-none" data-name="' + (value.name || '').toLowerCase() + '" data-bs-toggle="modal" data-bs-target="#service_type_model" data-id="' + value.id + '">' +
                      '<div class="card h-100 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">' +
                      pcsBadge +
                      '<div class="ratio ratio-1x1 bg-light position-relative">' +
@@ -1125,25 +1065,6 @@
                })
             }
 
-            // Re-render category and subcategory pills for the selected store
-            var catHtml = '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1 pos-cat-pill active text-nowrap fw-semibold" data-cat-id="all"><i class="fas fa-layer-group me-1"></i> All</button>';
-            if (res.categories && res.categories.length > 0) {
-               $.each(res.categories, function (i, cat) {
-                  catHtml += '<button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 pos-cat-pill text-nowrap" data-cat-id="' + cat.id + '">' + cat.name + '</button>';
-               });
-            }
-            $('#pos_category_pills').html(catHtml);
-
-            var subHtml = '<button type="button" class="btn btn-xs btn-primary rounded-pill px-2 py-0 pos-subcat-pill active text-nowrap" data-subcat-id="all">All Subcategories</button>';
-            if (res.subcategories && res.subcategories.length > 0) {
-               $.each(res.subcategories, function (i, sub) {
-                  subHtml += '<button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0 pos-subcat-pill text-nowrap" data-subcat-id="' + sub.id + '" data-parent-cat-id="' + sub.category_id + '" style="display: none;">' + sub.name + '</button>';
-               });
-            }
-            $('#pos_subcategory_pills').html(subHtml).addClass('d-none');
-
-            window.selectedPosCategory = 'all';
-            window.selectedPosSubcategory = 'all';
             window.filterPosServices();
          }
       })

@@ -175,11 +175,6 @@
                                             <div class="min-w-0 flex-grow-1">
                                                 <div class="d-flex align-items-center flex-wrap gap-2">
                                                     <span class="fw-bold text-truncate"><%= node.name %></span>
-                                                    <% if (node.depth === 0) { %>
-                                                    <span class="badge bg-primary-subtle text-primary rounded-pill">Job Type</span>
-                                                    <% } else { %>
-                                                    <span class="badge bg-secondary-subtle text-secondary rounded-pill">Sub-Type (L<%= node.depth %>)</span>
-                                                    <% } %>
                                                     <% if (hasChildren) { %>
                                                     <span class="badge bg-info-subtle text-info rounded-pill">
                                                         <%= node.childCount %> <%= node.childCount === 1 ? 'child' : 'children' %>
@@ -225,13 +220,6 @@
                                             </div>
 
                                             <div class="server-dt-actions d-flex align-items-center gap-1">
-                                                <% if (safePerms.canEdit || safePerms.canWrite) { %>
-                                                <a href="/job-types/<%= node.id %>/prices"
-                                                   class="btn-dt-action btn-jt-price <%= node.pricedCount > 0 ? 'has-prices' : '' %>"
-                                                   title="Set Item & Price for <%= node.name %>">
-                                                    <i class="fa fa-dollar-sign"></i>
-                                                </a>
-                                                <% } %>
                                                 <% if (safePerms.canWrite) { %>
                                                 <a href="/job-types/create?parent_id=<%= node.id %>"
                                                    class="btn-dt-action btn-view"
