@@ -41,7 +41,7 @@
                                     </span>
                                     <% } %>
                                 </h3>
-                                <small class="text-muted">Manage store-specific job types and nested sub-types in a hierarchical tree view</small>
+                                <small class="text-muted">Manage store-specific job types and nested sub-types in a hierarchical tree view<%= safePerms.canEdit ? ' — drag rows or click sequence numbers to reorder' : '' %></small>
                             </div>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <% if (safePerms.canWrite) { %>
@@ -136,21 +136,47 @@
                             </div>
                             <% } else { %>
                             <%
-                                function renderTreeLevel(nodes, isRootLevel) {
+                                function renderTreeLevel(nodes, isRootLevel, parentId) {
                             %>
-                            <ul class="<%= isRootLevel ? 'jt-tree-list' : 'jt-tree-children' %>">
-                                <% nodes.forEach(function(node) {
+                            <ul class="<%= isRootLevel ? 'jt-tree-list' : 'jt-tree-children' %>"
+                                data-parent-id="<%= parentId ? parentId : '' %>">
+                                <% nodes.forEach(function(node, idx) {
                                     const hasChildren = Array.isArray(node.children) && node.children.length > 0;
                                     const isActive = node.status === 'active';
+                                    const displaySeq = (node.sequence_no && Number(node.sequence_no) > 0) ? Number(node.sequence_no) : (idx + 1);
                                 %>
                                 <li class="jt-tree-item"
                                     data-id="<%= node.id %>"
+                                    data-parent-id="<%= node.parent_id ? node.parent_id : '' %>"
+                                    data-store-id="<%= node.store_id %>"
+                                    data-seq="<%= displaySeq %>"
                                     data-name="<%= (node.name || '').toLowerCase() %>"
+                                    data-label="<%= node.name || '' %>"
                                     data-desc="<%= (node.description || '').toLowerCase() %>"
                                     data-status="<%= node.status %>">
                                     <div class="jt-tree-row <%= node.depth === 0 ? 'jt-is-root' : '' %>">
-                                        <!-- Left: Toggle + Thumbnail + Info -->
+                                        <!-- Left: Drag Handle + Seq Badge + Toggle + Thumbnail + Info -->
                                         <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                                            <% if (safePerms.canEdit) { %>
+                                            <div class="jt-reorder-controls d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                                <span class="jt-drag-handle" title="Drag to reorder">
+                                                    <i class="fas fa-grip-vertical"></i>
+                                                </span>
+                                                <button type="button"
+                                                        class="btn btn-sm jt-seq-badge btn-jt-move-seq"
+                                                        data-id="<%= node.id %>"
+                                                        data-name="<%= node.name %>"
+                                                        data-seq="<%= displaySeq %>"
+                                                        title="Click to move position">
+                                                    <%= displaySeq %>
+                                                </button>
+                                            </div>
+                                            <% } else { %>
+                                            <span class="jt-seq-badge jt-seq-readonly flex-shrink-0" title="Display sequence">
+                                                <%= displaySeq %>
+                                            </span>
+                                            <% } %>
+
                                             <% if (hasChildren) { %>
                                             <button type="button" class="jt-tree-toggle" aria-expanded="true" title="Expand / Collapse">
                                                 <i class="fas fa-chevron-down"></i>
@@ -251,7 +277,7 @@
                                     </div>
 
                                     <% if (hasChildren) { %>
-                                    <% renderTreeLevel(node.children, false); %>
+                                    <% renderTreeLevel(node.children, false, node.id); %>
                                     <% } %>
                                 </li>
                                 <% }); %>
@@ -260,8 +286,15 @@
                                 }
                             %>
 
-                            <div id="jobTypeTreeRoot">
-                                <% renderTreeLevel(safeTree, true); %>
+                            <% if (safePerms.canEdit) { %>
+                            <div id="jtFilterDragHint" class="alert alert-info py-2 px-3 small mb-3 d-none d-flex align-items-center gap-2">
+                                <i class="fas fa-info-circle"></i>
+                                <span>Drag-and-drop reordering is paused while search or status filters are active. Clear filters to reorder.</span>
+                            </div>
+                            <% } %>
+
+                            <div id="jobTypeTreeRoot" data-can-edit="<%= safePerms.canEdit ? '1' : '0' %>">
+                                <% renderTreeLevel(safeTree, true, null); %>
                             </div>
 
                             <!-- Empty Filter State -->
@@ -315,199 +348,52 @@
         </div>
     </div>
 
+    <% if (safePerms.canEdit) { %>
+    <!-- Move Sequence Position Modal -->
+    <div class="modal fade" id="jtMovePositionModal" tabindex="-1" aria-labelledby="jtMovePositionModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content shadow-lg border-0 rounded-4">
+                <div class="modal-header border-bottom py-2 px-3">
+                    <h6 class="modal-title fw-bold d-flex align-items-center mb-0" id="jtMovePositionModalLabel">
+                        <i class="fas fa-sort-numeric-down text-primary me-2"></i>
+                        <span>Move Position</span>
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="text-center mb-3">
+                        <div class="text-muted small">Moving item</div>
+                        <div class="fw-bold fs-6 text-truncate px-2" id="jtMoveItemName">Item</div>
+                        <div class="badge bg-info-subtle text-info border border-info-subtle mt-1 px-2 py-1">
+                            Position #<span id="jtMoveCurrentPos">1</span> of <span id="jtMoveSiblingTotal">1</span>
+                        </div>
+                    </div>
+                    <div class="d-grid gap-2 mb-3">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill fw-semibold btn-jt-quick-move" data-pos="top">
+                            <i class="fas fa-arrow-up me-1"></i>Move to Top (#1)
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill fw-semibold btn-jt-quick-move" data-pos="bottom">
+                            <i class="fas fa-arrow-down me-1"></i>Move to Bottom
+                        </button>
+                    </div>
+                    <div class="border-top pt-2">
+                        <label class="form-label small fw-bold text-muted mb-1" for="jtMoveTargetPosInput">Or Enter Exact Position #</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text"><i class="fas fa-hashtag text-muted"></i></span>
+                            <input type="number" class="form-control" id="jtMoveTargetPosInput" min="1" step="1" placeholder="e.g. 1">
+                            <button class="btn btn-primary" id="btnJtApplyMovePos" type="button">
+                                <i class="fas fa-check me-1"></i>Move
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <% } %>
+
     <%- include('templet/script') -%>
-
-    <script>
-        (function () {
-            // 1. Expand / Collapse individual tree branches
-            $(document).on('click', '.jt-tree-toggle', function () {
-                const btn = $(this);
-                const item = btn.closest('.jt-tree-item');
-                const childrenList = item.children('.jt-tree-children');
-                const isExpanded = btn.attr('aria-expanded') === 'true';
-
-                if (isExpanded) {
-                    btn.attr('aria-expanded', 'false');
-                    childrenList.addClass('d-none');
-                } else {
-                    btn.attr('aria-expanded', 'true');
-                    childrenList.removeClass('d-none');
-                }
-            });
-
-            // 2. Expand All / Collapse All buttons
-            $('#btnExpandAllTree').on('click', function () {
-                $('#jobTypeTreeRoot .jt-tree-children').removeClass('d-none');
-                $('#jobTypeTreeRoot .jt-tree-toggle').attr('aria-expanded', 'true');
-            });
-
-            $('#btnCollapseAllTree').on('click', function () {
-                $('#jobTypeTreeRoot .jt-tree-children').addClass('d-none');
-                $('#jobTypeTreeRoot .jt-tree-toggle').attr('aria-expanded', 'false');
-            });
-
-            // 3. Live Search & Status Filtering (preserves ancestor path)
-            function applyTreeFilter() {
-                const query = ($('#jobTypeSearch').val() || '').trim().toLowerCase();
-                const statusFilter = $('#jobTypeStatusFilter').val() || 'all';
-                const rootList = $('#jobTypeTreeRoot > .jt-tree-list');
-                if (!rootList.length) return;
-
-                let visibleRootCount = 0;
-
-                function filterNode($li) {
-                    const name = String($li.attr('data-name') || '');
-                    const desc = String($li.attr('data-desc') || '');
-                    const status = String($li.attr('data-status') || 'active');
-
-                    const matchesText = !query || name.includes(query) || desc.includes(query);
-                    const matchesStatus = statusFilter === 'all' || status === statusFilter;
-                    const selfMatches = matchesText && matchesStatus;
-
-                    let anyChildVisible = false;
-                    const $childrenUl = $li.children('.jt-tree-children');
-                    if ($childrenUl.length) {
-                        $childrenUl.children('.jt-tree-item').each(function () {
-                            if (filterNode($(this))) {
-                                anyChildVisible = true;
-                            }
-                        });
-                    }
-
-                    const shouldShow = selfMatches || anyChildVisible;
-                    $li.toggleClass('d-none', !shouldShow);
-
-                    const $row = $li.children('.jt-tree-row');
-                    $row.toggleClass('jt-match-highlight', Boolean((query || statusFilter !== 'all') && selfMatches));
-
-                    if (anyChildVisible && (query || statusFilter !== 'all')) {
-                        $childrenUl.removeClass('d-none');
-                        $row.find('.jt-tree-toggle').attr('aria-expanded', 'true');
-                    }
-
-                    return shouldShow;
-                }
-
-                rootList.children('.jt-tree-item').each(function () {
-                    if (filterNode($(this))) visibleRootCount++;
-                });
-
-                $('#jtEmptyFilterState').toggleClass('d-none', visibleRootCount > 0);
-            }
-
-            let filterTimer = null;
-            $('#jobTypeSearch').on('input', function () {
-                clearTimeout(filterTimer);
-                filterTimer = setTimeout(applyTreeFilter, 180);
-            });
-            $('#jobTypeStatusFilter').on('change', applyTreeFilter);
-
-            // Store Filter Navigation (Master multi-store)
-            $('#jobTypeStoreFilter').on('change', function () {
-                const storeVal = $(this).val() || 'all';
-                if (storeVal === 'all') {
-                    window.location.href = '/job-types';
-                } else {
-                    window.location.href = '/job-types?store_id=' + encodeURIComponent(storeVal);
-                }
-            });
-
-            // 4. Inline Active/Inactive Status Switch (AJAX)
-            $(document).on('change', '.jt-status-toggle', function () {
-                const checkbox = this;
-                const $cb = $(checkbox);
-                const id = $cb.attr('data-id');
-                const nextStatus = checkbox.checked ? 'active' : 'inactive';
-                const $item = $cb.closest('.jt-tree-item');
-                const $badge = $cb.closest('.jt-tree-row').find('.jt-status-badge');
-
-                $cb.prop('disabled', true);
-
-                fetch('/job-types/status/' + encodeURIComponent(id), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({ status: nextStatus })
-                })
-                .then(function (res) { return res.json(); })
-                .then(function (data) {
-                    $cb.prop('disabled', false);
-                    if (data && data.success) {
-                        const isAct = data.status === 'active';
-                        $item.attr('data-status', data.status);
-                        $badge
-                            .text(isAct ? 'Active' : 'Inactive')
-                            .toggleClass('status-completed', isAct)
-                            .toggleClass('status-cancelled', !isAct);
-
-                        // Recalculate KPI active/inactive counts from DOM
-                        const activeTotal = $('#jobTypeTreeRoot .jt-tree-item[data-status="active"]').length;
-                        const inactiveTotal = $('#jobTypeTreeRoot .jt-tree-item[data-status="inactive"]').length;
-                        $('#jtStatActive').text(activeTotal);
-                        $('#jtStatInactive').text(inactiveTotal);
-
-                        if (typeof toastr !== 'undefined') {
-                            toastr.success('Job Type status updated to ' + (isAct ? 'Active' : 'Inactive'));
-                        }
-                        applyTreeFilter();
-                    } else {
-                        checkbox.checked = !checkbox.checked;
-                        if (typeof toastr !== 'undefined') {
-                            toastr.error((data && data.message) || 'Failed to update status');
-                        }
-                    }
-                })
-                .catch(function () {
-                    $cb.prop('disabled', false);
-                    checkbox.checked = !checkbox.checked;
-                    if (typeof toastr !== 'undefined') {
-                        toastr.error('Network error while updating status');
-                    }
-                });
-            });
-
-            // 5. Dual-Binding Delete Confirmation Modal + Form Guard (Rule I)
-            function populateDeleteModal(triggerEl) {
-                const $btn = $(triggerEl).closest('.btn-jt-delete, [data-bs-toggle="modal"], button');
-                const id = $btn.attr('data-id');
-                const name = $btn.attr('data-name') || ('#' + id);
-                const descendants = parseInt($btn.attr('data-descendants'), 10) || 0;
-
-                if (!id) return;
-
-                $('#deleteJobTypeForm').attr('action', '/job-types/delete/' + encodeURIComponent(id));
-                $('#deleteJobTypeModalName').text(name);
-
-                if (descendants > 0) {
-                    const plural = descendants === 1 ? 'sub-type' : 'sub-types';
-                    $('#deleteJobTypeCascadeText').text(
-                        'Warning: This will also permanently delete ' + descendants + ' nested ' + plural + ' under "' + name + '".'
-                    );
-                    $('#deleteJobTypeCascadeAlert').removeClass('d-none');
-                } else {
-                    $('#deleteJobTypeCascadeAlert').addClass('d-none');
-                }
-            }
-
-            $(document).on('click', '.btn-jt-delete', function () {
-                populateDeleteModal(this);
-            });
-
-            $('#deleteJobTypeModal').on('show.bs.modal', function (e) {
-                if (e.relatedTarget) {
-                    populateDeleteModal(e.relatedTarget);
-                }
-            });
-
-            $('#deleteJobTypeForm').on('submit', function (e) {
-                const action = $(this).attr('action');
-                if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
-                    e.preventDefault();
-                    alert('Invalid delete destination: please close and re-open the confirmation dialog.');
-                    return false;
-                }
-            });
-        })();
-    </script>
+    <script src="/js/pages/job-types-tree.js?v=1"></script>
 </body>
 
 </html>

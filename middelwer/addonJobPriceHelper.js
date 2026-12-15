@@ -1,4 +1,8 @@
 const { mySqlQury } = require("./db");
+const {
+  ensureJobTypesSequenceSchema,
+  compareJobTypesBySequence,
+} = require("./jobTypeOrderHelper");
 
 let tableEnsuredPromise = null;
 
@@ -44,6 +48,7 @@ function resolveJobTypeLineage(activeJobTypeRows, startJobTypeId) {
       id,
       parent_id: row.parent_id ? Number(row.parent_id) : null,
       name: String(row.name || "").trim(),
+      sequence_no: Number(row.sequence_no) || 0,
     });
   }
 
@@ -98,13 +103,14 @@ async function buildAddonJobMapsBatch(addonRows) {
   const addonPlaceholders = addonIds.map(() => "?").join(",");
   const storePlaceholders = storeIds.map(() => "?").join(",");
 
+  await ensureJobTypesSequenceSchema();
   const [activeJtRows, priceRows] = await Promise.all([
     mySqlQury(
-      `SELECT id, store_id, parent_id, name
+      `SELECT id, store_id, parent_id, name, sequence_no
        FROM tbl_job_types
        WHERE store_id IN (${storePlaceholders})
          AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'
-       ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+       ORDER BY COALESCE(parent_id, 0) ASC, sequence_no ASC, name ASC, id ASC`,
       storeIds
     ),
     mySqlQury(
@@ -135,8 +141,10 @@ async function buildAddonJobMapsBatch(addonRows) {
       meta.set(Number(row.id), {
         id: Number(row.id),
         name: String(row.name || "").trim(),
+        sequence_no: Number(row.sequence_no) || 0,
         rootId: root.id,
         rootName: root.name,
+        rootSequenceNo: Number(root.sequence_no) || 0,
         depth: lineage.length - 1,
       });
     }
@@ -171,6 +179,7 @@ async function buildAddonJobMapsBatch(addonRows) {
         groupsByRoot.set(m.rootId, {
           parentId: m.rootId,
           parentName: m.rootName,
+          sequence_no: m.rootSequenceNo || 0,
           parentPrice: null,
           subTypes: [],
         });
@@ -182,6 +191,7 @@ async function buildAddonJobMapsBatch(addonRows) {
         grp.subTypes.push({
           id: m.id,
           name: m.name,
+          sequence_no: m.sequence_no || 0,
           price: entry.price,
         });
       }
@@ -189,10 +199,10 @@ async function buildAddonJobMapsBatch(addonRows) {
 
     const jobMaps = Array.from(groupsByRoot.values())
       .map((g) => {
-        g.subTypes.sort((a, b) => a.name.localeCompare(b.name));
+        g.subTypes.sort(compareJobTypesBySequence);
         return g;
       })
-      .sort((a, b) => a.parentName.localeCompare(b.parentName));
+      .sort(compareJobTypesBySequence);
 
     resultMap.set(aid, {
       jobMaps,

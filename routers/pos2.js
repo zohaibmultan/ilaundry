@@ -29,6 +29,10 @@ const {
 const { generateOrderId } = require("../middelwer/orderIdHelper");
 const { resolveAddonsForJobTypeLineage } = require("../middelwer/addonJobPriceHelper");
 const {
+  ensureJobTypesSequenceSchema,
+  compareJobTypesBySequence,
+} = require("../middelwer/jobTypeOrderHelper");
+const {
   requireStaffOrAdmin,
   resolveUserStoreScope: resolveSecStoreScope,
   canEditOrders,
@@ -59,6 +63,7 @@ function buildJobTypeTreeWithPrices(rows) {
       description: r.description || "",
       image: r.image || "",
       image_url: r.image ? `/uploads/job-types/${encodeURIComponent(path.basename(r.image))}` : "",
+      sequence_no: Number(r.sequence_no) || 0,
       pricedCount: Number(r.priced_count) || 0,
       children: [],
       depth: 0,
@@ -76,7 +81,7 @@ function buildJobTypeTreeWithPrices(rows) {
   }
 
   function sortAndWalk(nodes, depth, ancestorTrail) {
-    nodes.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    nodes.sort(compareJobTypesBySequence);
     for (const node of nodes) {
       node.depth = depth;
       node.breadcrumb = [...ancestorTrail, { id: node.id, name: node.name }];
@@ -112,8 +117,9 @@ async function fetchStoreJobTypesTree(storeId) {
   const safeStoreId = Number(storeId) || 0;
   if (safeStoreId <= 0) return { rows: [], tree: [] };
 
+  await ensureJobTypesSequenceSchema();
   const rows = await mySqlQury(
-    `SELECT jt.id, jt.store_id, jt.parent_id, jt.name, jt.description, jt.image, jt.status,
+    `SELECT jt.id, jt.store_id, jt.parent_id, jt.name, jt.description, jt.image, jt.status, jt.sequence_no,
             COALESCE(p.priced_count, 0) AS priced_count
      FROM tbl_job_types jt
      LEFT JOIN (
@@ -124,7 +130,7 @@ async function fetchStoreJobTypesTree(storeId) {
        GROUP BY jp.job_type_id
      ) p ON p.job_type_id = jt.id
      WHERE jt.store_id = ? AND LOWER(TRIM(jt.status)) = 'active'
-     ORDER BY jt.name ASC, jt.id ASC`,
+     ORDER BY jt.sequence_no ASC, jt.name ASC, jt.id ASC`,
     [safeStoreId, String(safeStoreId), safeStoreId]
   );
 
@@ -145,6 +151,7 @@ function collectActiveSubtreeJobTypes(rows, rootJobTypeId) {
       parent_id: r.parent_id !== null && r.parent_id !== undefined ? Number(r.parent_id) : null,
       name: r.name || "",
       store_id: Number(r.store_id) || 0,
+      sequence_no: Number(r.sequence_no) || 0,
     };
     byId.set(node.id, node);
     if (node.parent_id !== null && node.parent_id !== node.id) {
@@ -156,7 +163,7 @@ function collectActiveSubtreeJobTypes(rows, rootJobTypeId) {
   }
 
   for (const list of childrenByParent.values()) {
-    list.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    list.sort(compareJobTypesBySequence);
   }
 
   const orderedNodes = [];
@@ -191,13 +198,14 @@ async function fetchPricedServicesForJobType(storeId, jobTypeId, preloadedJtRows
     return { services: [], posImageSize: "medium", subTypeFilters: [], hasSubTypeItems: false };
   }
 
+  await ensureJobTypesSequenceSchema();
   const jtRows = Array.isArray(preloadedJtRows)
     ? preloadedJtRows
     : await mySqlQury(
-        `SELECT id, store_id, parent_id, name, status
+        `SELECT id, store_id, parent_id, name, status, sequence_no
          FROM tbl_job_types
          WHERE store_id = ? AND LOWER(TRIM(status)) = 'active'
-         ORDER BY name ASC, id ASC`,
+         ORDER BY sequence_no ASC, name ASC, id ASC`,
         [safeStoreId]
       );
 
@@ -221,6 +229,7 @@ async function fetchPricedServicesForJobType(storeId, jobTypeId, preloadedJtRows
       AND LOWER(TRIM(jt.status)) = 'active'
      WHERE s.store_ID = ? AND s.status = '0'
      ORDER BY CASE WHEN jp.job_type_id = ? THEN 0 ELSE 1 END,
+              jt.sequence_no ASC,
               jt.name ASC,
               s.sequence_no ASC,
               s.name ASC,

@@ -1,4 +1,5 @@
 const { ensureJobAddonPricesTable } = require("./addonJobPriceHelper");
+const { ensureJobTypesSequenceSchema } = require("./jobTypeOrderHelper");
 const { conn, mySqlQury } = require("./db");
 
 /**
@@ -121,11 +122,12 @@ async function cloneStoreSetupData({
 
     // 1. Job Types & Sub-Types (topological BFS so multi-level parent_id always remaps cleanly)
     if (opts.importJobTypes) {
+      await ensureJobTypesSequenceSchema();
       const [srcJobTypes] = await dbConn.query(
-        `SELECT id, parent_id, name, description, image, status
+        `SELECT id, parent_id, name, description, image, status, sequence_no
          FROM tbl_job_types
          WHERE store_id = ?
-         ORDER BY COALESCE(parent_id, 0) ASC, id ASC`,
+         ORDER BY COALESCE(parent_id, 0) ASC, sequence_no ASC, id ASC`,
         [srcId]
       );
 
@@ -144,8 +146,8 @@ async function cloneStoreSetupData({
           if (oldParent === 0 || jobTypeIdMap.has(oldParent)) {
             const newParentId = oldParent === 0 ? null : jobTypeIdMap.get(oldParent);
             const [ins] = await dbConn.query(
-              `INSERT INTO tbl_job_types (store_id, parent_id, name, description, image, status)
-               VALUES (?, ?, ?, ?, ?, ?)`,
+              `INSERT INTO tbl_job_types (store_id, parent_id, name, description, image, status, sequence_no)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
               [
                 dstId,
                 newParentId,
@@ -153,6 +155,7 @@ async function cloneStoreSetupData({
                 jt.description !== undefined ? jt.description : null,
                 jt.image !== undefined ? jt.image : null,
                 jt.status || "active",
+                Number(jt.sequence_no) || 0,
               ]
             );
             const newJtId = Number(ins.insertId);
@@ -174,14 +177,15 @@ async function cloneStoreSetupData({
         if (!progressed && remaining.length > 0) {
           const orphan = remaining.shift();
           const [ins] = await dbConn.query(
-            `INSERT INTO tbl_job_types (store_id, parent_id, name, description, image, status)
-             VALUES (?, NULL, ?, ?, ?, ?)`,
+            `INSERT INTO tbl_job_types (store_id, parent_id, name, description, image, status, sequence_no)
+             VALUES (?, NULL, ?, ?, ?, ?, ?)`,
             [
               dstId,
               orphan.name || "",
               orphan.description !== undefined ? orphan.description : null,
               orphan.image !== undefined ? orphan.image : null,
               orphan.status || "active",
+              Number(orphan.sequence_no) || 0,
             ]
           );
           const newJtId = Number(ins.insertId);

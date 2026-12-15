@@ -22,6 +22,10 @@ const {
   ensureJobAddonPricesTable,
   buildAddonJobMapsBatch,
 } = require("../middelwer/addonJobPriceHelper");
+const {
+  ensureJobTypesSequenceSchema,
+  compareJobTypesBySequence,
+} = require("../middelwer/jobTypeOrderHelper");
 
 // One-time cached schema self-heal & column cache for tbl_services so production DBs
 // work whether or not drop_duplicate_sequance_no.js / migrate_service_sequence.js ran yet.
@@ -139,13 +143,14 @@ function normalizeParallelTiers(seqs, types, prices, items, readyTimes) {
 async function fetchParentJobTypes(storeId) {
   const safeStoreId = parseInt(storeId, 10) || 0;
   if (safeStoreId <= 0) return [];
+  await ensureJobTypesSequenceSchema();
   return await DataFind(
-    `SELECT id, name AS services_type, name, store_id, parent_id, status
+    `SELECT id, name AS services_type, name, store_id, parent_id, status, sequence_no
      FROM tbl_job_types
      WHERE store_id = ?
        AND (parent_id IS NULL OR parent_id = 0)
        AND LOWER(TRIM(status)) = 'active'
-     ORDER BY name ASC, id ASC`,
+     ORDER BY sequence_no ASC, name ASC, id ASC`,
     [safeStoreId],
   );
 }
@@ -446,12 +451,13 @@ router.get("/list/data", auth, async (req, res) => {
 
         if (storeIds.length > 0 && serviceIds.length > 0) {
           try {
+            await ensureJobTypesSequenceSchema();
             const [jtRows, jipRows] = await Promise.all([
               mySqlQury(
-                `SELECT id, store_id, parent_id, name, status
+                `SELECT id, store_id, parent_id, name, status, sequence_no
                  FROM tbl_job_types
                  WHERE store_id IN (${storeIds.map(() => "?").join(",")})
-                 ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+                 ORDER BY COALESCE(parent_id, 0) ASC, sequence_no ASC, name ASC, id ASC`,
                 storeIds,
               ),
               mySqlQury(
@@ -460,7 +466,7 @@ router.get("/list/data", auth, async (req, res) => {
                  JOIN tbl_job_types jt ON jt.id = jip.job_type_id
                  WHERE jip.service_id IN (${serviceIds.map(() => "?").join(",")})
                    AND LOWER(TRIM(COALESCE(jt.status, 'active'))) = 'active'
-                 ORDER BY COALESCE(jt.parent_id, 0) ASC, jt.name ASC, jt.id ASC`,
+                 ORDER BY COALESCE(jt.parent_id, 0) ASC, jt.sequence_no ASC, jt.name ASC, jt.id ASC`,
                 serviceIds,
               ),
             ]);
@@ -509,6 +515,7 @@ router.get("/list/data", auth, async (req, res) => {
               groupsByRootId.set(rootId, {
                 parentId: rootId,
                 parentName: String(root.name || "").trim(),
+                sequence_no: Number(root.sequence_no) || 0,
                 parentPrice: null,
                 subTypes: [],
               });
@@ -527,6 +534,7 @@ router.get("/list/data", auth, async (req, res) => {
                 group.subTypes.push({
                   id: Number(jt.id),
                   name: subName,
+                  sequence_no: Number(jt.sequence_no) || 0,
                   price: positivePrice,
                 });
               } else if (positivePrice !== null) {
@@ -536,9 +544,9 @@ router.get("/list/data", auth, async (req, res) => {
           }
 
           const groups = Array.from(groupsByRootId.values());
-          groups.sort((a, b) => a.parentName.localeCompare(b.parentName));
+          groups.sort(compareJobTypesBySequence);
           for (const g of groups) {
-            g.subTypes.sort((a, b) => a.name.localeCompare(b.name));
+            g.subTypes.sort(compareJobTypesBySequence);
           }
           return groups;
         };
@@ -591,6 +599,7 @@ function buildActiveJobTypeTreeWithPrices(rows, priceByJobTypeId) {
       parent_id: r.parent_id !== null && r.parent_id !== undefined && Number(r.parent_id) > 0 ? Number(r.parent_id) : null,
       name: r.name || "",
       description: r.description || "",
+      sequence_no: Number(r.sequence_no) || 0,
       image_url: r.image ? `/uploads/job-types/${encodeURIComponent(path.basename(r.image))}` : "",
       price: isPriced ? savedPrice.toFixed(2) : "0.00",
       isPriced,
@@ -619,7 +628,7 @@ function buildActiveJobTypeTreeWithPrices(rows, priceByJobTypeId) {
   const reachableIds = new Set();
 
   function walk(nodes, depth) {
-    nodes.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    nodes.sort(compareJobTypesBySequence);
     for (const node of nodes) {
       node.depth = depth;
       node.childCount = node.children.length;
@@ -755,13 +764,14 @@ router.get("/:id/prices", auth, async (req, res) => {
       return res.redirect("/services/list");
     }
 
+    await ensureJobTypesSequenceSchema();
     const [jobTypeRows, savedPriceRows, masterShop] = await Promise.all([
       mySqlQury(
-        `SELECT id, store_id, parent_id, name, description, image, status
+        `SELECT id, store_id, parent_id, name, description, image, status, sequence_no
          FROM tbl_job_types
          WHERE store_id = ?
            AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'
-         ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+         ORDER BY COALESCE(parent_id, 0) ASC, sequence_no ASC, name ASC, id ASC`,
         [targetStoreId],
       ),
       mySqlQury(
@@ -2449,13 +2459,14 @@ router.get("/addon/:id/prices", auth, async (req, res) => {
       return res.redirect("/services/addon");
     }
 
+    await ensureJobTypesSequenceSchema();
     const [jobTypeRows, savedPriceRows, masterShop] = await Promise.all([
       mySqlQury(
-        `SELECT id, store_id, parent_id, name, description, image, status
+        `SELECT id, store_id, parent_id, name, description, image, status, sequence_no
          FROM tbl_job_types
          WHERE store_id = ?
            AND LOWER(TRIM(COALESCE(status, 'active'))) = 'active'
-         ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+         ORDER BY COALESCE(parent_id, 0) ASC, sequence_no ASC, name ASC, id ASC`,
         [targetStoreId],
       ),
       mySqlQury(

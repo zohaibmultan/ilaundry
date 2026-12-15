@@ -8,6 +8,11 @@ const access = require("../middelwer/access");
 const { conn, mySqlQury } = require("../middelwer/db");
 const { resolvePosServiceImageUrl } = require("../middelwer/posImageHelper");
 const { ensureJobAddonPricesTable } = require("../middelwer/addonJobPriceHelper");
+const {
+  ensureJobTypesSequenceSchema,
+  compareJobTypesBySequence,
+  getNextJobTypeSequence,
+} = require("../middelwer/jobTypeOrderHelper");
 
 // Dedicated upload directory for job type images
 const UPLOAD_SUBDIR = path.join(__dirname, "../public/uploads/job-types");
@@ -119,6 +124,7 @@ function buildJobTypeTree(rows) {
       image: r.image || "",
       image_url: r.image ? `/uploads/job-types/${encodeURIComponent(path.basename(r.image))}` : "",
       status: normalizeStatus(r.status),
+      sequence_no: Number(r.sequence_no) || 0,
       pricedCount: Number(r.priced_count) || 0,
       children: [],
       depth: 0,
@@ -141,10 +147,19 @@ function buildJobTypeTree(rows) {
   }
 
   function sortAndCompute(nodes, depth) {
-    nodes.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    nodes.sort((a, b) => {
+      if (depth === 0 && a.store_id !== b.store_id) {
+        return a.store_id - b.store_id;
+      }
+      return compareJobTypesBySequence(a, b);
+    });
     let total = 0;
-    for (const node of nodes) {
+    for (let idx = 0; idx < nodes.length; idx++) {
+      const node = nodes[idx];
       node.depth = depth;
+      if (!node.sequence_no || node.sequence_no <= 0) {
+        node.sequence_no = idx + 1;
+      }
       node.childCount = node.children.length;
       const subTotal = sortAndCompute(node.children, depth + 1);
       node.totalDescendantCount = subTotal;
@@ -343,6 +358,7 @@ async function resolvePermissions(req) {
 // =====================================================================
 router.get("/", auth, async (req, res) => {
   try {
+    await ensureJobTypesSequenceSchema();
     const perms = await resolvePermissions(req);
     if (!perms.canRead) {
       req.flash("error", "You are not authorized to access Job Types.");
@@ -351,7 +367,7 @@ router.get("/", auth, async (req, res) => {
 
     let selectedStoreId = "all";
     let querySql = `
-      SELECT jt.id, jt.store_id, jt.parent_id, jt.name, jt.description, jt.image, jt.status,
+      SELECT jt.id, jt.store_id, jt.parent_id, jt.name, jt.description, jt.image, jt.status, jt.sequence_no,
              COALESCE(s.name, '') AS store_name,
              COALESCE(p.priced_count, 0) AS priced_count
       FROM tbl_job_types jt
@@ -378,7 +394,7 @@ router.get("/", auth, async (req, res) => {
       }
     }
 
-    querySql += " ORDER BY jt.store_id ASC, jt.name ASC, jt.id ASC";
+    querySql += " ORDER BY jt.store_id ASC, jt.sequence_no ASC, jt.name ASC, jt.id ASC";
     const rows = await mySqlQury(querySql, params);
 
     const jobTypeTree = buildJobTypeTree(rows);
@@ -423,6 +439,7 @@ router.get("/", auth, async (req, res) => {
 // =====================================================================
 router.get("/parents-by-store/:store_id", auth, async (req, res) => {
   try {
+    await ensureJobTypesSequenceSchema();
     const perms = await resolvePermissions(req);
     if (!perms.canRead) {
       return res.status(403).json({ success: false, message: "Not authorized.", options: [] });
@@ -437,10 +454,10 @@ router.get("/parents-by-store/:store_id", auth, async (req, res) => {
     }
 
     const rows = await mySqlQury(
-      `SELECT id, store_id, parent_id, name, description, image, status
+      `SELECT id, store_id, parent_id, name, description, image, status, sequence_no
        FROM tbl_job_types
        WHERE store_id = ?
-       ORDER BY name ASC, id ASC`,
+       ORDER BY sequence_no ASC, name ASC, id ASC`,
       [targetStoreId]
     );
 
@@ -502,11 +519,12 @@ router.get("/create", auth, async (req, res) => {
       targetStoreId = Number(perms.storeList[0].id);
     }
 
+    await ensureJobTypesSequenceSchema();
     const rows = await mySqlQury(
-      `SELECT id, store_id, parent_id, name, description, image, status
+      `SELECT id, store_id, parent_id, name, description, image, status, sequence_no
        FROM tbl_job_types
        WHERE store_id = ?
-       ORDER BY name ASC, id ASC`,
+       ORDER BY sequence_no ASC, name ASC, id ASC`,
       [targetStoreId]
     );
     const tree = buildJobTypeTree(rows);
@@ -616,10 +634,13 @@ router.post("/create", auth, handleImageUpload, async (req, res) => {
     const status = normalizeStatus(req.body.status);
     const image = req.file ? req.file.filename : null;
 
+    await ensureJobTypesSequenceSchema();
+    const nextSequenceNo = await getNextJobTypeSequence(targetStoreId, parentId);
+
     await mySqlQury(
-      `INSERT INTO tbl_job_types (store_id, parent_id, name, description, image, status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [targetStoreId, parentId, name, description || null, image, status]
+      `INSERT INTO tbl_job_types (store_id, parent_id, name, description, image, status, sequence_no)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [targetStoreId, parentId, name, description || null, image, status, nextSequenceNo]
     );
 
     req.flash("success", `Job Type "${name}" created successfully!`);
@@ -672,11 +693,12 @@ router.get("/edit/:id", auth, async (req, res) => {
     }
 
     // Load only job types belonging to the SAME store
+    await ensureJobTypesSequenceSchema();
     const storeRows = await mySqlQury(
-      `SELECT id, store_id, parent_id, name, description, image, status
+      `SELECT id, store_id, parent_id, name, description, image, status, sequence_no
        FROM tbl_job_types
        WHERE store_id = ?
-       ORDER BY name ASC, id ASC`,
+       ORDER BY sequence_no ASC, name ASC, id ASC`,
       [targetStoreId]
     );
 
@@ -741,8 +763,9 @@ router.post("/edit/:id", auth, handleImageUpload, async (req, res) => {
       return res.redirect("/job-types");
     }
 
+    await ensureJobTypesSequenceSchema();
     const existingRows = await mySqlQury(
-      "SELECT id, store_id, parent_id, name, description, image, status FROM tbl_job_types WHERE id = ? LIMIT 1",
+      "SELECT id, store_id, parent_id, name, description, image, status, sequence_no FROM tbl_job_types WHERE id = ? LIMIT 1",
       [jtId]
     );
     if (!existingRows || existingRows.length === 0) {
@@ -809,11 +832,20 @@ router.post("/edit/:id", auth, handleImageUpload, async (req, res) => {
       nextImage = null;
     }
 
+    const oldParentId =
+      existing.parent_id !== null && existing.parent_id !== undefined && Number(existing.parent_id) > 0
+        ? Number(existing.parent_id)
+        : null;
+    const parentChanged = oldParentId !== parentId;
+    const nextSequenceNo = parentChanged
+      ? await getNextJobTypeSequence(targetStoreId, parentId)
+      : Number(existing.sequence_no) || 0;
+
     await mySqlQury(
       `UPDATE tbl_job_types
-       SET parent_id = ?, name = ?, description = ?, image = ?, status = ?
+       SET parent_id = ?, name = ?, description = ?, image = ?, status = ?, sequence_no = ?
        WHERE id = ? AND store_id = ?`,
-      [parentId, name, description || null, nextImage, status, jtId, targetStoreId]
+      [parentId, name, description || null, nextImage, status, nextSequenceNo, jtId, targetStoreId]
     );
 
     req.flash("success", `Job Type "${name}" updated successfully!`);
@@ -871,6 +903,229 @@ router.post("/status/:id", auth, async (req, res) => {
 });
 
 // =====================================================================
+// POST /job-types/reorder — Transactional Sibling Drag & Move Reorder
+// =====================================================================
+router.post("/reorder", auth, async (req, res) => {
+  let poolConn = null;
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Demo mode: write operations disabled." });
+    }
+
+    const perms = await resolvePermissions(req);
+    if (!perms.canEdit) {
+      return res.status(403).json({ success: false, message: "Not authorized to reorder job types." });
+    }
+
+    await ensureJobTypesSequenceSchema();
+
+    const action = String(req.body.action || "drag_reorder").trim().toLowerCase();
+
+    // ACTION 1: MOVE TO SPECIFIC POSITION (Top / Bottom / Exact # within same parent & store)
+    if (action === "move_to_position") {
+      const targetId = Number(req.body.id);
+      if (!Number.isInteger(targetId) || targetId <= 0) {
+        return res.status(400).json({ success: false, message: "Valid job type ID is required." });
+      }
+
+      const targetRows = await mySqlQury(
+        "SELECT id, store_id, parent_id, name, sequence_no FROM tbl_job_types WHERE id = ? LIMIT 1",
+        [targetId]
+      );
+      if (!targetRows || targetRows.length === 0) {
+        return res.status(404).json({ success: false, message: "Job Type not found." });
+      }
+
+      const targetRow = targetRows[0];
+      const targetStoreId = Number(targetRow.store_id);
+      if (!perms.ismulty && targetStoreId !== perms.assignedStoreId) {
+        return res.status(403).json({ success: false, message: "Not authorized to reorder another store's job types." });
+      }
+
+      const normalizedParentId =
+        targetRow.parent_id !== null && targetRow.parent_id !== undefined && Number(targetRow.parent_id) > 0
+          ? Number(targetRow.parent_id)
+          : null;
+
+      const siblings = await mySqlQury(
+        normalizedParentId === null
+          ? `SELECT id, sequence_no, name
+             FROM tbl_job_types
+             WHERE store_id = ? AND (parent_id IS NULL OR parent_id = 0)
+             ORDER BY CASE WHEN sequence_no > 0 THEN 0 ELSE 1 END, sequence_no ASC, name ASC, id ASC`
+          : `SELECT id, sequence_no, name
+             FROM tbl_job_types
+             WHERE store_id = ? AND parent_id = ?
+             ORDER BY CASE WHEN sequence_no > 0 THEN 0 ELSE 1 END, sequence_no ASC, name ASC, id ASC`,
+        normalizedParentId === null ? [targetStoreId] : [targetStoreId, normalizedParentId]
+      );
+
+      const orderedIds = (siblings || []).map((r) => Number(r.id)).filter((id) => id !== targetId);
+      const rawPos = req.body.target_position;
+      let destIndex = orderedIds.length;
+      if (String(rawPos).toLowerCase() === "top") {
+        destIndex = 0;
+      } else if (String(rawPos).toLowerCase() === "bottom") {
+        destIndex = orderedIds.length;
+      } else {
+        const parsedPos = parseInt(rawPos, 10);
+        if (!Number.isInteger(parsedPos) || parsedPos < 1) {
+          return res.status(400).json({ success: false, message: "Invalid target position." });
+        }
+        destIndex = Math.max(0, Math.min(orderedIds.length, parsedPos - 1));
+      }
+
+      orderedIds.splice(destIndex, 0, targetId);
+
+      poolConn = await conn.promise().getConnection();
+      await poolConn.beginTransaction();
+      const updates = [];
+      for (let i = 0; i < orderedIds.length; i++) {
+        const seq = i + 1;
+        await poolConn.query(
+          "UPDATE tbl_job_types SET sequence_no = ? WHERE id = ? AND store_id = ?",
+          [seq, orderedIds[i], targetStoreId]
+        );
+        updates.push({ id: orderedIds[i], sequence_no: seq });
+      }
+      await poolConn.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: `Moved "${targetRow.name}" to position #${destIndex + 1}`,
+        store_id: targetStoreId,
+        parent_id: normalizedParentId,
+        updates,
+      });
+    }
+
+    // ACTION 2: DRAG & DROP SIBLING REORDER
+    const rawOrderedIds = Array.isArray(req.body.ordered_ids) ? req.body.ordered_ids : [];
+    const seen = new Set();
+    const submittedIds = [];
+    for (const rawId of rawOrderedIds) {
+      const parsedId = Number(rawId);
+      if (!Number.isInteger(parsedId) || parsedId <= 0) {
+        return res.status(400).json({ success: false, message: "ordered_ids must contain valid positive integers." });
+      }
+      if (!seen.has(parsedId)) {
+        seen.add(parsedId);
+        submittedIds.push(parsedId);
+      }
+    }
+
+    if (submittedIds.length === 0) {
+      return res.status(400).json({ success: false, message: "No job type IDs provided for reordering." });
+    }
+
+    let normalizedParentId = null;
+    if (
+      req.body.parent_id !== undefined &&
+      req.body.parent_id !== null &&
+      String(req.body.parent_id).trim() !== "" &&
+      Number(req.body.parent_id) !== 0
+    ) {
+      const parsedParent = Number(req.body.parent_id);
+      if (!Number.isInteger(parsedParent) || parsedParent <= 0) {
+        return res.status(400).json({ success: false, message: "Invalid parent_id provided." });
+      }
+      normalizedParentId = parsedParent;
+    }
+
+    let targetStoreId = perms.assignedStoreId;
+    if (perms.ismulty) {
+      const submittedStore = Number(req.body.store_id);
+      if (Number.isInteger(submittedStore) && submittedStore > 0) {
+        targetStoreId = submittedStore;
+      } else {
+        const firstRows = await mySqlQury(
+          "SELECT store_id FROM tbl_job_types WHERE id = ? LIMIT 1",
+          [submittedIds[0]]
+        );
+        if (!firstRows || firstRows.length === 0) {
+          return res.status(404).json({ success: false, message: "Job Type not found." });
+        }
+        targetStoreId = Number(firstRows[0].store_id);
+      }
+    } else if (
+      req.body.store_id !== undefined &&
+      req.body.store_id !== null &&
+      String(req.body.store_id).trim() !== "" &&
+      Number(req.body.store_id) !== perms.assignedStoreId
+    ) {
+      return res.status(403).json({ success: false, message: "Not authorized to reorder another store's job types." });
+    }
+
+    const siblingRows = await mySqlQury(
+      normalizedParentId === null
+        ? `SELECT id, sequence_no, name
+           FROM tbl_job_types
+           WHERE store_id = ? AND (parent_id IS NULL OR parent_id = 0)
+           ORDER BY CASE WHEN sequence_no > 0 THEN 0 ELSE 1 END, sequence_no ASC, name ASC, id ASC`
+        : `SELECT id, sequence_no, name
+           FROM tbl_job_types
+           WHERE store_id = ? AND parent_id = ?
+           ORDER BY CASE WHEN sequence_no > 0 THEN 0 ELSE 1 END, sequence_no ASC, name ASC, id ASC`,
+      normalizedParentId === null ? [targetStoreId] : [targetStoreId, normalizedParentId]
+    );
+
+    const siblingIdSet = new Set((siblingRows || []).map((r) => Number(r.id)));
+    for (const id of submittedIds) {
+      if (!siblingIdSet.has(id)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid reorder payload: all items must belong to the same store and parent.",
+        });
+      }
+    }
+
+    // Preserve any sibling created concurrently that was not yet in the client's DOM
+    const finalOrderedIds = [...submittedIds];
+    for (const row of siblingRows || []) {
+      const sid = Number(row.id);
+      if (!seen.has(sid)) {
+        finalOrderedIds.push(sid);
+      }
+    }
+
+    poolConn = await conn.promise().getConnection();
+    await poolConn.beginTransaction();
+    const updates = [];
+    for (let i = 0; i < finalOrderedIds.length; i++) {
+      const seq = i + 1;
+      await poolConn.query(
+        "UPDATE tbl_job_types SET sequence_no = ? WHERE id = ? AND store_id = ?",
+        [seq, finalOrderedIds[i], targetStoreId]
+      );
+      updates.push({ id: finalOrderedIds[i], sequence_no: seq });
+    }
+    await poolConn.commit();
+
+    return res.status(200).json({
+      success: true,
+      message: "Sequence reordered successfully",
+      store_id: targetStoreId,
+      parent_id: normalizedParentId,
+      updates,
+    });
+  } catch (error) {
+    if (poolConn) {
+      try {
+        await poolConn.rollback();
+      } catch (rbErr) {
+        console.error("Rollback error in POST /job-types/reorder:", rbErr);
+      }
+    }
+    console.error("Error in POST /job-types/reorder:", error);
+    return res.status(500).json({ success: false, message: "Failed to reorder job types." });
+  } finally {
+    if (poolConn) {
+      poolConn.release();
+    }
+  }
+});
+
+// =====================================================================
 // POST /job-types/delete/:id — Store-Scoped Cascade Delete
 // =====================================================================
 router.post("/delete/:id", auth, async (req, res) => {
@@ -893,7 +1148,7 @@ router.post("/delete/:id", auth, async (req, res) => {
     }
 
     const targetRows = await mySqlQury(
-      "SELECT id, store_id, name FROM tbl_job_types WHERE id = ? LIMIT 1",
+      "SELECT id, store_id, parent_id, name FROM tbl_job_types WHERE id = ? LIMIT 1",
       [jtId]
     );
     if (!targetRows || targetRows.length === 0) {
@@ -937,6 +1192,36 @@ router.post("/delete/:id", auth, async (req, res) => {
 
     // ON DELETE CASCADE removes all child & descendant rows atomically
     await mySqlQury("DELETE FROM tbl_job_types WHERE id = ? AND store_id = ?", [jtId, targetStoreId]);
+
+    // Compact remaining sibling sequence_no values (1..N) to avoid gaps
+    try {
+      await ensureJobTypesSequenceSchema();
+      const deletedParentId =
+        target.parent_id !== null && target.parent_id !== undefined && Number(target.parent_id) > 0
+          ? Number(target.parent_id)
+          : null;
+      const remainingSiblings = await mySqlQury(
+        deletedParentId === null
+          ? `SELECT id, sequence_no FROM tbl_job_types
+             WHERE store_id = ? AND (parent_id IS NULL OR parent_id = 0)
+             ORDER BY CASE WHEN sequence_no > 0 THEN 0 ELSE 1 END, sequence_no ASC, name ASC, id ASC`
+          : `SELECT id, sequence_no FROM tbl_job_types
+             WHERE store_id = ? AND parent_id = ?
+             ORDER BY CASE WHEN sequence_no > 0 THEN 0 ELSE 1 END, sequence_no ASC, name ASC, id ASC`,
+        deletedParentId === null ? [targetStoreId] : [targetStoreId, deletedParentId]
+      );
+      for (let i = 0; i < (remainingSiblings || []).length; i++) {
+        const expectedSeq = i + 1;
+        if (Number(remainingSiblings[i].sequence_no) !== expectedSeq) {
+          await mySqlQury(
+            "UPDATE tbl_job_types SET sequence_no = ? WHERE id = ? AND store_id = ?",
+            [expectedSeq, Number(remainingSiblings[i].id), targetStoreId]
+          );
+        }
+      }
+    } catch (seqErr) {
+      console.warn("[JobTypes] Non-fatal sequence compaction warning after delete:", seqErr.message);
+    }
 
     const subDeleted = descendantIds.size;
     const msg =
@@ -1098,7 +1383,7 @@ router.post("/:id/prices", auth, async (req, res) => {
     }
 
     const targetRows = await mySqlQury(
-      "SELECT id, store_id, name FROM tbl_job_types WHERE id = ? LIMIT 1",
+      "SELECT id, store_id, parent_id, name FROM tbl_job_types WHERE id = ? LIMIT 1",
       [jtId]
     );
     if (!targetRows || targetRows.length === 0) {
