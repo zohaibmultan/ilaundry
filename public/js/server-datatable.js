@@ -52,7 +52,7 @@
             processing: true,
             autoWidth: false,
             responsive: true,
-            pageLength: 10,
+            pageLength: 100,
             dom: 't<"server-dt-footer"ip>',
             language: {
                 processing: '<div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm text-primary" role="status"></span> <span>Loading data...</span></div>',
@@ -134,7 +134,22 @@
             };
         }
 
+        if (options.pageLength === undefined && options.pageLengthSelect) {
+            var $explicitOpt = $(options.pageLengthSelect).find('option[selected]').first();
+            var explicitLen = parseInt($explicitOpt.val(), 10);
+            if (explicitLen > 0) {
+                defaultOptions.pageLength = explicitLen;
+            }
+        }
+
         var finalConfig = $.extend(true, {}, defaultOptions, options);
+        if (options.pageLengthSelect && finalConfig.pageLength) {
+            var $lenSelSync = $(options.pageLengthSelect);
+            var targetLenStr = String(finalConfig.pageLength);
+            if ($lenSelSync.length && $lenSelSync.find('option[value="' + targetLenStr + '"]').length) {
+                $lenSelSync.val(targetLenStr);
+            }
+        }
         var dataTable = $table.DataTable(finalConfig);
 
         // Bind RowReorder event if enabled
@@ -232,7 +247,7 @@
         // Bind Page Length Selector if external
         if (options.pageLengthSelect) {
             $(document).on('change', options.pageLengthSelect, function() {
-                var len = parseInt($(this).val()) || 10;
+                var len = parseInt($(this).val(), 10) || 100;
                 dataTable.page.len(len).draw();
             });
         }
@@ -330,7 +345,7 @@
         if (!activeMoveContext || !activeMoveContext.id) return;
         var tableSelector = activeMoveContext.tableSelector;
         var dataTable = tableSelector ? $(tableSelector).DataTable() : null;
-        var pageLen = dataTable ? dataTable.page.len() : 10;
+        var pageLen = dataTable ? dataTable.page.len() : 100;
 
         $.ajax({
             url: '/services/reorder_sequence',

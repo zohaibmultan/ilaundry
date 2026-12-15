@@ -253,6 +253,7 @@ async function fetchPricedServicesForJobType(storeId, jobTypeId, preloadedJtRows
       subTypeFilters.push({
         id: node.id,
         name: node.name || "",
+        sequence_no: Number(node.sequence_no) || 0,
         count: cnt,
         isParent: node.id === safeJtId,
       });

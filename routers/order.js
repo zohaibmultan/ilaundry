@@ -3347,7 +3347,7 @@ router.get("/racks/history/data", auth, async (req, res) => {
     const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
     const draw = parseInt(req.query.draw, 10) || 1;
     const start = Math.max(0, parseInt(req.query.start, 10) || 0);
-    const length = Math.min(200, Math.max(1, parseInt(req.query.length, 10) || 25));
+    const length = Math.min(200, Math.max(1, parseInt(req.query.length, 10) || 100));
 
     const baseWhere = ["1 = 1"];
     const baseParams = [];

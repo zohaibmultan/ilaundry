@@ -1869,7 +1869,7 @@
          }
       } else {
          $btn.removeClass('btn-primary').addClass('btn-success');
-         $btn.find('span').text('Payment');
+         $btn.find('span').text('Payment / Deposit');
          $btn.find('i').removeClass('fa-truck-pickup').addClass('fa-arrow-right');
       }
    }
@@ -4689,7 +4689,7 @@
 
                  $('input[name=extradiscount]').val(initDisc);
                  $('#POS_extra_discount_order').val(initDisc > 0 ? initDisc : '');
-                $('input[name=paid_amount]').val(cartPaid)
+                $('input[name=paid_amount]').val(cartPaid > 0 ? cartPaid : '')
                 $('input[name=note]').val((res.cart && res.cart.notes) || '')
                 $('input[name=reference_number]').val('')
 
@@ -4863,7 +4863,7 @@
                  $('#edit_POS_extra_discount_order').val(initEditDisc > 0 ? initEditDisc : '');
                  $('#edit_POS_extra_discount_order_hidden').val(initEditDisc);
                  $('#edit_POS_previous_paid_hidden').val(prevPaidNum.toFixed(2));
-                 $('#edit_paid_amount').val('0');
+                 $('#edit_paid_amount').val('');
                  $('#edit_POS_payment_note').val('');
                  $('input[name=note]').val(res.order_date.note || res.order_date.notes || '');
                  $('input[name=reference_number]').val('');
@@ -5405,7 +5405,9 @@
    }
 
 
-   async function open_patment_model(orderid) {
+   async function open_patment_model(orderid, options) {
+      var opts = options || {};
+      var isReleaseMode = Boolean(opts.releaseMode);
       var baseUrl = window.location.origin;
       function escHtml(v) {
          return String(v === null || v === undefined ? '' : v)
@@ -5425,6 +5427,15 @@
             var balVal = Math.max(0, Number(ord.balance_amount) || 0);
             var history = Array.isArray(res.payment_history) ? res.payment_history : [];
 
+            var $modalTitle = $('#addpaymentmodel1 .modal-title');
+            if ($modalTitle.length) {
+               $modalTitle.html(
+                  isReleaseMode
+                     ? '<i class="fa fa-hand-holding-usd text-success me-2"></i>Pay &amp; Release Order'
+                     : '<i class="fa fa-coins text-primary me-2"></i>Record Payment'
+               );
+            }
+
             var historyHtml = '';
             if (history.length > 0) {
                var items = history.map(function (p) {
@@ -5441,8 +5452,28 @@
                   '</div>';
             }
 
+            var releaseBannerHtml = isReleaseMode
+               ? '<div class="alert alert-warning py-2 px-3 small mb-3 d-flex align-items-center gap-2">' +
+                 '<i class="fa fa-info-circle flex-shrink-0"></i>' +
+                 '<span>Order <strong>#' + escHtml(ord.order_id || '') + '</strong> is not paid in full. Collect the remaining balance to release the order.</span>' +
+                 '</div>'
+               : '';
+
+            var releaseSwitchHtml = isReleaseMode
+               ? '<div class="border rounded-3 p-2 px-3 mt-3 d-flex align-items-center justify-content-between gap-2">' +
+                 '<div>' +
+                 '<div class="fw-semibold small">Release &amp; Mark Delivered</div>' +
+                 '<small class="text-muted d-block" id="ol_release_hint">Automatically marks order Delivered and frees assigned rack(s) once paid in full</small>' +
+                 '</div>' +
+                 '<div class="form-check form-switch mb-0 flex-shrink-0">' +
+                 '<input class="form-check-input" type="checkbox" role="switch" id="ol_also_release_toggle" checked>' +
+                 '</div>' +
+                 '</div>'
+               : '';
+
             $('#orderlistpaymentmodel').html(
                '<form id="add_order_payment" method="post" class="need-validation">' +
+               releaseBannerHtml +
                '<div class="card border shadow-none mb-3"><div class="card-body p-3 small">' +
                '<div class="d-flex justify-content-between mb-1"><span class="text-muted">Customer:</span><strong>' + escHtml(cust.name || 'Unknown Customer') + '</strong></div>' +
                '<div class="d-flex justify-content-between mb-1"><span class="text-muted">Order ID:</span><strong>#' + escHtml(ord.order_id || '') + '</strong></div>' +
@@ -5454,6 +5485,7 @@
                '</div></div></div>' +
                historyHtml +
                '<input type="hidden" name="orderid" value="' + escHtml(ord.id) + '">' +
+               '<input type="hidden" id="ol_order_no_hidden" value="' + escHtml(ord.order_id || ord.id) + '">' +
                '<input type="hidden" name="balan" value="' + balVal.toFixed(2) + '">' +
                '<input type="hidden" name="source" value="order_list">' +
                '<div class="row g-3">' +
@@ -5477,9 +5509,10 @@
                '</div>' +
                '<div class="col-md-6">' +
                '<label class="form-label fw-semibold" for="ol_note_input">Payment Note <span class="text-muted fw-normal">(Optional)</span></label>' +
-               '<input type="text" class="form-control" id="ol_note_input" name="note" placeholder="e.g. Partial payment">' +
+               '<input type="text" class="form-control" id="ol_note_input" name="note" placeholder="' + (isReleaseMode ? 'e.g. Paid on pickup' : 'e.g. Partial payment') + '">' +
                '</div>' +
                '</div>' +
+               releaseSwitchHtml +
                '</form>'
             );
 
@@ -5491,17 +5524,49 @@
                $('#payment').val(String(res.default_payment_type));
             }
 
-            $('#btn_ol_pay_full').off('click').on('click', function () {
-               $('#ol_paid_amount_input').val(balVal.toFixed(2)).trigger('input');
-            });
-            $('#ol_paid_amount_input').off('input').on('input', function () {
-               var v = Number($(this).val()) || 0;
+            function syncOlReleaseButtonState() {
+               var v = Number($('#ol_paid_amount_input').val()) || 0;
                var rem = Math.max(0, balVal - v);
                $('#ol_balance_after_preview')
                   .text(rem.toFixed(2))
                   .toggleClass('text-danger', rem > 0.009)
                   .toggleClass('text-success', rem <= 0.009);
+
+               var $submitBtn = $('#add_order_payment_submit');
+               var $releaseToggle = $('#ol_also_release_toggle');
+               if (isReleaseMode && $releaseToggle.length) {
+                  var isPartial = rem > 0.009;
+                  if (isPartial) {
+                     $releaseToggle.prop('checked', false).prop('disabled', true);
+                     $('#ol_release_hint').text('Partial payment — full balance must be paid before this order can be released');
+                  } else {
+                     if ($releaseToggle.prop('disabled')) {
+                        $releaseToggle.prop('disabled', false).prop('checked', true);
+                     }
+                     $('#ol_release_hint').text('Automatically marks order Delivered and frees assigned rack(s) once paid in full');
+                  }
+                  var willRelease = !isPartial && $releaseToggle.is(':checked');
+                  $submitBtn
+                     .toggleClass('btn-success', willRelease)
+                     .toggleClass('btn-primary', !willRelease)
+                     .html(willRelease
+                        ? '<i class="fa fa-check-circle me-1"></i><span>Pay &amp; Release Order</span>'
+                        : '<i class="fa fa-save me-1"></i><span>' + (isPartial ? 'Record Partial Payment' : 'Save Payment') + '</span>'
+                     );
+               } else {
+                  $submitBtn
+                     .removeClass('btn-success')
+                     .addClass('btn-primary')
+                     .html('<i class="fa fa-save me-1"></i><span>Save Payment</span>');
+               }
+            }
+
+            $('#btn_ol_pay_full').off('click').on('click', function () {
+               $('#ol_paid_amount_input').val(balVal.toFixed(2)).trigger('input');
             });
+            $('#ol_paid_amount_input').off('input').on('input', syncOlReleaseButtonState);
+            $('#ol_also_release_toggle').off('change').on('change', syncOlReleaseButtonState);
+            syncOlReleaseButtonState();
 
             $('#addpaymentmodel1').modal('show');
             invocurrency();
@@ -5516,12 +5581,26 @@
    }
 
 
+   $(document).on('submit', '#add_order_payment', function (e) {
+      e.preventDefault();
+      $('#add_order_payment_submit').trigger('click');
+   });
+
    $('#add_order_payment_submit').click(function (e) {
       e.preventDefault();
 
+      var orderId = $('#add_order_payment input[name=orderid]').val();
+      var orderNo = $('#ol_order_no_hidden').val() || orderId;
       var balance = Number($('input[name=balan]').val()) || 0;
       var paid = Number($('input[name=paid]').val()) || 0;
       var payment_type = $('#payment').val();
+      var $releaseToggle = $('#ol_also_release_toggle');
+      var shouldRelease = Boolean(
+         $releaseToggle.length &&
+         $releaseToggle.is(':checked') &&
+         !$releaseToggle.prop('disabled') &&
+         (balance - paid) <= 0.009
+      );
       var baseUrl = window.location.origin;
 
       if (!Number.isFinite(paid) || paid <= 0) {
@@ -5536,7 +5615,19 @@
 
       var $btn = $(this);
       var origHtml = $btn.html();
-      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>' + (shouldRelease ? 'Processing...' : 'Saving...'));
+
+      var finishPaymentUi = function () {
+         $btn.prop('disabled', false).html(origHtml);
+         $('#addpaymentmodel1').modal('hide');
+         if (window.orderTable && typeof window.orderTable.ajax === 'object') {
+            window.orderTable.ajax.reload(null, false);
+         } else {
+            setTimeout(function () {
+               location.reload();
+            }, 250);
+         }
+      };
 
       $.ajax({
          type: 'POST',
@@ -5545,10 +5636,33 @@
          dataType: 'json',
          success: function (res) {
             if (res && res.status === "success") {
-               toastr.success(res.message || 'Payment recorded successfully');
-               setTimeout(function () {
-                  location.reload();
-               }, 250);
+               if (shouldRelease && orderId) {
+                  $.ajax({
+                     type: 'GET',
+                     url: baseUrl + '/order/changestatus/4,' + encodeURIComponent(orderId),
+                     dataType: 'json',
+                     success: function (stRes) {
+                        if (stRes && stRes.status === 'success') {
+                           toastr.success('Payment recorded and Order #' + orderNo + ' released & marked Delivered!');
+                        } else {
+                           toastr.success(res.message || 'Payment recorded successfully');
+                           toastr.warning((stRes && (stRes.message || stRes.messge)) || 'Payment saved, but order could not be released automatically.');
+                        }
+                        finishPaymentUi();
+                     },
+                     error: function (stXhr) {
+                        var stMsg = (stXhr && stXhr.responseJSON && (stXhr.responseJSON.message || stXhr.responseJSON.messge))
+                           ? (stXhr.responseJSON.message || stXhr.responseJSON.messge)
+                           : 'Payment saved, but order status update failed.';
+                        toastr.success(res.message || 'Payment recorded successfully');
+                        toastr.warning(stMsg);
+                        finishPaymentUi();
+                     }
+                  });
+               } else {
+                  toastr.success(res.message || 'Payment recorded successfully');
+                  finishPaymentUi();
+               }
             } else {
                $btn.prop('disabled', false).html(origHtml);
                toastr.error((res && res.message) || 'Unable to save payment');

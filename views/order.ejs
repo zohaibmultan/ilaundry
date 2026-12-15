@@ -95,10 +95,10 @@
                                     </div>
                                     <div class="col-12 col-sm-4 col-md-3 col-lg-2">
                                         <select class="form-select" id="order_page_length">
-                                            <option value="10" selected>10 / page</option>
+                                            <option value="10">10 / page</option>
                                             <option value="25">25 / page</option>
                                             <option value="50">50 / page</option>
-                                            <option value="100">100 / page</option>
+                                            <option value="100" selected>100 / page</option>
                                         </select>
                                     </div>
                                 </div>
@@ -146,108 +146,71 @@
 
         <!--********** Content body end **********-->
 
-        <!-- Modal add Payment -->
-        <div class="modal fade" id="addpaymentmodel1">
-            <div class="modal-dialog  modal-dialog-scrollable" role="document">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title">
-                            <%= language.Edit_Service_Type %>
+        <!-- Modal add Payment / Pay & Release -->
+        <div class="modal fade" id="addpaymentmodel1" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" role="document">
+                <div class="modal-content border-0 shadow-lg rounded-3">
+                    <div class="modal-header border-bottom py-3 px-4">
+                        <h5 class="modal-title fw-bold d-flex align-items-center mb-0" id="addpaymentmodel1Title">
+                            <i class="fa fa-coins text-primary me-2"></i><%= language.Add_Payment || 'Record Payment' %>
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
 
-                    <div class="modal-body" id="orderlistpaymentmodel">
-                        <form id="add_order_payment" method="post" class="need-validation">
-                            <div class="row g-2 align-items-center">
-                                <div class=" col-12">
-
-                                    <div class="row mb-50 align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Customer_Name %> :
-                                        </div>
-                                        <div class="col-auto text-sm">saitest</div>
-                                    </div>
-
-                                    <div class="row mb-50 align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Order_ID %> :
-                                        </div>
-                                        <div class="col-auto text-sm">ORD-2169</div>
-                                    </div>
-
-                                    <div class="row mb-50 align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Order_Date %> :
-                                        </div>
-                                        <div class="col-auto text-sm">07/01/2023</div>
-                                    </div>
-
-                                    <div class="row mb-50 align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Delivery_Date %> :
-                                        </div>
-                                        <div class="col-auto text-sm">07/01/2023</div>
-                                    </div>
-
-                                    <hr>
-
-                                    <div class="row mb-50 align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Order_Amount %> :
-                                        </div>
-                                        <div class="col-auto text-sm"></div>
-                                    </div>
-
-                                    <div class="row mb-50 align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Paid_Amount %> :
-                                        </div>
-                                        <div class="col-auto text-sm"></div>
-                                    </div>
-
-                                    <hr>
-
-                                    <div class="row align-items-center">
-                                        <div class="col text-sm">
-                                            <%= language.Balance %> :
-                                        </div>
-                                        <div class="col-auto text-sm"></div>
-                                    </div>
-
-                                    <hr>
-
-                                    <div class="row align-items-center">
-                                        <div class="col-md-6 mb-1">
-                                            <label class="form-label">
-                                                <%= language.Paid_Amount %>
-                                            </label>
-                                            <input type="number" class="form-control" name="paid" id="paid"
-                                                placeholder="Enter Amount">
-                                        </div>
-                                        <div class="col-md-6 mb-1">
-                                            <label class="form-label">
-                                                <%= language.Payment_Type %>
-                                            </label>
-                                            <select class="form-control wide" name="payment" id="payment">
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-
+                    <div class="modal-body p-4" id="orderlistpaymentmodel">
+                        <div class="text-center py-4 text-muted small">
+                            <i class="fa fa-spinner fa-spin me-1"></i>Loading payment details...
+                        </div>
                     </div>
 
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                            <i class="fa fa-times me-2"></i><%= language.Cancel %>
+                    <div class="modal-footer border-top py-2 px-4">
+                        <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">
+                            <i class="fa fa-times me-1"></i><%= language.Cancel || 'Cancel' %>
                         </button>
-                        <button type="submit" value="submit" class="btn btn-primary" id="add_order_payment_submit">
-                            <i class="fa fa-save me-2"></i><%= language.Save %>
+                        <button type="button" class="btn btn-primary btn-sm px-3" id="add_order_payment_submit">
+                            <i class="fa fa-save me-1"></i><span><%= language.Save || 'Save Payment' %></span>
                         </button>
                     </div>
-                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Release Paid Order Confirmation -->
+        <div class="modal fade" id="releaseOrderConfirmModal" tabindex="-1" aria-labelledby="releaseOrderConfirmModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content border-0 shadow-lg rounded-3">
+                    <div class="modal-header border-bottom py-3 px-4">
+                        <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-0" id="releaseOrderConfirmModalLabel">
+                            <i class="fa fa-hand-holding text-success"></i>
+                            <span>Release Order</span>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-12" id="releaseModalOrderNo">#---</span>
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <input type="hidden" id="releaseModalOrderId" value="">
+                        <p class="mb-3">
+                            Mark order <strong id="releaseModalOrderNoText">#---</strong> for
+                            <strong id="releaseModalCustomerName">Customer</strong> as <strong>Delivered / Released</strong>?
+                        </p>
+                        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                <i class="fa fa-check-circle me-1"></i>Paid in Full ($0.00 Balance)
+                            </span>
+                            <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 d-none" id="releaseModalRacksBadge">
+                                <i class="fa fa-layer-group me-1"></i><span id="releaseModalRacksText"></span>
+                            </span>
+                        </div>
+                        <small class="text-muted d-block">Releasing this order will mark it as Delivered and automatically free any assigned storage rack(s).</small>
+                    </div>
+                    <div class="modal-footer border-top py-2 px-4">
+                        <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">
+                            <i class="fa fa-times me-1"></i><%= language.Cancel || 'Cancel' %>
+                        </button>
+                        <button type="button" class="btn btn-success btn-sm px-3" id="btnConfirmReleaseOrder">
+                            <i class="fa fa-check-circle me-1"></i>Release Order
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -431,6 +394,23 @@
                                         actions += '<a href="/order/pos_invoice/' + data + '" class="btn-dt-action btn-print" target="_blank" title="WebPOS Thermal Invoice">' +
                                             '<i class="fa fa-receipt"></i></a>';
 
+                                        var stNumAct = Number(row.order_status);
+                                        var balAct = Math.max(0, parseFloat(row.balance_amount || 0));
+                                        var isReleasable = row.canEdit && ![4, 5, 6, 8, 9].includes(stNumAct) && String(row.is_delivered) !== '1';
+                                        if (isReleasable) {
+                                            var releaseTitle = balAct > 0.009
+                                                ? 'Pay & Release Order (Balance Due: ' + balAct.toFixed(2) + ')'
+                                                : 'Release Order (Mark Delivered)';
+                                            actions += '<button type="button" class="btn-dt-action btn-accept btn-order-release"' +
+                                                ' data-id="' + data + '"' +
+                                                ' data-order-no="' + escapeHtml(row.order_id || '') + '"' +
+                                                ' data-customer="' + escapeHtml(row.customer_name || 'Customer') + '"' +
+                                                ' data-balance="' + balAct.toFixed(2) + '"' +
+                                                ' data-racks="' + escapeHtml((row.rackNames || []).join(', ')) + '"' +
+                                                ' title="' + escapeHtml(releaseTitle) + '">' +
+                                                '<i class="fa fa-hand-holding"></i></button>';
+                                        }
+
                                         actions += '</div>';
                                         return actions;
                                     }
@@ -439,13 +419,105 @@
                         });
                     });
 
-                    $('#addpaymentmodel1').on('shown.bs.modal', function () {
-                        $('#payment').select2({
-                            dropdownParent: $('#addpaymentmodel1'),
-                            placeholder: 'Select Account(a)',
-                            width: '100%',
-                            allowClear: true
+                    // Release Order button on /order/list DataTable
+                    $(document).on('click', '.btn-order-release', function () {
+                        var $btn = $(this);
+                        var orderId = $btn.attr('data-id');
+                        var orderNo = $btn.attr('data-order-no') || orderId;
+                        var custName = $btn.attr('data-customer') || 'Customer';
+                        var bal = parseFloat($btn.attr('data-balance')) || 0;
+                        var racks = ($btn.attr('data-racks') || '').trim();
+
+                        if (!orderId) return;
+
+                        if (bal > 0.009) {
+                            // Not paid in full -> open Payment modal in Pay & Release mode
+                            open_patment_model(orderId, { releaseMode: true });
+                            return;
+                        }
+
+                        // Paid in full -> open clean Release confirmation modal
+                        $('#releaseModalOrderId').val(orderId);
+                        $('#releaseModalOrderNo').text('#' + orderNo);
+                        $('#releaseModalOrderNoText').text('#' + orderNo);
+                        $('#releaseModalCustomerName').text(custName);
+                        if (racks) {
+                            $('#releaseModalRacksText').text('Racks to free: ' + racks);
+                            $('#releaseModalRacksBadge').removeClass('d-none');
+                        } else {
+                            $('#releaseModalRacksBadge').addClass('d-none');
+                        }
+
+                        var modalEl = document.getElementById('releaseOrderConfirmModal');
+                        if (modalEl && typeof bootstrap !== 'undefined') {
+                            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                        }
+                    });
+
+                    $('#btnConfirmReleaseOrder').on('click', function () {
+                        var orderId = $('#releaseModalOrderId').val();
+                        var orderNo = $('#releaseModalOrderNo').text() || ('#' + orderId);
+                        if (!orderId) return;
+
+                        var $btn = $(this);
+                        var origHtml = $btn.html();
+                        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i>Releasing...');
+
+                        $.ajax({
+                            url: '/order/changestatus/4,' + encodeURIComponent(orderId),
+                            type: 'GET',
+                            dataType: 'json',
+                            success: function (res) {
+                                $btn.prop('disabled', false).html(origHtml);
+                                if (res && res.status === 'success') {
+                                    var modalEl = document.getElementById('releaseOrderConfirmModal');
+                                    var modalInst = modalEl ? bootstrap.Modal.getInstance(modalEl) : null;
+                                    if (modalInst) modalInst.hide();
+                                    if (typeof toastr !== 'undefined') {
+                                        toastr.success('Order ' + orderNo + ' released & marked Delivered!');
+                                    }
+                                    if (window.orderTable) {
+                                        window.orderTable.ajax.reload(null, false);
+                                    } else {
+                                        location.reload();
+                                    }
+                                } else {
+                                    var msg = (res && (res.message || res.messge)) || 'Unable to release order.';
+                                    if (typeof toastr !== 'undefined') toastr.error(msg);
+                                    else alert(msg);
+                                }
+                            },
+                            error: function (xhr) {
+                                $btn.prop('disabled', false).html(origHtml);
+                                var msg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.messge))
+                                    ? (xhr.responseJSON.message || xhr.responseJSON.messge)
+                                    : 'Failed to release order.';
+                                if (typeof toastr !== 'undefined') toastr.error(msg);
+                                else alert(msg);
+                            }
                         });
+                    });
+
+                    $('#addpaymentmodel1').on('shown.bs.modal', function () {
+                        var $paySel = $('#payment');
+                        if ($paySel.length) {
+                            if ($paySel.hasClass('select2-hidden-accessible')) {
+                                $paySel.select2('destroy');
+                            }
+                            $paySel.select2({
+                                dropdownParent: $('#addpaymentmodel1'),
+                                placeholder: 'Choose Payment Type',
+                                width: '100%',
+                                allowClear: false
+                            });
+                        }
+                        var paidEl = document.getElementById('ol_paid_amount_input');
+                        if (paidEl) {
+                            setTimeout(function () {
+                                paidEl.focus();
+                                paidEl.select();
+                            }, 30);
+                        }
                     });
                 </script>
 </body>

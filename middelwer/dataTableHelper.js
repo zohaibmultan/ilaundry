@@ -12,7 +12,7 @@ async function paginateDataTable(req, config) {
         const params = { ...req.query, ...req.body };
         const draw = parseInt(params.draw) || 1;
         const start = Math.max(0, parseInt(params.start) || 0);
-        const length = parseInt(params.length) || 10;
+        const length = parseInt(params.length, 10) || 100;
         const searchValue = (params.search && params.search.value ? params.search.value : (params['search[value]'] || '')).trim();
 
         const {

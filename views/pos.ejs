@@ -637,17 +637,24 @@
                   </button>
                 </div>
 
-                <!-- POS-2 Sub-Type Quick Filter Pills (shown when sub-types have priced items) -->
-                <div class="pos2-subtype-filter-bar d-flex align-items-center flex-wrap gap-1 mb-2 <%= safeHasSubTypeItems ? '' : 'd-none' %>" id="pos2_subtype_filter_bar" role="tablist" aria-label="Filter by sub-type">
-                  <% if (safeHasSubTypeItems) { %>
-                  <button type="button" class="btn btn-xs btn-primary rounded-pill fw-semibold pos2-subtype-filter-pill active" data-jt-filter="all">
-                    All (<%= service_list.length %>)
-                  </button>
-                  <% safeSubTypeFilters.forEach(function(flt) { %>
-                  <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill pos2-subtype-filter-pill" data-jt-filter="<%= flt.id %>">
+                <!-- POS-2 Sub-Type Quick Filter Pills (sequence order; 1st selected by default, All last) -->
+                <%
+                  const defaultPos2JtFilter = (safeHasSubTypeItems && safeSubTypeFilters.length > 0)
+                    ? String(safeSubTypeFilters[0].id)
+                    : 'all';
+                %>
+                <div class="pos2-subtype-filter-bar d-flex align-items-center flex-wrap gap-1 mb-2 <%= safeHasSubTypeItems ? '' : 'd-none' %>" id="pos2_subtype_filter_bar" role="tablist" aria-label="Filter by job type">
+                  <% if (safeHasSubTypeItems && safeSubTypeFilters.length > 0) { %>
+                  <% safeSubTypeFilters.forEach(function(flt, idx) {
+                    const isFirstDefault = idx === 0;
+                  %>
+                  <button type="button" class="btn btn-xs <%= isFirstDefault ? 'btn-primary fw-semibold active' : 'btn-outline-secondary' %> rounded-pill pos2-subtype-filter-pill" data-jt-filter="<%= flt.id %>">
                     <%= flt.name %> (<%= flt.count %>)
                   </button>
                   <% }); %>
+                  <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill pos2-subtype-filter-pill" data-jt-filter="all">
+                    All (<%= service_list.length %>)
+                  </button>
                   <% } %>
                 </div>
               </div><!-- /.pos-mobile-card-catalog-top -->
@@ -691,8 +698,9 @@
                   const itemJtId = Number(data.item_job_type_id || (safeActiveJobType ? safeActiveJobType.id : 0));
                   const itemJtName = String(data.item_job_type_name || '').trim();
                   const isSubTypeItem = Boolean(data.is_sub_type);
+                  const hideByDefaultFilter = (defaultPos2JtFilter !== 'all' && String(itemJtId) !== defaultPos2JtFilter);
                 %>
-                <a href="javascript:void(0)" class="pos-service-item pos2-direct-service text-decoration-none" data-name="<%= (data.name || '').toLowerCase() %>" data-id="<%= data.id %>" data-job-type-id="<%= itemJtId %>" data-job-type-name="<%= itemJtName.toLowerCase() %>" data-is-subtype="<%= isSubTypeItem ? '1' : '0' %>" data-job-price="<%= itemPriceNum.toFixed(2) %>">
+                <a href="javascript:void(0)" class="pos-service-item pos2-direct-service text-decoration-none<%= hideByDefaultFilter ? ' is-hidden' : '' %>" data-name="<%= (data.name || '').toLowerCase() %>" data-id="<%= data.id %>" data-job-type-id="<%= itemJtId %>" data-job-type-name="<%= itemJtName.toLowerCase() %>" data-is-subtype="<%= isSubTypeItem ? '1' : '0' %>" data-job-price="<%= itemPriceNum.toFixed(2) %>">
                   <div class="card h-100 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">
                     <% if (data.no_of_items && parseInt(data.no_of_items) > 1) { %>
                     <span class="position-absolute top-0 end-0 badge bg-primary text-white m-1 rounded-pill shadow-sm" style="z-index: 2; font-size: 0.7rem;">
@@ -1487,7 +1495,7 @@
                   </div>
                   <div class="col-6 col-xl-3 pos-bottom-pay-col">
                     <button type="button" class="btn btn-success pos-btn-pay-primary w-100 shadow-sm fw-bold d-flex align-items-center justify-content-center" id="<%= isEditMode ? 'edit_POS_payment_model_show' : 'POS_payment_model_show' %>">
-                      <span><%= language.Payment || 'Payment' %></span> <i class="fas fa-arrow-right ms-2"></i>
+                      <span>Payment / Deposit</span> <i class="fas fa-arrow-right ms-2"></i>
                     </button>
                   </div>
                 </div>
@@ -1573,8 +1581,8 @@
                           <i class="fa fa-check-double me-1"></i>Pay Full Balance
                         </button>
                       </div>
-                      <input type="number" class="form-control" placeholder="0.00" name="paid_amount" id="edit_paid_amount" min="0" step="0.01" value="0">
-                      <small class="text-muted fs-11">Leave 0.00 to save changes without adding payment</small>
+                      <input type="number" class="form-control" placeholder="0.00" name="paid_amount" id="edit_paid_amount" min="0" step="0.01" autocomplete="off">
+                      <small class="text-muted fs-11">Leave blank to save changes without adding payment</small>
                     </div>
                   </div>
 
@@ -1805,8 +1813,8 @@
                           <i class="fa fa-check-double me-1"></i>Pay Full
                         </button>
                       </div>
-                      <input type="number" class="form-control" placeholder="0.00 (Pay Later / Partial)" name="paid_amount" id="paid_amount" min="0" step="0.01" value="0">
-                      <small class="text-muted fs-11">Enter 0.00 for pay later, or partial amount</small>
+                      <input type="number" class="form-control" placeholder="0.00 (Pay Later / Partial)" name="paid_amount" id="paid_amount" min="0" step="0.01" autocomplete="off">
+                      <small class="text-muted fs-11">Leave blank for pay later, or enter partial amount</small>
                     </div>
                   </div>
 
@@ -2489,6 +2497,113 @@
           </div>
         </form>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Pay & Release Order from Customer Racks Modal -->
+  <div class="modal fade" id="pos_rack_pay_release_modal" tabindex="-1" aria-labelledby="posRackPayReleaseModalLabel" aria-hidden="true" style="z-index: 1065;">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="pos_rack_pay_release_form" class="modal-content border-0 shadow">
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold d-flex align-items-center gap-2 mb-0" id="posRackPayReleaseModalLabel">
+            <i class="fa fa-hand-holding-usd text-success"></i>
+            <span>Pay &amp; Release Order</span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-12" id="pos_pr_order_badge">#---</span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <div id="pos_pr_loading" class="text-center py-4">
+            <i class="fa fa-spinner fa-spin fa-2x text-primary mb-2"></i>
+            <div class="text-muted small">Loading order payment details...</div>
+          </div>
+
+          <div id="pos_pr_form_body" class="d-none">
+            <input type="hidden" id="pos_pr_order_id" name="orderid" value="">
+            <input type="hidden" id="pos_pr_order_no" value="">
+            <input type="hidden" id="pos_pr_balance_val" name="balan" value="0">
+            <input type="hidden" name="source" value="pos_rack_pickup">
+
+            <div class="card border shadow-none mb-3">
+              <div class="card-body p-3 small">
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted">Customer:</span>
+                  <strong id="pos_pr_customer_name">---</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                  <span class="text-muted">Order Date:</span>
+                  <span id="pos_pr_order_date">---</span>
+                </div>
+                <div class="row g-2 text-center border-top pt-2">
+                  <div class="col-4">
+                    <div class="text-muted small">Total</div>
+                    <div class="fw-bold" id="pos_pr_gross_display">$0.00</div>
+                  </div>
+                  <div class="col-4 border-start border-end">
+                    <div class="text-muted small">Paid</div>
+                    <div class="fw-bold text-success" id="pos_pr_paid_display">$0.00</div>
+                  </div>
+                  <div class="col-4">
+                    <div class="text-muted small">Balance</div>
+                    <div class="fw-bold text-danger" id="pos_pr_balance_display">$0.00</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="pos_pr_history_wrap" class="mb-3 p-2 rounded border d-none">
+              <div class="small fw-semibold text-muted mb-1">
+                <i class="fa fa-history me-1"></i>Prior Payments (<span id="pos_pr_history_count">0</span>)
+              </div>
+              <div id="pos_pr_history_list"></div>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-12 col-sm-6">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <label class="form-label fw-semibold mb-0 small" for="pos_pr_paid_input">Payment Amount <span class="text-danger">*</span></label>
+                  <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold fs-11" id="btn_pos_pr_pay_full">Pay Full</button>
+                </div>
+                <input type="number" class="form-control" id="pos_pr_paid_input" name="paid" placeholder="0.00" min="0.01" step="0.01" autocomplete="off" required>
+                <small class="text-muted d-block mt-1">Remaining: <strong id="pos_pr_rem_preview" class="text-success">$0.00</strong></small>
+              </div>
+
+              <div class="col-12 col-sm-6">
+                <label class="form-label fw-semibold small" for="pos_pr_payment_method">Payment Method <span class="text-danger">*</span></label>
+                <select class="form-select" id="pos_pr_payment_method" name="payment" required>
+                  <option value="" disabled selected>Choose Payment Type</option>
+                </select>
+              </div>
+
+              <div class="col-12 col-sm-6">
+                <label class="form-label fw-semibold small" for="pos_pr_ref_input">Reference # <span class="text-muted fw-normal">(Optional)</span></label>
+                <input type="text" class="form-control" id="pos_pr_ref_input" name="reference_number" placeholder="Txn / Card / Check #">
+              </div>
+
+              <div class="col-12 col-sm-6">
+                <label class="form-label fw-semibold small" for="pos_pr_note_input">Payment Note <span class="text-muted fw-normal">(Optional)</span></label>
+                <input type="text" class="form-control" id="pos_pr_note_input" name="note" placeholder="e.g. Paid on pickup">
+              </div>
+            </div>
+
+            <div class="border rounded-3 p-2 px-3 mt-3 d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="fw-semibold small">Release &amp; Mark Delivered</div>
+                <small class="text-muted d-block" id="pos_pr_release_hint">Also marks order as Delivered and frees assigned storage rack(s)</small>
+              </div>
+              <div class="form-check form-switch mb-0 flex-shrink-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="pos_pr_also_release" checked>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top py-2 px-4">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success btn-sm px-3" id="btn_pos_pr_submit">
+            <i class="fa fa-check-circle me-1"></i><span>Pay &amp; Release Order</span>
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -3683,7 +3798,7 @@
       if (window.jQuery) {
         const $ = window.jQuery;
 
-        // Payment Type Select2 in Modal
+        // Payment Type Select2 in Modal + Focus Paid Amount input
         $('#POS_payment_model').on('shown.bs.modal', function() {
           const $payList = $('#POS_payment_type_list');
           if ($payList.hasClass("select2-hidden-accessible")) {
@@ -3695,6 +3810,13 @@
             width: '100%',
             allowClear: false
           });
+
+          const $paidInput = $('#POS_payment_model').find('#paid_amount:visible, #edit_paid_amount:visible').first();
+          if ($paidInput.length && !$paidInput.prop('disabled') && !$paidInput.prop('readonly')) {
+            setTimeout(function() {
+              $paidInput[0].focus();
+            }, 30);
+          }
         });
 
         // Garment Inspection Modal Select2 Dropdowns (Primary, Secondary Color & Pattern)
@@ -4246,6 +4368,7 @@
                         </button>
                         <button type="button" class="btn btn-xs ${isReady ? 'btn-success' : 'btn-outline-success'} py-1 px-2 btn-pos-release-order"
                           data-order-id="${ord.id}"
+                          data-order-no="${escapeHtml(ord.order_id)}"
                           data-balance="${balDue}"
                           title="Pickup & Release Order">
                           <i class="fa fa-hand-holding me-1"></i>${balDue > 0 ? 'Pay & Release' : 'Release Order'}
@@ -4397,36 +4520,298 @@
           });
         }
 
+        function refreshPosCustomerStatsAfterRackAction(customerId) {
+          if (!customerId || String(customerId) === '0') return;
+          fetch('/admin/customer-stats/' + encodeURIComponent(customerId))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+              if (data && data.success && data.stats && typeof window.updatePosCustomerIntelligence === 'function') {
+                window.updatePosCustomerIntelligence(data.stats);
+              }
+            })
+            .catch(function() {});
+        }
+
+        function formatPosRackMoney(val) {
+          const sym = $('input[name="sym"]').val() || '$';
+          const pls = String($('input[name="pls"]').val() || '0');
+          const num = Number(val) || 0;
+          return pls === '1' ? (num.toFixed(2) + ' ' + sym) : (sym + num.toFixed(2));
+        }
+
+        function syncPosPayReleaseSubmitState() {
+          const bal = Number($('#pos_pr_balance_val').val()) || 0;
+          const paid = Number($('#pos_pr_paid_input').val()) || 0;
+          const rem = Math.max(0, bal - paid);
+
+          $('#pos_pr_rem_preview')
+            .text(formatPosRackMoney(rem))
+            .toggleClass('text-danger', rem > 0.009)
+            .toggleClass('text-success', rem <= 0.009);
+
+          const isPartial = rem > 0.009;
+          const $releaseToggle = $('#pos_pr_also_release');
+          if (isPartial) {
+            $releaseToggle.prop('checked', false).prop('disabled', true);
+            $('#pos_pr_release_hint').text('Partial payment — order remains active until full balance is settled');
+          } else {
+            if ($releaseToggle.prop('disabled')) {
+              $releaseToggle.prop('disabled', false).prop('checked', true);
+            }
+            $('#pos_pr_release_hint').text('Also marks order as Delivered and frees assigned storage rack(s)');
+          }
+
+          const willRelease = !isPartial && $releaseToggle.is(':checked');
+          $('#btn_pos_pr_submit span').text(willRelease ? 'Pay & Release Order' : (isPartial ? 'Record Partial Payment' : 'Record Payment Only'));
+        }
+
+        $('#pos_pr_paid_input').on('input', syncPosPayReleaseSubmitState);
+        $('#pos_pr_also_release').on('change', syncPosPayReleaseSubmitState);
+        $('#btn_pos_pr_pay_full').on('click', function() {
+          const bal = Number($('#pos_pr_balance_val').val()) || 0;
+          $('#pos_pr_paid_input').val(bal.toFixed(2)).trigger('input');
+        });
+
+        $('#pos_rack_pay_release_modal').on('shown.bs.modal', function() {
+          const inputEl = document.getElementById('pos_pr_paid_input');
+          if (inputEl && !$('#pos_pr_form_body').hasClass('d-none')) {
+            setTimeout(function() {
+              inputEl.focus();
+              inputEl.select();
+            }, 30);
+          }
+        });
+
+        function openPosRackPayReleaseModal(orderId, orderNo) {
+          $('#pos_pr_order_badge').text('#' + (orderNo || orderId));
+          $('#pos_pr_loading').removeClass('d-none');
+          $('#pos_pr_form_body').addClass('d-none');
+          $('#btn_pos_pr_submit').prop('disabled', true);
+          $('#pos_rack_pay_release_modal').modal('show');
+
+          $.ajax({
+            type: 'GET',
+            url: '/order/paymodel/' + encodeURIComponent(orderId),
+            dataType: 'json',
+            success: function(res) {
+              const ord = (res && res.order) || {};
+              const cust = (res && res.customer) || { name: 'Customer' };
+              const grossVal = Number(ord.gross_total) || 0;
+              const paidVal = Number(ord.paid_amount) || 0;
+              const balVal = Math.max(0, Number(ord.balance_amount) || 0);
+              const history = Array.isArray(res && res.payment_history) ? res.payment_history : [];
+
+              $('#pos_pr_order_id').val(ord.id || orderId);
+              $('#pos_pr_order_no').val(ord.order_id || orderNo || orderId);
+              $('#pos_pr_order_badge').text('#' + (ord.order_id || orderNo || orderId));
+              $('#pos_pr_balance_val').val(balVal.toFixed(2));
+              $('#pos_pr_customer_name').text(cust.name || 'Customer');
+              $('#pos_pr_order_date').text(ord.order_date ? new Date(ord.order_date).toLocaleDateString('en-CA') : '---');
+              $('#pos_pr_gross_display').text(formatPosRackMoney(grossVal));
+              $('#pos_pr_paid_display').text(formatPosRackMoney(paidVal));
+              $('#pos_pr_balance_display').text(formatPosRackMoney(balVal));
+
+              if (history.length > 0) {
+                $('#pos_pr_history_count').text(String(history.length));
+                const histHtml = history.map(function(p) {
+                  return '<div class="d-flex justify-content-between align-items-center py-1 border-bottom small">' +
+                    '<span><span class="badge bg-primary-subtle text-primary border me-1">' + escapeHtml(p.payment_method || p.ac_name || 'Payment') + '</span>' +
+                    '<span class="text-muted">' + escapeHtml(p.payment_date_formatted || '') + '</span></span>' +
+                    '<strong class="text-success">' + formatPosRackMoney(p.payment_amount) + '</strong>' +
+                    '</div>';
+                }).join('');
+                $('#pos_pr_history_list').html(histHtml);
+                $('#pos_pr_history_wrap').removeClass('d-none');
+              } else {
+                $('#pos_pr_history_wrap').addClass('d-none');
+                $('#pos_pr_history_list').empty();
+              }
+
+              const $methodSel = $('#pos_pr_payment_method');
+              $methodSel.empty().append('<option value="" disabled>Choose Payment Type</option>');
+              (res.account || []).forEach(function(acc) {
+                const isDef = res.default_payment_type && String(acc.id) === String(res.default_payment_type);
+                $methodSel.append(
+                  $('<option></option>').val(String(acc.id)).text(acc.ac_name || ('Account #' + acc.id)).prop('selected', Boolean(isDef))
+                );
+              });
+              if (res.default_payment_type) {
+                $methodSel.val(String(res.default_payment_type));
+              } else if ((res.account || []).length > 0) {
+                $methodSel.val(String(res.account[0].id));
+              }
+
+              $('#pos_pr_paid_input')
+                .attr('max', balVal.toFixed(2))
+                .val(balVal > 0 ? balVal.toFixed(2) : '');
+              $('#pos_pr_ref_input').val('');
+              $('#pos_pr_note_input').val('');
+              $('#pos_pr_also_release').prop('disabled', false).prop('checked', true);
+
+              $('#pos_pr_loading').addClass('d-none');
+              $('#pos_pr_form_body').removeClass('d-none');
+              $('#btn_pos_pr_submit').prop('disabled', false);
+              syncPosPayReleaseSubmitState();
+
+              const inputEl = document.getElementById('pos_pr_paid_input');
+              if (inputEl) {
+                setTimeout(function() {
+                  inputEl.focus();
+                  inputEl.select();
+                }, 40);
+              }
+            },
+            error: function(xhr) {
+              $('#pos_rack_pay_release_modal').modal('hide');
+              const msg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.messge))
+                ? (xhr.responseJSON.message || xhr.responseJSON.messge)
+                : 'Unable to load payment details for this order.';
+              if (typeof toastr !== 'undefined') toastr.error(msg);
+              else alert(msg);
+            }
+          });
+        }
+
+        $('#pos_rack_pay_release_form').on('submit', function(e) {
+          e.preventDefault();
+          const orderId = $('#pos_pr_order_id').val();
+          const orderNo = $('#pos_pr_order_no').val() || orderId;
+          const balance = Number($('#pos_pr_balance_val').val()) || 0;
+          const paid = Number($('#pos_pr_paid_input').val()) || 0;
+          const paymentMethod = $('#pos_pr_payment_method').val();
+          const shouldRelease = $('#pos_pr_also_release').is(':checked') && !$('#pos_pr_also_release').prop('disabled');
+
+          if (!Number.isFinite(paid) || paid <= 0) {
+            if (typeof toastr !== 'undefined') toastr.warning('Please enter a payment amount greater than 0.');
+            return;
+          }
+          if (paid > balance + 0.009) {
+            if (typeof toastr !== 'undefined') toastr.warning('Payment amount cannot exceed remaining balance (' + formatPosRackMoney(balance) + ').');
+            return;
+          }
+          if (!paymentMethod) {
+            if (typeof toastr !== 'undefined') toastr.warning('Please select a payment method.');
+            return;
+          }
+
+          const $btn = $('#btn_pos_pr_submit');
+          $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i>Processing...');
+
+          const finishAndRefresh = function() {
+            $btn.prop('disabled', false).html('<i class="fa fa-check-circle me-1"></i><span>Pay &amp; Release Order</span>');
+            $('#pos_rack_pay_release_modal').modal('hide');
+            const custId = $('#single-select').val();
+            if (custId) {
+              loadCustomerActiveOrdersForPos(custId);
+              refreshPosCustomerStatsAfterRackAction(custId);
+            }
+          };
+
+          $.ajax({
+            type: 'POST',
+            url: '/order/addpayment',
+            data: $(this).serialize(),
+            dataType: 'json',
+            success: function(payRes) {
+              if (!payRes || payRes.status !== 'success') {
+                $btn.prop('disabled', false).html('<i class="fa fa-check-circle me-1"></i><span>Pay &amp; Release Order</span>');
+                syncPosPayReleaseSubmitState();
+                if (typeof toastr !== 'undefined') toastr.error((payRes && payRes.message) || 'Failed to record payment.');
+                return;
+              }
+
+              if (shouldRelease) {
+                $.ajax({
+                  type: 'GET',
+                  url: '/order/changestatus/4,' + encodeURIComponent(orderId),
+                  dataType: 'json',
+                  success: function(stRes) {
+                    if (stRes && stRes.status === 'success') {
+                      if (typeof toastr !== 'undefined') {
+                        toastr.success('Payment of ' + formatPosRackMoney(paid) + ' recorded and Order #' + orderNo + ' released & marked Delivered!');
+                      }
+                    } else {
+                      if (typeof toastr !== 'undefined') {
+                        toastr.success(payRes.message || 'Payment recorded.');
+                        toastr.warning((stRes && (stRes.message || stRes.messge)) || 'Order payment saved, but could not release automatically.');
+                      }
+                    }
+                    finishAndRefresh();
+                  },
+                  error: function(stXhr) {
+                    const stMsg = (stXhr && stXhr.responseJSON && (stXhr.responseJSON.message || stXhr.responseJSON.messge))
+                      ? (stXhr.responseJSON.message || stXhr.responseJSON.messge)
+                      : 'Order payment saved, but status update failed.';
+                    if (typeof toastr !== 'undefined') {
+                      toastr.success(payRes.message || 'Payment recorded.');
+                      toastr.warning(stMsg);
+                    }
+                    finishAndRefresh();
+                  }
+                });
+              } else {
+                if (typeof toastr !== 'undefined') {
+                  toastr.success(payRes.message || ('Payment of ' + formatPosRackMoney(paid) + ' recorded successfully!'));
+                }
+                finishAndRefresh();
+              }
+            },
+            error: function(xhr) {
+              $btn.prop('disabled', false).html('<i class="fa fa-check-circle me-1"></i><span>Pay &amp; Release Order</span>');
+              syncPosPayReleaseSubmitState();
+              const msg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.messge))
+                ? (xhr.responseJSON.message || xhr.responseJSON.messge)
+                : 'Failed to record payment. Please try again.';
+              if (typeof toastr !== 'undefined') toastr.error(msg);
+              else alert(msg);
+            }
+          });
+        });
+
         // Release / Pay Order from POS Racks Modal
         $(document).on('click', '.btn-pos-release-order', function() {
-          const orderId = $(this).attr('data-order-id');
-          const bal = parseFloat($(this).attr('data-balance')) || 0;
+          const $btn = $(this);
+          const orderId = $btn.attr('data-order-id');
+          const orderNo = $btn.attr('data-order-no') || orderId;
+          const bal = parseFloat($btn.attr('data-balance')) || 0;
 
-          if (bal > 0) {
-            // Open Payment Modal
-            if (typeof open_patment_model === 'function') {
-              $('#pos_customer_racks_modal').modal('hide');
-              open_patment_model(orderId);
-            } else {
-              window.location.href = '/order/view/' + encodeURIComponent(orderId);
-            }
+          if (bal > 0.009) {
+            openPosRackPayReleaseModal(orderId, orderNo);
           } else {
-            // Balance is 0 -> Quick Confirmation to Release as Delivered
-            if (!confirm('Customer balance is settled ($0.00). Mark Order #' + orderId + ' as Delivered / Released?')) {
+            // Balance is 0 -> Confirm & release via real /order/changestatus/4,<id> endpoint
+            if (!confirm('Customer balance is settled ($0.00). Mark Order #' + orderNo + ' as Delivered & release assigned rack(s)?')) {
               return;
             }
 
+            const origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i>Releasing...');
+
             $.ajax({
-              url: '/order/updateorderstatus/' + encodeURIComponent(orderId),
-              type: 'POST',
-              data: { status: '4' }, // 4 = Deliver
+              url: '/order/changestatus/4,' + encodeURIComponent(orderId),
+              type: 'GET',
+              dataType: 'json',
               success: function(res) {
-                if (typeof toastr !== 'undefined') toastr.success('Order released & marked Delivered successfully!');
-                const custId = $('#single-select').val();
-                if (custId) loadCustomerActiveOrdersForPos(custId);
+                $btn.prop('disabled', false).html(origHtml);
+                if (res && res.status === 'success') {
+                  if (typeof toastr !== 'undefined') toastr.success('Order #' + orderNo + ' released & marked Delivered successfully!');
+                  const custId = $('#single-select').val();
+                  if (custId) {
+                    loadCustomerActiveOrdersForPos(custId);
+                    refreshPosCustomerStatsAfterRackAction(custId);
+                  }
+                } else {
+                  const errMsg = (res && (res.message || res.messge)) || 'Failed to release order.';
+                  if (typeof toastr !== 'undefined') toastr.error(errMsg);
+                  else alert(errMsg);
+                }
               },
               error: function(xhr) {
-                if (typeof toastr !== 'undefined') toastr.error('Failed to update status.');
+                $btn.prop('disabled', false).html(origHtml);
+                const errMsg = (xhr && xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.messge))
+                  ? (xhr.responseJSON.message || xhr.responseJSON.messge)
+                  : 'Failed to release order.';
+                if (typeof toastr !== 'undefined') toastr.error(errMsg);
+                else alert(errMsg);
               }
             });
           }
@@ -5216,7 +5601,7 @@
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=17"></script>
+  <script src="/js/pos2.js?v=18"></script>
 </body>
 
 </html>

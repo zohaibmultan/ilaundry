@@ -2192,7 +2192,7 @@ router.post("/reorder_sequence", auth, async (req, res) => {
         );
       }
 
-      const pLen = parseInt(page_length) || 10;
+      const pLen = parseInt(page_length, 10) || 100;
       const targetPage = Math.floor(newIndex / pLen);
 
       return res.status(200).json({

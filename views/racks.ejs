@@ -138,7 +138,7 @@
                     <option value="10">10 <%= language.Entries || 'entries' %></option>
                     <option value="25">25 <%= language.Entries || 'entries' %></option>
                     <option value="50">50 <%= language.Entries || 'entries' %></option>
-                    <option value="100">100 <%= language.Entries || 'entries' %></option>
+                    <option value="100" selected>100 <%= language.Entries || 'entries' %></option>
                   </select>
                 </div>
               </div>
@@ -230,9 +230,9 @@
                         <label class="form-label small fw-semibold mb-1" for="histPageLength">Show</label>
                         <select class="form-select form-select-sm" id="histPageLength">
                           <option value="10">10 entries</option>
-                          <option value="25" selected>25 entries</option>
+                          <option value="25">25 entries</option>
                           <option value="50">50 entries</option>
-                          <option value="100">100 entries</option>
+                          <option value="100" selected>100 entries</option>
                         </select>
                       </div>
 
@@ -841,7 +841,7 @@
         }
         rackHistoryTable = window.initServerDataTable('#server_rack_history_table', {
           ajaxUrl: '/order/racks/history/data',
-          pageLength: parseInt($('#histPageLength').val(), 10) || 25,
+          pageLength: parseInt($('#histPageLength').val(), 10) || 100,
           pageLengthSelect: '#histPageLength',
           order: [[3, 'desc']],
           getFilters: function() {
@@ -984,7 +984,7 @@
       });
 
       $('#histPageLength').on('change', function() {
-        const len = parseInt($(this).val(), 10) || 25;
+        const len = parseInt($(this).val(), 10) || 100;
         if (rackHistoryTable) {
           rackHistoryTable.page.len(len).draw();
         }

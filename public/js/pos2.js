@@ -391,24 +391,33 @@
   }
 
   function renderSubTypeFilterPills(subTypeFilters, hasSubTypeItems, totalCount) {
-    window.selectedPos2JobTypeFilter = "all";
     const $bar = $("#pos2_subtype_filter_bar");
-    if (!$bar.length) return;
+    if (!$bar.length) {
+      window.selectedPos2JobTypeFilter = "all";
+      return;
+    }
 
     const list = Array.isArray(subTypeFilters) ? subTypeFilters : [];
     if (!hasSubTypeItems || list.length === 0) {
+      window.selectedPos2JobTypeFilter = "all";
       $bar.html("").addClass("d-none");
       return;
     }
 
-    const parts = [
-      `<button type="button" class="btn btn-xs btn-primary rounded-pill fw-semibold pos2-subtype-filter-pill active" data-jt-filter="all">All (${Number(totalCount) || 0})</button>`,
-    ];
-    for (const flt of list) {
+    const defaultFilterId = String(list[0].id);
+    window.selectedPos2JobTypeFilter = defaultFilterId;
+
+    const parts = [];
+    list.forEach(function (flt, idx) {
+      const isFirst = idx === 0;
+      const cls = isFirst ? "btn-primary fw-semibold active" : "btn-outline-secondary";
       parts.push(
-        `<button type="button" class="btn btn-xs btn-outline-secondary rounded-pill pos2-subtype-filter-pill" data-jt-filter="${Number(flt.id)}">${escapeHtml(flt.name)} (${Number(flt.count) || 0})</button>`
+        `<button type="button" class="btn btn-xs ${cls} rounded-pill pos2-subtype-filter-pill" data-jt-filter="${Number(flt.id)}">${escapeHtml(flt.name)} (${Number(flt.count) || 0})</button>`
       );
-    }
+    });
+    parts.push(
+      `<button type="button" class="btn btn-xs btn-outline-secondary rounded-pill pos2-subtype-filter-pill" data-jt-filter="all">All (${Number(totalCount) || 0})</button>`
+    );
     $bar.html(parts.join("")).removeClass("d-none");
   }
 
@@ -489,6 +498,9 @@
     $grid.html(fragment.join(""));
     $("#service_pos_search").val("");
     $("#pos_search_clear").hide();
+    if (typeof window.filterPosServices === "function") {
+      window.filterPosServices();
+    }
     if (typeof window.refreshPosMobileCartSearchDropdown === "function") {
       window.refreshPosMobileCartSearchDropdown();
     }
@@ -1401,8 +1413,15 @@
     });
   });
 
-  // Auto-open Job Type modal on POS-2 load when fresh / empty cart
+  // Sync initial active sub-type filter pill & auto-open Job Type modal on fresh / empty cart
   $(document).ready(function () {
+    const $activePill = $("#pos2_subtype_filter_bar .pos2-subtype-filter-pill.active").first();
+    if ($activePill.length) {
+      window.selectedPos2JobTypeFilter = String($activePill.attr("data-jt-filter") || "all");
+      if (typeof window.filterPosServices === "function") {
+        window.filterPosServices();
+      }
+    }
     if (bootstrapData.shouldOpenJobTypeModal) {
       openJobTypeModal(Boolean(activeJobType && activeJobType.id));
     }

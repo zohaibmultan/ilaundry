@@ -43,8 +43,18 @@ let dataSet = [
 (function($) {
     "use strict";
 
+    // Apply global default of 100 rows per page for all client-side DataTables
+    if ($ && $.fn && $.fn.dataTable && $.fn.dataTable.defaults) {
+        $.extend(true, $.fn.dataTable.defaults, {
+            "pageLength": 100,
+            "lengthMenu": [[10, 25, 50, 100], [10, 25, 50, 100]]
+        });
+    }
+
     var commonConfig = {
         "autoWidth": false,
+        "pageLength": 100,
+        "lengthMenu": [[10, 25, 50, 100], [10, 25, 50, 100]],
         "language": {
             "search": "",
             "searchPlaceholder": "Search...",
