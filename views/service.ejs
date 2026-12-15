@@ -238,65 +238,61 @@
 
                         return '<span class="text-muted">—</span>';
                     }
+                },
+                {
+                    data: 'store',
+                    visible: isMultistore,
+                    render: function(data) {
+                        return `<span class="badge bg-light-subtle text-body border px-2 py-1">${escapeHtml(data) || '—'}</span>`;
+                    }
+                },
+                {
+                    data: 'status',
+                    render: function(data) {
+                        if (data === 0) {
+                            return '<span class="badge-status-pill badge-pill-completed"><i class="fa fa-check-circle"></i> <%= language.Active || "Active" %></span>';
+                        }
+                        return '<span class="badge-status-pill badge-pill-pending"><i class="fa fa-times-circle"></i> <%= language.Deactive || "Deactive" %></span>';
+                    }
+                },
+                {
+                    data: null,
+                    orderable: false,
+                    searchable: false,
+                    className: 'text-center',
+                    render: function(data, type, row) {
+                        let html = '<div class="tbl-action-group justify-content-center">';
+                        if (row.canPrice) {
+                            html += `
+                                <a href="/services/${row.id}/prices" class="btn-dt-action btn-jt-price ${row.hasPricedJobTypes ? 'has-prices' : ''}" title="Set Job Type Prices">
+                                    <i class="fa fa-dollar-sign"></i>
+                                </a>
+                            `;
+                        }
+                        if (row.canEdit) {
+                            html += `
+                                <a href="/services/updateService/${row.id}" class="btn-dt-action btn-edit" title="<%= language.Edit || 'Edit' %>">
+                                    <i class="fas fa-pencil-alt"></i>
+                                </a>
+                            `;
+                        }
+                        if (row.canDelete) {
+                            html += `
+                                <button type="button" class="btn-dt-action btn-delete btn-delete-service"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#deleteServiceModal"
+                                    data-id="${row.id}"
+                                    data-name="${escapeHtml(row.name || '')}"
+                                    title="<%= language.Delete || 'Delete' %>">
+                                    <i class="fa fa-trash"></i>
+                                </button>
+                            `;
+                        }
+                        html += '</div>';
+                        return html;
+                    }
                 }
             ];
-
-            if (isMultistore) {
-                columns.push({
-                    data: 'store',
-                    render: function(data) {
-                        return `<span class="badge bg-light text-dark px-2 py-1">${escapeHtml(data) || '—'}</span>`;
-                    }
-                });
-            }
-
-            columns.push({
-                data: 'status',
-                render: function(data) {
-                    if (data === 0) {
-                        return '<span class="badge-status-pill badge-pill-completed"><i class="fa fa-check-circle"></i> <%= language.Active || "Active" %></span>';
-                    }
-                    return '<span class="badge-status-pill badge-pill-pending"><i class="fa fa-times-circle"></i> <%= language.Deactive || "Deactive" %></span>';
-                }
-            });
-
-            columns.push({
-                data: null,
-                orderable: false,
-                searchable: false,
-                className: 'text-center',
-                render: function(data, type, row) {
-                    let html = '<div class="tbl-action-group justify-content-center">';
-                    if (row.canPrice) {
-                        html += `
-                            <a href="/services/${row.id}/prices" class="btn-dt-action btn-jt-price ${row.hasPricedJobTypes ? 'has-prices' : ''}" title="Set Job Type Prices">
-                                <i class="fa fa-dollar-sign"></i>
-                            </a>
-                        `;
-                    }
-                    if (row.canEdit) {
-                        html += `
-                            <a href="/services/updateService/${row.id}" class="btn-dt-action btn-edit" title="<%= language.Edit || 'Edit' %>">
-                                <i class="fas fa-pencil-alt"></i>
-                            </a>
-                        `;
-                    }
-                    if (row.canDelete) {
-                        html += `
-                            <button type="button" class="btn-dt-action btn-delete btn-delete-service"
-                                data-bs-toggle="modal"
-                                data-bs-target="#deleteServiceModal"
-                                data-id="${row.id}"
-                                data-name="${escapeHtml(row.name || '')}"
-                                title="<%= language.Delete || 'Delete' %>">
-                                <i class="fa fa-trash"></i>
-                            </button>
-                        `;
-                    }
-                    html += '</div>';
-                    return html;
-                }
-            });
 
             window.serviceTable = window.initServerDataTable('#server_service_table', {
                 ajaxUrl: '/services/list/data',

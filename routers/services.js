@@ -23,6 +23,78 @@ const {
   buildAddonJobMapsBatch,
 } = require("../middelwer/addonJobPriceHelper");
 
+// One-time cached schema self-heal & column cache for tbl_services so production DBs
+// work whether or not drop_duplicate_sequance_no.js / migrate_service_sequence.js ran yet.
+let servicesSchemaInfo = null;
+let servicesSchemaPromise = null;
+async function ensureServicesTableSchema() {
+  if (servicesSchemaInfo) return servicesSchemaInfo;
+  if (servicesSchemaPromise) return servicesSchemaPromise;
+  servicesSchemaPromise = (async () => {
+    let colMap = new Map();
+    try {
+      const cols = await mySqlQury("SHOW COLUMNS FROM tbl_services");
+      colMap = new Map((cols || []).map((c) => [c.Field, c]));
+
+      if (!colMap.has("sequence_no")) {
+        try {
+          await mySqlQury("ALTER TABLE tbl_services ADD COLUMN sequence_no INT NOT NULL DEFAULT 0");
+          if (colMap.has("sequance_no")) {
+            await mySqlQury("UPDATE tbl_services SET sequence_no = COALESCE(sequance_no, 0) WHERE sequence_no = 0");
+          }
+          colMap.set("sequence_no", { Field: "sequence_no", Null: "NO", Default: "0" });
+        } catch (e) {
+          console.error("[services] Could not add sequence_no:", e.message);
+        }
+      }
+      if (!colMap.has("no_of_items")) {
+        try {
+          await mySqlQury("ALTER TABLE tbl_services ADD COLUMN no_of_items INT NOT NULL DEFAULT 1");
+          colMap.set("no_of_items", { Field: "no_of_items", Null: "NO", Default: "1" });
+        } catch (e) {
+          console.error("[services] Could not add no_of_items:", e.message);
+        }
+      }
+      for (const colName of ["services_type_sequence", "services_type_items", "services_type_ready_time"]) {
+        if (!colMap.has(colName)) {
+          try {
+            await mySqlQury(`ALTER TABLE tbl_services ADD COLUMN ${colName} VARCHAR(500) NULL DEFAULT ''`);
+            colMap.set(colName, { Field: colName, Null: "YES", Default: "" });
+          } catch (e) {
+            console.error(`[services] Could not add ${colName}:`, e.message);
+          }
+        }
+      }
+      if (colMap.has("sequance_no")) {
+        const seqLegacy = colMap.get("sequance_no");
+        if (seqLegacy.Null === "NO" && seqLegacy.Default === null) {
+          try {
+            await mySqlQury("ALTER TABLE tbl_services MODIFY COLUMN sequance_no INT NOT NULL DEFAULT 0");
+          } catch (e) {
+            console.error("[services] Could not add default to sequance_no:", e.message);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[services] ensureServicesTableSchema warning:", err.message);
+    } finally {
+      servicesSchemaPromise = null;
+    }
+
+    servicesSchemaInfo = {
+      hasSequenceNo: colMap.size === 0 || colMap.has("sequence_no"),
+      hasLegacySequanceNo: colMap.has("sequance_no"),
+      hasNoOfItems: colMap.size === 0 || colMap.has("no_of_items"),
+      hasTypeSequence: colMap.size === 0 || colMap.has("services_type_sequence"),
+      hasTypeItems: colMap.size === 0 || colMap.has("services_type_items"),
+      hasTypeReadyTime: colMap.size === 0 || colMap.has("services_type_ready_time"),
+      seqCol: colMap.has("sequence_no") ? "sequence_no" : (colMap.has("sequance_no") ? "sequance_no" : "id"),
+    };
+    return servicesSchemaInfo;
+  })();
+  return servicesSchemaPromise;
+}
+
 function normalizeParallelTiers(seqs, types, prices, items, readyTimes) {
   const toArr = (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
   const arrSeq = toArr(seqs);
@@ -257,6 +329,8 @@ router.get("/list", auth, async (req, res) => {
 
 router.get("/list/data", auth, async (req, res) => {
   try {
+    const schemaInfo = await ensureServicesTableSchema();
+    const seqOrderCol = `tbl_services.${schemaInfo.seqCol || "sequence_no"}`;
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
     if (loginas == 0) {
@@ -351,14 +425,14 @@ router.get("/list/data", auth, async (req, res) => {
       searchColumns: ["tbl_services.name", "tbl_store.name"],
       baseWhere: scopeConditions,
       filterWhere: filterConditions,
-      defaultOrder: "tbl_services.sequence_no ASC, tbl_services.id ASC",
+      defaultOrder: `${seqOrderCol} ASC, tbl_services.id ASC`,
       columnMap: {
         0: "tbl_services.id",
-        1: "tbl_services.sequence_no",
+        1: seqOrderCol,
         2: "tbl_services.name",
-        3: "tbl_services.no_of_items",
+        3: schemaInfo.hasNoOfItems ? "tbl_services.no_of_items" : "tbl_services.id",
         4: "tbl_services.id",
-        5: isMaster ? "tbl_store.name" : "tbl_services.status",
+        5: "tbl_store.name",
         6: "tbl_services.status",
       },
       postProcess: async (rows) => {
@@ -371,32 +445,36 @@ router.get("/list/data", auth, async (req, res) => {
         const pricesByService = new Map();
 
         if (storeIds.length > 0 && serviceIds.length > 0) {
-          const [jtRows, jipRows] = await Promise.all([
-            mySqlQury(
-              `SELECT id, store_id, parent_id, name, status
-               FROM tbl_job_types
-               WHERE store_id IN (${storeIds.map(() => "?").join(",")})
-               ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
-              storeIds,
-            ),
-            mySqlQury(
-              `SELECT jip.service_id, jip.store_id, jip.job_type_id, jip.price
-               FROM tbl_job_item_prices jip
-               JOIN tbl_job_types jt ON jt.id = jip.job_type_id
-               WHERE jip.service_id IN (${serviceIds.map(() => "?").join(",")})
-                 AND LOWER(TRIM(COALESCE(jt.status, 'active'))) = 'active'
-               ORDER BY COALESCE(jt.parent_id, 0) ASC, jt.name ASC, jt.id ASC`,
-              serviceIds,
-            ),
-          ]);
+          try {
+            const [jtRows, jipRows] = await Promise.all([
+              mySqlQury(
+                `SELECT id, store_id, parent_id, name, status
+                 FROM tbl_job_types
+                 WHERE store_id IN (${storeIds.map(() => "?").join(",")})
+                 ORDER BY COALESCE(parent_id, 0) ASC, name ASC, id ASC`,
+                storeIds,
+              ),
+              mySqlQury(
+                `SELECT jip.service_id, jip.store_id, jip.job_type_id, jip.price
+                 FROM tbl_job_item_prices jip
+                 JOIN tbl_job_types jt ON jt.id = jip.job_type_id
+                 WHERE jip.service_id IN (${serviceIds.map(() => "?").join(",")})
+                   AND LOWER(TRIM(COALESCE(jt.status, 'active'))) = 'active'
+                 ORDER BY COALESCE(jt.parent_id, 0) ASC, jt.name ASC, jt.id ASC`,
+                serviceIds,
+              ),
+            ]);
 
-          for (const jt of jtRows || []) {
-            jobTypeById.set(Number(jt.id), jt);
-          }
-          for (const p of jipRows || []) {
-            const sid = Number(p.service_id);
-            if (!pricesByService.has(sid)) pricesByService.set(sid, []);
-            pricesByService.get(sid).push(p);
+            for (const jt of jtRows || []) {
+              jobTypeById.set(Number(jt.id), jt);
+            }
+            for (const p of jipRows || []) {
+              const sid = Number(p.service_id);
+              if (!pricesByService.has(sid)) pricesByService.set(sid, []);
+              pricesByService.get(sid).push(p);
+            }
+          } catch (jobMapErr) {
+            console.error("[services /list/data] Job Maps lookup failed:", jobMapErr.message);
           }
         }
 
@@ -1092,19 +1170,63 @@ router.post("/addservice", auth, upload.single("image"), async (req, res) => {
       const safeName = String(name || "").trim().replace(/'/g, "\\'");
       const cleanNoOfItems = parseInt(no_of_items) > 0 ? parseInt(no_of_items) : 1;
 
-      // Automatically assign the next sequence number (last number in store)
-      const maxRow = await DataFind(
-        `SELECT COALESCE(MAX(sequence_no), 0) AS max_seq FROM tbl_services WHERE store_ID = '${storeid}'`,
-      );
-      const cleanSeqNo = (maxRow && maxRow[0] && Number(maxRow[0].max_seq) + 1) || 1;
+      const schemaInfo = await ensureServicesTableSchema();
 
-      const newservtype = await DataInsert(
-        `tbl_services`,
-        `name,image,sequence_no,no_of_items,services_type_sequence,services_type_id,services_type_price,services_type_items,services_type_ready_time,store_ID,status`,
-        `'${safeName}', '${img}', '${cleanSeqNo}', '${cleanNoOfItems}', '${normalized.services_type_sequence}', '${normalized.services_type_id}', '${normalized.services_type_price}', '${normalized.services_type_items}', '${normalized.services_type_ready_time}', '${storeid}', '${active}'`,
-        req.hostname,
-        req.protocol,
-      );
+      // Automatically assign the next sequence number (last number in store)
+      let cleanSeqNo = 1;
+      if (schemaInfo.seqCol && schemaInfo.seqCol !== "id") {
+        const maxRow = await DataFind(
+          `SELECT COALESCE(MAX(\`${schemaInfo.seqCol}\`), 0) AS max_seq FROM tbl_services WHERE store_ID = ?`,
+          [String(storeid)],
+        );
+        cleanSeqNo = (maxRow && maxRow[0] && Number(maxRow[0].max_seq) + 1) || 1;
+      }
+
+      const insertCols = ["name", "image", "services_type_id", "services_type_price", "store_ID", "status"];
+      const insertVals = [
+        String(name || "").trim(),
+        String(img || ""),
+        normalized.services_type_id || "",
+        normalized.services_type_price || "",
+        String(storeid),
+        String(active),
+      ];
+      if (schemaInfo.hasSequenceNo) {
+        insertCols.push("sequence_no");
+        insertVals.push(cleanSeqNo);
+      }
+      if (schemaInfo.hasLegacySequanceNo) {
+        insertCols.push("sequance_no");
+        insertVals.push(cleanSeqNo);
+      }
+      if (schemaInfo.hasNoOfItems) {
+        insertCols.push("no_of_items");
+        insertVals.push(cleanNoOfItems);
+      }
+      if (schemaInfo.hasTypeSequence) {
+        insertCols.push("services_type_sequence");
+        insertVals.push(normalized.services_type_sequence || "");
+      }
+      if (schemaInfo.hasTypeItems) {
+        insertCols.push("services_type_items");
+        insertVals.push(normalized.services_type_items || "");
+      }
+      if (schemaInfo.hasTypeReadyTime) {
+        insertCols.push("services_type_ready_time");
+        insertVals.push(normalized.services_type_ready_time || "");
+      }
+
+      let newservtype = -1;
+      try {
+        const placeholders = insertCols.map(() => "?").join(", ");
+        newservtype = await mySqlQury(
+          `INSERT INTO tbl_services (${insertCols.join(", ")}) VALUES (${placeholders})`,
+          insertVals,
+        );
+      } catch (insertErr) {
+        console.error("[services /addservice] INSERT tbl_services failed:", insertErr.code, insertErr.sqlMessage || insertErr.message);
+        newservtype = -1;
+      }
 
       if (newservtype == -1) {
         req.flash("error", "Action failed, please check input and try again");
