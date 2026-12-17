@@ -425,6 +425,69 @@
         </li>
         <% } %>
 
+
+<%
+          const showOperationalReports = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.reports?.includes('read'));
+          const showFinancialReports = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.financial_reports?.includes('read'));
+      %>
+      <% if(accessdata.logas !='custmor' && (showOperationalReports || showFinancialReports)){ %>
+      <li class="has-menu"><a class="has-arrow ai-icon" href="javascript:void()" aria-expanded="false">
+          <i class="fa fa-chart-line"></i>
+          <span class="nav-text">
+            <%= language.Reports %>
+          </span>
+        </a>
+        <ul aria-expanded="false">
+          <% if (showOperationalReports) { %>
+          <li>
+            <a href="/report/daily">
+              <%= language.Daily_Reports %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/order">
+              <%= language.Order_Reports %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/communication-logs">
+              <%= language.Communication_Logs_Report || 'Communication Logs' %>
+            </a>
+          </li>
+          <% } %>
+          <% if (showFinancialReports) { %>
+          <li>
+            <a href="/report/sales">
+              <%= language.Sales_Reports %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/expence">
+              <%= language.Expence_Reports %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/tax">
+              <%= language.Tax_Reports %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/profit-loss">
+              <%= language.Profit_Loss_Report || 'Profit & Loss' %>
+            </a>
+          </li>
+          <li>
+            <a href="/report/cash-audit">
+              <%= language.Cashier_Audit_Report || 'Cashier Audit & Reconciliation' %>
+            </a>
+          </li>
+          <% } %>
+        </ul>
+      </li>
+      <% } %>
+
+
+
         <%#if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.isstore === true || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.service?.includes('read'))) { %>
         <%# <li> %>
           <%# <a href="/job-types" class="has-arrow ai-icon" aria-expanded="false"> %>
@@ -568,77 +631,17 @@
       <% } %>
 
       <%
-          const showOperationalReports = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.reports?.includes('read'));
-          const showFinancialReports = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.financial_reports?.includes('read'));
-        %>
-      <% if(accessdata.logas !='custmor' && (showOperationalReports || showFinancialReports)){ %>
-      <li class="has-menu"><a class="has-arrow ai-icon" href="javascript:void()" aria-expanded="false">
-          <i class="fa fa-chart-line"></i>
-          <span class="nav-text">
-            <%= language.Reports %>
-          </span>
-        </a>
-        <ul aria-expanded="false">
-          <% if (showOperationalReports) { %>
-          <li>
-            <a href="/report/daily">
-              <%= language.Daily_Reports %>
-            </a>
-          </li>
-          <li>
-            <a href="/report/order">
-              <%= language.Order_Reports %>
-            </a>
-          </li>
-          <li>
-            <a href="/report/communication-logs">
-              <%= language.Communication_Logs_Report || 'Communication Logs' %>
-            </a>
-          </li>
-          <% } %>
-          <% if (showFinancialReports) { %>
-          <li>
-            <a href="/report/sales">
-              <%= language.Sales_Reports %>
-            </a>
-          </li>
-          <li>
-            <a href="/report/expence">
-              <%= language.Expence_Reports %>
-            </a>
-          </li>
-          <li>
-            <a href="/report/tax">
-              <%= language.Tax_Reports %>
-            </a>
-          </li>
-          <li>
-            <a href="/report/profit-loss">
-              <%= language.Profit_Loss_Report || 'Profit & Loss' %>
-            </a>
-          </li>
-          <li>
-            <a href="/report/cash-audit">
-              <%= language.Cashier_Audit_Report || 'Cashier Audit & Reconciliation' %>
-            </a>
-          </li>
-          <% } %>
-        </ul>
-      </li>
-      <% } %>
-
-      <%
           const isMaster = accessdata.logas === 'master';
-          const showMail = ( (isMaster && accessdata.mutibranch === false) || (!isMaster && accessdata.roll?.mail?.includes('read')) );
           const showRoll = (isMaster && accessdata.roll?.rollaccess?.includes('read'));
           const showMasterSetting = (isMaster && accessdata.roll?.master_setting?.includes('read'));
           const showStoreSetting = ( (isMaster && accessdata.mutibranch === false) || accessdata.roll?.store_setting?.includes('read') || (!isMaster && accessdata.roll?.master?.includes('read')) );
           const showPrinterSetting = ( isMaster || accessdata.roll?.printer_setting?.includes('read') );
-          const showNotificationSetting = ( isMaster || accessdata.roll?.notification_setting?.includes('read') );
+          const showPickupSettings = ( isMaster || accessdata.roll?.pickup_settings?.includes('read') );
+          const showNotificationSetting = ( isMaster || accessdata.roll?.notification_setting?.includes('read') || accessdata.roll?.mail?.includes('read') || accessdata.roll?.sms?.includes('read') );
           const showNotificationTemplates = ( isMaster || accessdata.roll?.notification_templates?.includes('read') );
           const showPayOut = (isMaster && accessdata.mutibranch === true && accessdata.roll?.Pay_Out?.includes('read'));
           const showStaff = Boolean(accessdata.roll?.staff?.includes('read'));
-          const showTools = accessdata?.logas !== 'custmor' && (showMail || showRoll || showMasterSetting || showStoreSetting || showPrinterSetting || showNotificationSetting || showNotificationTemplates || showPayOut || showStaff);
+          const showTools = accessdata?.logas !== 'custmor' && (showRoll || showMasterSetting || showStoreSetting || showPrinterSetting || showPickupSettings || showNotificationSetting || showNotificationTemplates || showPayOut || showStaff);
         %>
 
       <% if(showTools){ %>
@@ -649,14 +652,6 @@
           </span>
         </a>
         <ul aria-expanded="false">
-          <% if((accessdata.logas=='master' && accessdata.mutibranch==false) || (accessdata.logas !='master' && accessdata.roll.mail.includes('read'))){ %>
-          <li>
-            <a href="/tool/mail">
-              <%= language.Mail_Settings %>
-            </a>
-          </li>
-          <% } %>
-
           <% if(accessdata.logas=='master' && accessdata.roll.rollaccess.includes('read')){ %>
           <li>
             <a href="/tool/roll">
@@ -693,6 +688,14 @@
           <li>
             <a href="/tool/printersetting">
               <%= language.Printer_Settings || 'Printer Settings' %>
+            </a>
+          </li>
+          <% } %>
+
+          <% if (showPickupSettings) { %>
+          <li>
+            <a href="/tool/pickup-settings">
+              <%= language.Pickup_Settings || 'Pick-up Settings' %>
             </a>
           </li>
           <% } %>

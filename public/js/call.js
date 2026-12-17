@@ -400,6 +400,11 @@
             $('#update_pickup_requests_read').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('read')))
             $('#update_pickup_requests_edit').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('edit')))
 
+            $('#update_pickup_settings_read').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('read')))
+            $('#update_pickup_settings_write').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('write')))
+            $('#update_pickup_settings_edit').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('edit')))
+            $('#update_pickup_settings_delete').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('delete')))
+
             $('#update_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#update_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))
             $('#update_racks_edit').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('edit')))
@@ -540,6 +545,11 @@
 
             $('#updatestore_pickup_requests_read').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('read')))
             $('#updatestore_pickup_requests_edit').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('edit')))
+
+            $('#updatestore_pickup_settings_read').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('read')))
+            $('#updatestore_pickup_settings_write').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('write')))
+            $('#updatestore_pickup_settings_edit').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('edit')))
+            $('#updatestore_pickup_settings_delete').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('delete')))
 
             $('#updatestore_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#updatestore_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))
@@ -7123,6 +7133,11 @@
             $('#update_pickup_requests_read').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('read')))
             $('#update_pickup_requests_edit').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('edit')))
 
+            $('#update_pickup_settings_read').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('read')))
+            $('#update_pickup_settings_write').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('write')))
+            $('#update_pickup_settings_edit').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('edit')))
+            $('#update_pickup_settings_delete').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('delete')))
+
             $('#update_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#update_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))
             $('#update_racks_edit').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('edit')))
@@ -7261,6 +7276,11 @@
 
             $('#updatestore_pickup_requests_read').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('read')))
             $('#updatestore_pickup_requests_edit').prop('checked', Boolean(rolldata.pickup_requests && rolldata.pickup_requests.includes('edit')))
+
+            $('#updatestore_pickup_settings_read').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('read')))
+            $('#updatestore_pickup_settings_write').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('write')))
+            $('#updatestore_pickup_settings_edit').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('edit')))
+            $('#updatestore_pickup_settings_delete').prop('checked', Boolean(rolldata.pickup_settings && rolldata.pickup_settings.includes('delete')))
 
             $('#updatestore_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#updatestore_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))

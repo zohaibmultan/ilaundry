@@ -2105,7 +2105,7 @@
       }
 
       const msg = (msgPreview ? msgPreview.value : (currentWaPayload ? currentWaPayload.message : "Invoice details"));
-      const waUrl = "https://wa.me/" + cleanDigits + "?text=" + encodeURIComponent(msg);
+      const waUrl = "https://api.whatsapp.com/send?phone=" + cleanDigits + "&text=" + encodeURIComponent(msg);
 
       fetch('/order/send-manual-invoice', {
         method: 'POST',

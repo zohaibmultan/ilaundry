@@ -8,6 +8,20 @@ const { mySqlQury } = require("../middelwer/db");
 
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
 const { dispatchCustomerNotification, getCustomerCommunicationLogs } = require("../services/notificationService");
+const {
+  normalizePhoneDigits,
+  findActiveCustomerByPhone,
+  findActiveAdminPhoneOrUsernameConflict,
+} = require("../middelwer/customerPhoneHelper");
+
+function wantsJsonResponse(req) {
+  return Boolean(
+    req.xhr ||
+      (req.headers &&
+        typeof req.headers.accept === "string" &&
+        req.headers.accept.includes("application/json"))
+  );
+}
 
 let customerCreatedAtReady = false;
 async function ensureCustomerCreatedAtSchema() {
@@ -533,11 +547,141 @@ router.get("/detail/:id", auth, async (req, res) => {
 });
 
 
-router.post("/update/:id", async (req, res) => {
+async function checkCustomerPhoneConflict(rawNumber, excludeId = null) {
+  const trimmed = String(rawNumber || "").trim();
+  const digits = normalizePhoneDigits(trimmed);
+  const cleanExcludeId =
+    excludeId !== null &&
+    excludeId !== undefined &&
+    Number.isInteger(Number(excludeId)) &&
+    Number(excludeId) > 0
+      ? Number(excludeId)
+      : null;
+
+  if (!trimmed || !digits) {
+    return { empty: true, duplicate: false, message: "Phone number is required." };
+  }
+
+  const dupCustomer = await findActiveCustomerByPhone(trimmed, cleanExcludeId);
+  if (dupCustomer) {
+    return {
+      empty: false,
+      duplicate: true,
+      conflict_name: dupCustomer.name,
+      message: `Phone number already exists (registered to ${dupCustomer.name}).`,
+    };
+  }
+
+  const usernameSql = cleanExcludeId
+    ? "SELECT id, name, first_name, last_name FROM tbl_customer WHERE username = ? AND id != ? AND delet_flage = 0 LIMIT 1"
+    : "SELECT id, name, first_name, last_name FROM tbl_customer WHERE username = ? AND delet_flage = 0 LIMIT 1";
+  const usernameParams = cleanExcludeId ? [digits, cleanExcludeId] : [digits];
+  const dupUsername = await mySqlQury(usernameSql, usernameParams);
+  if (dupUsername && dupUsername.length > 0) {
+    const conflictLabel = formatCustomerDisplayName(dupUsername[0]) || `Customer #${dupUsername[0].id}`;
+    return {
+      empty: false,
+      duplicate: true,
+      conflict_name: conflictLabel,
+      message: `Phone number already exists (in use by ${conflictLabel}).`,
+    };
+  }
+
+  const dupAdmin = await findActiveAdminPhoneOrUsernameConflict(trimmed);
+  if (dupAdmin) {
+    return {
+      empty: false,
+      duplicate: true,
+      conflict_name: dupAdmin.name || "Admin/Staff",
+      message: "Phone number already exists (in use by an admin or staff account).",
+    };
+  }
+
+  return { empty: false, duplicate: false, message: "Phone number is available." };
+}
+
+// Live remote phone uniqueness check for Add/Edit Customer modals
+router.get("/check-phone", auth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
   try {
-    const id = req.params.id;
+    const rawNumber = String(req.query.number || "").trim();
+    const excludeRaw = req.query.exclude_id;
+    const excludeId =
+      excludeRaw !== undefined && excludeRaw !== null && String(excludeRaw).trim() !== ""
+        ? parseInt(excludeRaw, 10)
+        : null;
+
+    const result = await checkCustomerPhoneConflict(rawNumber, excludeId);
+    if (result.empty) {
+      return res.status(200).json({
+        success: true,
+        available: false,
+        duplicate: false,
+        empty: true,
+        message: result.message,
+      });
+    }
+
+    if (result.duplicate) {
+      return res.status(200).json({
+        success: true,
+        available: false,
+        duplicate: true,
+        conflict_name: result.conflict_name,
+        message: result.message,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      available: true,
+      duplicate: false,
+      message: result.message,
+    });
+  } catch (error) {
+    console.error("Error in GET /coustomer/check-phone:", error);
+    return res.status(500).json({
+      success: false,
+      available: false,
+      duplicate: false,
+      message: "Unable to verify phone number right now.",
+    });
+  }
+});
+
+router.post("/update/:id", auth, async (req, res) => {
+  const isJson = wantsJsonResponse(req);
+  const respondErr = (statusCode, message, field = null) => {
+    if (isJson) {
+      return res.status(statusCode).json({ success: false, field, message });
+    }
+    req.flash("error", message);
+    return res.redirect(req.get("Referrer") || "/coustomer/list");
+  };
+
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      return respondErr(400, "Invalid customer ID.");
+    }
+
+    if (req.user && Number(req.user.loginas) === 0) {
+      return respondErr(403, "You are not authorized to update customer records.");
+    }
 
     const { first_name, last_name, name, dob, number, email, tax, address, city, state, zipcode, memo, customer_type } = req.body;
+
+    const rawNumber = String(number || "").trim();
+    const digitsOnlyPhone = normalizePhoneDigits(rawNumber);
+    if (!rawNumber || !digitsOnlyPhone) {
+      return respondErr(400, "Phone number is required.", "number");
+    }
+
+    // Enforce unique normalized phone number across all active customers & staff (duplicate emails allowed)
+    const phoneConflict = await checkCustomerPhoneConflict(rawNumber, id);
+    if (phoneConflict.duplicate) {
+      return respondErr(409, phoneConflict.message, "number");
+    }
 
     var approved;
     req.body.approved == 1 ? (approved = 1) : (approved = 0);
@@ -564,7 +708,7 @@ router.post("/update/:id", async (req, res) => {
     const safeName = combinedName.replace(/'/g, "\\'");
     const cleanDob = (dob && String(dob).trim() !== '') ? String(dob).trim().replace(/'/g, "\\'") : null;
     const safeDobSQL = cleanDob ? `'${cleanDob}'` : 'NULL';
-    const safeNumber = (number || '').trim().replace(/'/g, "\\'");
+    const safeNumber = rawNumber.replace(/'/g, "\\'");
     const safeEmail = (email || '').trim().replace(/'/g, "\\'");
     const safeAddress = (address || '').trim().replace(/'/g, "\\'");
     const safeCity = (city || '').trim().replace(/'/g, "\\'");
@@ -612,12 +756,10 @@ router.post("/update/:id", async (req, res) => {
         const hasUsername = Boolean(cur.username && String(cur.username).trim() !== "");
         const hasPassword = Boolean(cur.password && String(cur.password).trim() !== "");
         if (!hasUsername || !hasPassword) {
-          const effectivePhone = (number || cur.number || "").trim();
-          const digitsOnlyPhone = effectivePhone.replace(/\D/g, "");
-          const defaultCred = digitsOnlyPhone || effectivePhone;
+          const effectivePhone = (rawNumber || cur.number || "").trim();
+          const defaultCred = normalizePhoneDigits(effectivePhone) || effectivePhone;
           if (!defaultCred) {
-            req.flash("error", "Phone number is required to generate customer credentials on approval.");
-            return res.redirect("back");
+            return respondErr(400, "Phone number is required to generate customer credentials on approval.", "number");
           }
 
           if (!hasUsername) {
@@ -630,8 +772,7 @@ router.post("/update/:id", async (req, res) => {
               [defaultCred]
             );
             if ((dupCust && dupCust.length > 0) || (dupAdm && dupAdm.length > 0)) {
-              req.flash("error", `Cannot auto-approve: username "${defaultCred}" is already in use.`);
-              return res.redirect("back");
+              return respondErr(409, `Cannot auto-approve: username "${defaultCred}" is already in use.`, "number");
             }
             updateFields += `, username='${defaultCred.replace(/'/g, "\\'")}'`;
           }
@@ -655,21 +796,21 @@ router.post("/update/:id", async (req, res) => {
     );
 
     if (data == -1) {
-      req.flash("error", "Failed to update customer, please check input and try again");
-      return res.redirect("back");
+      return respondErr(500, "Failed to update customer, please check input and try again");
     }
 
-    req.flash(
-      "success",
-      autoCredGenerated
-        ? `Customer updated and approved. Default username & initial password set to ${autoCredGenerated}.`
-        : "Your Data is UPDATE Success Fully"
-    );
+    const successMsg = autoCredGenerated
+      ? `Customer updated and approved. Default username & initial password set to ${autoCredGenerated}.`
+      : "Customer updated successfully.";
+
+    if (isJson) {
+      return res.status(200).json({ success: true, message: successMsg, customer_id: id });
+    }
+    req.flash("success", successMsg);
     return res.redirect("/coustomer/list");
   } catch (error) {
     console.log("Customer update error:", error);
-    req.flash("error", "Failed to update customer, please check input and try again");
-    return res.redirect("back");
+    return respondErr(500, "Failed to update customer, please check input and try again");
   }
 });
 
@@ -1041,11 +1182,19 @@ router.post("/update-credentials/:id", auth, async (req, res) => {
 });
 
 router.post("/register", auth, async (req, res) => {
+  const isJson = wantsJsonResponse(req);
+  const respondErr = (statusCode, message, field = null) => {
+    if (isJson) {
+      return res.status(statusCode).json({ success: false, field, message });
+    }
+    req.flash("error", message);
+    return res.redirect(req.get("Referrer") || "/coustomer/list");
+  };
+
   try {
     const { id, roll, store, loginas } = req.user;
     if (loginas == 0) {
-      req.flash("error", "Your Are Not Authorized For this");
-      return res.redirect(req.get("Referrer") || "/");
+      return respondErr(403, "You are not authorized for this action.");
     } else {
       const { first_name, last_name, name, dob, number, email, customer_type, taxnumber, address, city, state, zipcode, memo, username, password } =
         req.body;
@@ -1069,12 +1218,15 @@ router.post("/register", auth, async (req, res) => {
       }
 
       if (!storeid || storeid.toString().trim() === "" || storeid === "0") {
-        req.flash("error", "No active store found to assign this customer!");
-        return res.redirect(req.get("Referrer") || "/");
+        return respondErr(400, "No active store found to assign this customer!");
       }
 
       const rawNumber = (number ? String(number).trim() : '');
-      const digitsOnlyPhone = rawNumber.replace(/\D/g, '');
+      const digitsOnlyPhone = normalizePhoneDigits(rawNumber);
+      if (!rawNumber || !digitsOnlyPhone) {
+        return respondErr(400, "Phone number is required.", "number");
+      }
+
       const safeNumber = rawNumber.replace(/'/g, "\\'");
       // Username and initial password are always the digits-only mobile number (without symbols); customer can change password later
       let cleanUsername = digitsOnlyPhone || rawNumber;
@@ -1083,59 +1235,12 @@ router.post("/register", auth, async (req, res) => {
       const cleanEmail = (email ? String(email).trim() : '');
       const safeEmail = cleanEmail.replace(/'/g, "\\'");
 
-      if (safeNumber) {
-        const check_number = await DataFind(
-          "SELECT * FROM tbl_customer WHERE number='" + safeNumber + "' AND delet_flage = 0"
-        );
-        if (check_number.length > 0) {
-          req.flash("error", "This Mobile Number Alredy Register!!!!");
-          return res.redirect(req.get("Referrer") || "/");
-        } else {
-          let check_usernameinadmin = await DataFind(
-            "SELECT * FROM tbl_admin WHERE number='" + safeNumber + "' AND delet_flage = 0"
-          );
-          if (check_usernameinadmin.length > 0 && check_usernameinadmin[0].username != '') {
-            req.flash("error", "This Mobile Number Alredy Register!!!!");
-            return res.redirect(req.get("Referrer") || "/");
-          }
-        }
+      // Enforce unique normalized phone number across all active customers & staff (duplicate emails are allowed)
+      const phoneConflict = await checkCustomerPhoneConflict(rawNumber, null);
+      if (phoneConflict.duplicate) {
+        return respondErr(409, phoneConflict.message, "number");
       }
 
-      if (safeUsername) {
-        const check_username = await DataFind(
-          "SELECT * FROM tbl_customer WHERE username='" + safeUsername + "' AND delet_flage = 0"
-        );
-        if (check_username.length > 0 && check_username[0].username != '') {
-          req.flash("error", "This UserName Alredy Register!!!!");
-          return res.redirect(req.get("Referrer") || "/");
-        } else {
-          let check_usernameinadmin = await DataFind(
-            "SELECT * FROM tbl_admin WHERE username='" + safeUsername + "' AND delet_flage = 0"
-          );
-          if (check_usernameinadmin.length > 0 && check_usernameinadmin[0].username != '') {
-            req.flash("error", "This UserName Alredy Register!!!!");
-            return res.redirect(req.get("Referrer") || "/");
-          }
-        }
-      }
-
-      if (cleanEmail) {
-        const check_email = await DataFind(
-          "SELECT * FROM tbl_customer WHERE email='" + safeEmail + "' AND delet_flage = 0"
-        );
-        if (check_email.length > 0) {
-          req.flash("error", "This Email Alredy Register!!!!");
-          return res.redirect(req.get("Referrer") || "/");
-        } else {
-          let check_usernameinadmin = await DataFind(
-            "SELECT * FROM tbl_admin WHERE email='" + safeEmail + "' AND delet_flage = 0"
-          );
-          if (check_usernameinadmin.length > 0 && check_usernameinadmin[0].username != '') {
-            req.flash("error", "This Email Alredy Register!!!!");
-            return res.redirect(req.get("Referrer") || "/");
-          }
-        }
-      }
       let main_roll = await DataFind(
         "SELECT * FROM tbl_roll WHERE rollType='customer'"
       );
@@ -1192,8 +1297,7 @@ router.post("/register", auth, async (req, res) => {
       );
 
       if (data == -1) {
-        req.flash('error', "Failed to save customer, please check input and try again");
-        return res.redirect("back");
+        return respondErr(500, "Failed to save customer, please check input and try again");
       }
 
       if (data && data.insertId) {
@@ -1204,10 +1308,6 @@ router.post("/register", auth, async (req, res) => {
         }).catch((e) => console.error("Welcome customer notification error:", e.message));
       }
 
-      req.flash(
-        "success",
-        "Your data has been sent to the administration for approval!"
-      );
       const referrer = req.get("Referrer") || "";
       if (data && data.insertId && referrer.includes("/pos")) {
         await DataUpdate(
@@ -1218,10 +1318,22 @@ router.post("/register", auth, async (req, res) => {
           req.protocol
         );
       }
+
+      const successMsg = "Customer added successfully!";
+      if (isJson) {
+        return res.status(200).json({
+          success: true,
+          message: successMsg,
+          customer_id: data && data.insertId ? Number(data.insertId) : null,
+        });
+      }
+
+      req.flash("success", successMsg);
       return res.redirect("back");
     }
   } catch (error) {
-    console.log(error);
+    console.log("Customer register error:", error);
+    return respondErr(500, "Failed to save customer, please check input and try again");
   }
 });
 

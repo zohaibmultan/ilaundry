@@ -1173,6 +1173,36 @@
 
                                 <div class="form-group">
                                   <div class="d-flex align-items-center ">
+                                    <label class="form-label col-2"><strong><%= language.Pickup_Settings || 'Pick-up Settings' %></strong></label>
+                                    <% if(rolldata[0]?.pickup_settings?.includes('read')){ %>
+                                      <div class="form-check col-2 ms-4">
+                                          <input class="form-check-input" type="checkbox" id="update_pickup_settings_read" name="pickup_settings" value="read">
+                                          <label class="form-check-label" for="update_pickup_settings_read"><%= language.Read %></label>
+                                      </div>
+                                    <%}%>
+                                    <% if(rolldata[0]?.pickup_settings?.includes('write')){ %>
+                                      <div class="form-check col-2 ms-3">
+                                          <input class="form-check-input" type="checkbox" id="update_pickup_settings_write" name="pickup_settings" value="write">
+                                          <label class="form-check-label" for="update_pickup_settings_write"><%= language.Write %></label>
+                                      </div>
+                                    <%}%>
+                                    <% if(rolldata[0]?.pickup_settings?.includes('edit')){ %>
+                                      <div class="form-check col-2 ms-3">
+                                          <input class="form-check-input" type="checkbox" id="update_pickup_settings_edit" name="pickup_settings" value="edit">
+                                          <label class="form-check-label" for="update_pickup_settings_edit"><%= language.Edit %></label>
+                                      </div>
+                                    <%}%>
+                                    <% if(rolldata[0]?.pickup_settings?.includes('delete')){ %>
+                                      <div class="form-check col-2 ms-3">
+                                          <input class="form-check-input" type="checkbox" id="update_pickup_settings_delete" name="pickup_settings" value="delete">
+                                          <label class="form-check-label" for="update_pickup_settings_delete"><%= language.Delete %></label>
+                                      </div>
+                                    <%}%>
+                                  </div>
+                                </div>
+
+                                <div class="form-group">
+                                  <div class="d-flex align-items-center ">
                                     <label class="form-label col-2"><strong><%= language.Racks_Management || 'Racks Management' %></strong></label>
                                     <% if(rolldata[0]?.racks?.includes('read')){ %>
                                       <div class="form-check col-2 ms-4">
@@ -1963,6 +1993,49 @@
                               </div>
                           </div>
 
+                          <!-- 19b. Pick-up Settings -->
+                          <div class="col-12 col-md-6">
+                              <div class="card border shadow-sm rounded-3 h-100 mb-0">
+                                  <div class="card-header py-2 px-3 bg-light-subtle d-flex align-items-center justify-content-between border-bottom">
+                                      <div class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                                          <i class="fa fa-clock text-primary"></i>
+                                          <span><%= language.Pickup_Settings || 'Pick-up Settings' %></span>
+                                      </div>
+                                      <div class="form-check form-switch m-0" title="Toggle all Pick-up Settings permissions">
+                                          <input class="form-check-input module-toggle-switch" type="checkbox" role="switch" data-module="pickup_settings">
+                                      </div>
+                                  </div>
+                                  <div class="card-body p-3">
+                                      <div class="row g-2">
+                                          <div class="col-6 col-sm-3">
+                                              <div class="form-check">
+                                                  <input class="form-check-input perm-chk" type="checkbox" id="updatestore_pickup_settings_read" name="pickup_settings" value="read">
+                                                  <label class="form-check-label fs-13" for="updatestore_pickup_settings_read"><%= language.Read %></label>
+                                              </div>
+                                          </div>
+                                          <div class="col-6 col-sm-3">
+                                              <div class="form-check">
+                                                  <input class="form-check-input perm-chk" type="checkbox" id="updatestore_pickup_settings_write" name="pickup_settings" value="write">
+                                                  <label class="form-check-label fs-13" for="updatestore_pickup_settings_write"><%= language.Write %></label>
+                                              </div>
+                                          </div>
+                                          <div class="col-6 col-sm-3">
+                                              <div class="form-check">
+                                                  <input class="form-check-input perm-chk" type="checkbox" id="updatestore_pickup_settings_edit" name="pickup_settings" value="edit">
+                                                  <label class="form-check-label fs-13" for="updatestore_pickup_settings_edit"><%= language.Edit %></label>
+                                              </div>
+                                          </div>
+                                          <div class="col-6 col-sm-3">
+                                              <div class="form-check">
+                                                  <input class="form-check-input perm-chk" type="checkbox" id="updatestore_pickup_settings_delete" name="pickup_settings" value="delete">
+                                                  <label class="form-check-label fs-13" for="updatestore_pickup_settings_delete"><%= language.Delete %></label>
+                                              </div>
+                                          </div>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+
                           <!-- 20. Racks Management -->
                           <div class="col-12 col-md-6">
                               <div class="card border shadow-sm rounded-3 h-100 mb-0">
@@ -2455,6 +2528,12 @@
                             // Pickup Requests
                             checkPerm('#updatestore_pickup_requests_read', rd.pickup_requests, 'read');
                             checkPerm('#updatestore_pickup_requests_edit', rd.pickup_requests, 'edit');
+
+                            // Pick-up Settings
+                            checkPerm('#updatestore_pickup_settings_read', rd.pickup_settings, 'read');
+                            checkPerm('#updatestore_pickup_settings_write', rd.pickup_settings, 'write');
+                            checkPerm('#updatestore_pickup_settings_edit', rd.pickup_settings, 'edit');
+                            checkPerm('#updatestore_pickup_settings_delete', rd.pickup_settings, 'delete');
 
                             // Racks Management
                             checkPerm('#updatestore_racks_read', rd.racks, 'read');

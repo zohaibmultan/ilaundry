@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+  <!-- meta and links start -->
+  <%- include('templet/meta')-%>
+</head>
+
+<body>
+  <%- include('templet/preloder_topbar_sidebar',{titel: accessdata?.topbardata?.name})-%>
+  <!--********** Content body start **********-->
+
+  <%
+    const safeStores = (typeof stores !== 'undefined' && Array.isArray(stores)) ? stores : [];
+    const safeDays = (typeof pickupDays !== 'undefined' && Array.isArray(pickupDays)) ? pickupDays : [];
+    const safeTimeSlots = (typeof timeSlots !== 'undefined' && Array.isArray(timeSlots)) ? timeSlots : [];
+    const showMultiStore = Boolean(typeof isMaster !== 'undefined' && isMaster && typeof ismulty !== 'undefined' && ismulty && safeStores.length > 0);
+    const allowWrite = Boolean(typeof canWrite !== 'undefined' && canWrite);
+    const allowEdit = Boolean(typeof canEdit !== 'undefined' && canEdit);
+    const allowDelete = Boolean(typeof canDelete !== 'undefined' && canDelete);
+    const defaultStoreIdVal = (typeof assignedStoreId !== 'undefined' && assignedStoreId) ? Number(assignedStoreId) : (safeStores[0] ? Number(safeStores[0].id) : 0);
+  %>
+
+  <div class="content-body">
+    <div class="container-fluid pb-4">
+      <div class="row">
+        <div class="col-12">
+          <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div>
+                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
+                  <i class="fa fa-truck text-primary me-2"></i><%= (typeof language !== 'undefined' && language && language.Pickup_Settings) ? language.Pickup_Settings : 'Pick-up Settings' %>
+                </h3>
+                <small class="text-muted">Configure weekly pick-up days and collection time windows for route pick-up scheduling</small>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <% if (allowWrite) { %>
+                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addPickupSettingModal">
+                  <i class="fa fa-plus me-2"></i>Add Pick-up Schedule
+                </button>
+                <% } %>
+              </div>
+            </div>
+
+            <div class="card-body p-4">
+              <!-- Server-side DataTable Filter Toolbar -->
+              <div class="row g-2 mb-3 align-items-center">
+                <div class="<%= showMultiStore ? 'col-12 col-md-4 col-lg-3' : 'col-12 col-md-5 col-lg-4' %>">
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
+                    <input class="form-control" type="search" id="dtPickupSearch" placeholder="Search by day, time, or store...">
+                  </div>
+                </div>
+
+                <div class="col-6 col-md-3 col-lg-2">
+                  <select class="form-select" id="dtPickupDay" aria-label="Filter by day">
+                    <option value="all">All Days</option>
+                    <% safeDays.forEach(function(day) { %>
+                    <option value="<%= day.value %>"><%= day.name %></option>
+                    <% }) %>
+                  </select>
+                </div>
+
+                <div class="col-6 col-md-3 col-lg-2">
+                  <select class="form-select" id="dtPickupStatus" aria-label="Filter by status">
+                    <option value="all">All Statuses</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                  </select>
+                </div>
+
+                <% if (showMultiStore) { %>
+                <div class="col-6 col-md-4 col-lg-3">
+                  <select class="form-select" id="dtPickupStore" aria-label="Filter by store">
+                    <option value="all">All Stores</option>
+                    <% safeStores.forEach(function(st) { %>
+                    <option value="<%= st.id %>"><%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <% } %>
+
+                <div class="<%= showMultiStore ? 'col-6 col-md-4 col-lg-2' : 'col-12 col-md-4 col-lg-2 ms-lg-auto' %>">
+                  <select class="form-select" id="dtPickupPageLength" aria-label="Entries per page">
+                    <option value="10">10 entries</option>
+                    <option value="25">25 entries</option>
+                    <option value="50">50 entries</option>
+                    <option value="100" selected>100 entries</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Pick-up Schedules DataTable -->
+              <div class="table-responsive">
+                <table id="server_pickup_settings_table" class="table display server-side-dt" style="width: 100%;">
+                  <thead>
+                    <tr>
+                      <th style="width: 55px;">#</th>
+                      <th>Day</th>
+                      <th>Start Time</th>
+                      <th>End Time</th>
+                      <th>Time Window</th>
+                      <th class="<%= showMultiStore ? '' : 'd-none' %>">Store</th>
+                      <th style="width: 120px;">Status</th>
+                      <th class="text-center" style="width: 130px;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!--********** Content body end **********-->
+
+  <!-- Modal: Add Pick-up Schedule -->
+  <% if (allowWrite) { %>
+  <div class="modal fade" id="addPickupSettingModal" tabindex="-1" aria-labelledby="addPickupSettingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="add_pickup_setting_form" action="/tool/pickup-settings/create" method="post">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold" id="addPickupSettingModalLabel">
+            <i class="fa fa-plus-circle text-primary me-2"></i>Add Pick-up Schedule
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="add_ps_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+          <div class="row g-3">
+            <% if (showMultiStore) { %>
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="add_ps_store_id">
+                Store <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="store_id" id="add_ps_store_id" required>
+                <% safeStores.forEach(function(st) { %>
+                <option value="<%= st.id %>" <%= Number(st.id) === defaultStoreIdVal ? 'selected' : '' %>><%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <% } %>
+
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="add_ps_day">
+                Pick-up Day <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="day_of_week" id="add_ps_day" required>
+                <% safeDays.forEach(function(day) { %>
+                <option value="<%= day.value %>" <%= day.value === 1 ? 'selected' : '' %>><%= day.name %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12 col-sm-6">
+              <label class="form-label fw-semibold" for="add_ps_start_time">
+                Start Time <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="start_time" id="add_ps_start_time" required>
+                <% safeTimeSlots.forEach(function(slot) { %>
+                <option value="<%= slot.value %>" <%= slot.value === '08:00' ? 'selected' : '' %>><%= slot.label %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12 col-sm-6">
+              <label class="form-label fw-semibold" for="add_ps_end_time">
+                End Time <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="end_time" id="add_ps_end_time" required>
+                <% safeTimeSlots.forEach(function(slot) { %>
+                <option value="<%= slot.value %>" <%= slot.value === '18:00' ? 'selected' : '' %>><%= slot.label %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12">
+              <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between">
+                <div>
+                  <label class="form-check-label fw-semibold d-block mb-0" for="add_ps_status">Active Schedule</label>
+                  <small class="text-muted">Enable this pick-up window for scheduling</small>
+                </div>
+                <div class="form-check form-switch m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="add_ps_status" name="status" value="1" checked>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-1"></i>Cancel
+          </button>
+          <button type="submit" class="btn btn-primary" id="btn_submit_add_ps">
+            <i class="fa fa-save me-1"></i>Save Schedule
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <% } %>
+
+  <!-- Modal: Edit Pick-up Schedule -->
+  <% if (allowEdit) { %>
+  <div class="modal fade" id="editPickupSettingModal" tabindex="-1" aria-labelledby="editPickupSettingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form class="modal-content" id="edit_pickup_setting_form" action="" method="post">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold" id="editPickupSettingModalLabel">
+            <i class="fas fa-pencil-alt text-primary me-2"></i>Edit Pick-up Schedule
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="edit_ps_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+          <div class="row g-3">
+            <% if (showMultiStore) { %>
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="edit_ps_store_id">
+                Store <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="store_id" id="edit_ps_store_id" required>
+                <% safeStores.forEach(function(st) { %>
+                <option value="<%= st.id %>"><%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <% } %>
+
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="edit_ps_day">
+                Pick-up Day <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="day_of_week" id="edit_ps_day" required>
+                <% safeDays.forEach(function(day) { %>
+                <option value="<%= day.value %>"><%= day.name %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12 col-sm-6">
+              <label class="form-label fw-semibold" for="edit_ps_start_time">
+                Start Time <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="start_time" id="edit_ps_start_time" required>
+                <% safeTimeSlots.forEach(function(slot) { %>
+                <option value="<%= slot.value %>"><%= slot.label %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12 col-sm-6">
+              <label class="form-label fw-semibold" for="edit_ps_end_time">
+                End Time <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="end_time" id="edit_ps_end_time" required>
+                <% safeTimeSlots.forEach(function(slot) { %>
+                <option value="<%= slot.value %>"><%= slot.label %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12">
+              <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between">
+                <div>
+                  <label class="form-check-label fw-semibold d-block mb-0" for="edit_ps_status">Active Schedule</label>
+                  <small class="text-muted">Toggle off to temporarily pause this pick-up window</small>
+                </div>
+                <div class="form-check form-switch m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="edit_ps_status" name="status" value="1">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-1"></i>Cancel
+          </button>
+          <button type="submit" class="btn btn-primary" id="btn_submit_edit_ps">
+            <i class="fa fa-save me-1"></i>Update Schedule
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <% } %>
+
+  <!-- Modal: Delete Pick-up Schedule Confirmation -->
+  <% if (allowDelete) { %>
+  <div class="modal fade" id="deletePickupSettingModal" tabindex="-1" aria-labelledby="deletePickupSettingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content text-center border-0 shadow rounded-4">
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <div class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
+              <i class="fa fa-exclamation-triangle fa-2x"></i>
+            </div>
+          </div>
+          <h5 class="fw-bold text-dark mb-2" id="deletePickupSettingModalLabel">Delete Pick-up Schedule</h5>
+          <p class="text-muted small mb-2">Are you sure you want to delete this pick-up window?</p>
+          <p class="fw-bold text-danger mb-1" id="delete_ps_label"></p>
+          <p class="small text-muted mb-3 d-none" id="delete_ps_store_label"></p>
+          <div id="delete_ps_error" class="alert alert-danger py-2 px-3 small text-start d-none" role="alert"></div>
+          <p class="small text-muted mb-4">This action cannot be undone.</p>
+          <input type="hidden" id="delete_ps_id" value="">
+          <div class="d-flex gap-2 justify-content-center">
+            <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">
+              <i class="fa fa-times me-1"></i>Cancel
+            </button>
+            <button type="button" class="btn btn-danger btn-sm px-3" id="btn_confirm_delete_ps">
+              <i class="fa fa-trash me-1"></i>Yes, Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <% } %>
+
+  <%- include('templet/footer')-%>
+  </div>
+  <%- include('templet/script')-%>
+
+  <script>
+    $(document).ready(function () {
+      const showMultiStore = <%= showMultiStore ? 'true' : 'false' %>;
+      const defaultStoreId = '<%= defaultStoreIdVal %>';
+
+      function parseTimeToMins(hhmm) {
+        const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || '').trim());
+        if (!m) return null;
+        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+      }
+
+      function showInlineAlert($el, msg) {
+        $el.text(msg || 'An unexpected error occurred.').removeClass('d-none');
+      }
+
+      function clearInlineAlert($el) {
+        $el.text('').addClass('d-none');
+      }
+
+      function notifySuccess(msg) {
+        if (typeof toastr !== 'undefined' && toastr.success) {
+          toastr.success(msg);
+        }
+      }
+
+      function notifyError(msg) {
+        if (typeof toastr !== 'undefined' && toastr.error) {
+          toastr.error(msg);
+        }
+      }
+
+      const columns = [
+        {
+          data: null,
+          orderable: false,
+          searchable: false,
+          render: function (data, type, row, meta) {
+            return meta.settings._iDisplayStart + meta.row + 1;
+          }
+        },
+        {
+          data: 'day_name',
+          render: function (data) {
+            return '<div class="d-flex align-items-center gap-2">' +
+              '<span class="badge bg-primary-subtle text-primary border px-2 py-1"><i class="fa fa-calendar-day"></i></span>' +
+              '<span class="fw-bold text-dark">' + window.escapeHtml(data || '') + '</span>' +
+              '</div>';
+          }
+        },
+        {
+          data: 'start_time',
+          render: function (data, type, row) {
+            return '<span class="fw-semibold">' + window.escapeHtml(row.start_time_label || data || '') + '</span>';
+          }
+        },
+        {
+          data: 'end_time',
+          render: function (data, type, row) {
+            return '<span class="fw-semibold">' + window.escapeHtml(row.end_time_label || data || '') + '</span>';
+          }
+        },
+        {
+          data: 'window_label',
+          orderable: false,
+          searchable: false,
+          render: function (data) {
+            return '<span class="badge bg-info-subtle text-info border px-2 py-1">' +
+              '<i class="fa fa-clock me-1"></i>' + window.escapeHtml(data || '') +
+              '</span>';
+          }
+        },
+        {
+          data: 'store_name',
+          visible: showMultiStore,
+          render: function (data) {
+            return '<span class="badge bg-light-subtle text-dark border px-2 py-1">' + window.escapeHtml(data || 'Store') + '</span>';
+          }
+        },
+        {
+          data: 'status',
+          render: function (data) {
+            const isActive = String(data) === '1' || Number(data) === 1;
+            return isActive
+              ? '<span class="badge-status-pill status-active">Active</span>'
+              : '<span class="badge-status-pill status-inactive">Inactive</span>';
+          }
+        },
+        {
+          data: null,
+          orderable: false,
+          searchable: false,
+          className: 'text-center',
+          render: function (data, type, row) {
+            const editBtn = row.canEdit ? (
+              '<button type="button" class="btn-dt-action btn-edit btn-edit-pickup-setting" ' +
+              'data-bs-toggle="modal" data-bs-target="#editPickupSettingModal" ' +
+              'data-id="' + row.id + '" ' +
+              'data-store-id="' + (row.store_id || '') + '" ' +
+              'data-day="' + row.day_of_week + '" ' +
+              'data-start="' + window.escapeHtml(row.start_time || '') + '" ' +
+              'data-end="' + window.escapeHtml(row.end_time || '') + '" ' +
+              'data-status="' + (Number(row.status) === 1 ? '1' : '0') + '" ' +
+              'title="Edit Pick-up Schedule">' +
+              '<i class="fas fa-pencil-alt"></i></button>'
+            ) : '';
+
+            const deleteBtn = row.canDelete ? (
+              '<button type="button" class="btn-dt-action btn-delete btn-delete-pickup-setting" ' +
+              'data-bs-toggle="modal" data-bs-target="#deletePickupSettingModal" ' +
+              'data-id="' + row.id + '" ' +
+              'data-label="' + window.escapeHtml((row.day_name || '') + ' (' + (row.window_label || '') + ')') + '" ' +
+              'data-store-name="' + window.escapeHtml(row.store_name || '') + '" ' +
+              'title="Delete Pick-up Schedule">' +
+              '<i class="fa fa-trash"></i></button>'
+            ) : '';
+
+            if (!editBtn && !deleteBtn) {
+              return '<span class="text-muted small">—</span>';
+            }
+            return '<div class="server-dt-actions justify-content-center">' + editBtn + deleteBtn + '</div>';
+          }
+        }
+      ];
+
+      const filterSelectors = {
+        day_filter: '#dtPickupDay',
+        status_filter: '#dtPickupStatus'
+      };
+      if (showMultiStore) {
+        filterSelectors.store_filter = '#dtPickupStore';
+      }
+
+      window.pickupSettingsTable = window.initServerDataTable('#server_pickup_settings_table', {
+        ajaxUrl: '/tool/pickup-settings/data',
+        columns: columns,
+        searchInput: '#dtPickupSearch',
+        pageLengthSelect: '#dtPickupPageLength',
+        filterSelectors: filterSelectors,
+        order: [],
+        language: {
+          emptyTable: 'No pick-up schedules configured yet. Click "Add Pick-up Schedule" to create one.'
+        }
+      });
+
+      // Reset Add modal to sensible defaults each time it opens
+      $('#addPickupSettingModal').on('show.bs.modal', function () {
+        clearInlineAlert($('#add_ps_error'));
+        $('#add_ps_day').val('1');
+        $('#add_ps_start_time').val('08:00');
+        $('#add_ps_end_time').val('18:00');
+        $('#add_ps_status').prop('checked', true);
+        if ($('#add_ps_store_id').length) {
+          const activeFilterStore = $('#dtPickupStore').val();
+          if (activeFilterStore && activeFilterStore !== 'all') {
+            $('#add_ps_store_id').val(activeFilterStore);
+          } else if (defaultStoreId) {
+            $('#add_ps_store_id').val(defaultStoreId);
+          }
+        }
+      });
+
+      // Add Form AJAX submission
+      $('#add_pickup_setting_form').on('submit', function (e) {
+        e.preventDefault();
+        const $err = $('#add_ps_error');
+        clearInlineAlert($err);
+
+        const startTime = $('#add_ps_start_time').val();
+        const endTime = $('#add_ps_end_time').val();
+        const startMin = parseTimeToMins(startTime);
+        const endMin = parseTimeToMins(endTime);
+
+        if (startMin === null || endMin === null || endMin <= startMin) {
+          showInlineAlert($err, 'End time must be later than start time.');
+          return false;
+        }
+
+        const payload = {
+          day_of_week: $('#add_ps_day').val(),
+          start_time: startTime,
+          end_time: endTime,
+          status: $('#add_ps_status').is(':checked') ? '1' : '0'
+        };
+        if ($('#add_ps_store_id').length) {
+          payload.store_id = $('#add_ps_store_id').val();
+        }
+
+        const $btn = $('#btn_submit_add_ps');
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: '/tool/pickup-settings/create',
+          type: 'POST',
+          data: payload,
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('addPickupSettingModal');
+              const modalInst = bootstrap.Modal.getInstance(modalEl);
+              if (modalInst) modalInst.hide();
+              notifySuccess(res.message || 'Pick-up schedule added successfully.');
+              if (window.pickupSettingsTable) {
+                window.pickupSettingsTable.ajax.reload(null, false);
+              }
+            } else {
+              showInlineAlert($err, (res && res.message) || 'Failed to add pick-up schedule.');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to add pick-up schedule.';
+            showInlineAlert($err, msg);
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // Dual-bind Edit Modal population (click + show.bs.modal)
+      function populateEditPickupModal($btn) {
+        if (!$btn || !$btn.length) return;
+        clearInlineAlert($('#edit_ps_error'));
+
+        const id = String($btn.attr('data-id') || '').trim();
+        const storeId = String($btn.attr('data-store-id') || '').trim();
+        const day = String($btn.attr('data-day') || '').trim();
+        const start = String($btn.attr('data-start') || '').trim();
+        const end = String($btn.attr('data-end') || '').trim();
+        const status = String($btn.attr('data-status') || '1').trim();
+
+        $('#edit_pickup_setting_form').attr('action', id ? ('/tool/pickup-settings/update/' + id) : '');
+        if ($('#edit_ps_store_id').length && storeId) {
+          $('#edit_ps_store_id').val(storeId);
+        }
+        $('#edit_ps_day').val(day);
+        $('#edit_ps_start_time').val(start);
+        $('#edit_ps_end_time').val(end);
+        $('#edit_ps_status').prop('checked', status === '1');
+      }
+
+      $(document).on('click', '.btn-edit-pickup-setting', function () {
+        populateEditPickupModal($(this));
+      });
+
+      $('#editPickupSettingModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const $btn = $(e.relatedTarget).closest('.btn-edit-pickup-setting, [data-bs-toggle="modal"], a, button');
+          populateEditPickupModal($btn);
+        }
+      });
+
+      // Edit Form AJAX submission with explicit destination guard
+      $('#edit_pickup_setting_form').on('submit', function (e) {
+        e.preventDefault();
+        const $err = $('#edit_ps_error');
+        clearInlineAlert($err);
+
+        const actionUrl = $(this).attr('action');
+        if (!actionUrl || actionUrl === '' || actionUrl.endsWith('/') || actionUrl.includes('undefined')) {
+          showInlineAlert($err, 'Invalid destination: please close and re-open the edit dialog.');
+          return false;
+        }
+
+        const startTime = $('#edit_ps_start_time').val();
+        const endTime = $('#edit_ps_end_time').val();
+        const startMin = parseTimeToMins(startTime);
+        const endMin = parseTimeToMins(endTime);
+
+        if (startMin === null || endMin === null || endMin <= startMin) {
+          showInlineAlert($err, 'End time must be later than start time.');
+          return false;
+        }
+
+        const payload = {
+          day_of_week: $('#edit_ps_day').val(),
+          start_time: startTime,
+          end_time: endTime,
+          status: $('#edit_ps_status').is(':checked') ? '1' : '0'
+        };
+        if ($('#edit_ps_store_id').length) {
+          payload.store_id = $('#edit_ps_store_id').val();
+        }
+
+        const $btn = $('#btn_submit_edit_ps');
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: actionUrl,
+          type: 'POST',
+          data: payload,
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('editPickupSettingModal');
+              const modalInst = bootstrap.Modal.getInstance(modalEl);
+              if (modalInst) modalInst.hide();
+              notifySuccess(res.message || 'Pick-up schedule updated successfully.');
+              if (window.pickupSettingsTable) {
+                window.pickupSettingsTable.ajax.reload(null, false);
+              }
+            } else {
+              showInlineAlert($err, (res && res.message) || 'Failed to update pick-up schedule.');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to update pick-up schedule.';
+            showInlineAlert($err, msg);
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // Dual-bind Delete Modal population (click + show.bs.modal)
+      function populateDeletePickupModal($btn) {
+        if (!$btn || !$btn.length) return;
+        clearInlineAlert($('#delete_ps_error'));
+
+        const id = String($btn.attr('data-id') || '').trim();
+        const label = $btn.attr('data-label') || '';
+        const storeName = $btn.attr('data-store-name') || '';
+
+        $('#delete_ps_id').val(id);
+        $('#delete_ps_label').text(label);
+        if (showMultiStore && storeName) {
+          $('#delete_ps_store_label').text('Store: ' + storeName).removeClass('d-none');
+        } else {
+          $('#delete_ps_store_label').text('').addClass('d-none');
+        }
+      }
+
+      $(document).on('click', '.btn-delete-pickup-setting', function () {
+        populateDeletePickupModal($(this));
+      });
+
+      $('#deletePickupSettingModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const $btn = $(e.relatedTarget).closest('.btn-delete-pickup-setting, [data-bs-toggle="modal"], a, button');
+          populateDeletePickupModal($btn);
+        }
+      });
+
+      $('#btn_confirm_delete_ps').on('click', function () {
+        const $err = $('#delete_ps_error');
+        clearInlineAlert($err);
+
+        const id = String($('#delete_ps_id').val() || '').trim();
+        if (!id || id === 'undefined') {
+          showInlineAlert($err, 'Invalid schedule ID. Please close and try again.');
+          return;
+        }
+
+        const $btn = $(this);
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: '/tool/pickup-settings/delete/' + id,
+          type: 'POST',
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('deletePickupSettingModal');
+              const modalInst = bootstrap.Modal.getInstance(modalEl);
+              if (modalInst) modalInst.hide();
+              notifySuccess(res.message || 'Pick-up schedule deleted successfully.');
+              if (window.pickupSettingsTable) {
+                window.pickupSettingsTable.ajax.reload(null, false);
+              }
+            } else {
+              showInlineAlert($err, (res && res.message) || 'Failed to delete pick-up schedule.');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to delete pick-up schedule.';
+            showInlineAlert($err, msg);
+            notifyError(msg);
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+    });
+  </script>
+</body>
+
+</html>

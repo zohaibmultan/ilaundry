@@ -7,6 +7,7 @@ const nodemailer = require("nodemailer");
 const sendNotification = require("../middelwer/send");
 const { DataFind, DataInsert, DataUpdate } = require("../middelwer/databaseQurey");
 const { conn } = require("../middelwer/db");
+const { ensureStoreWhatsappColumn } = require("../middelwer/customerPortalHelper");
 
 let tableVerified = false;
 const openWaSessionUuidCache = new Map();
@@ -276,7 +277,7 @@ async function resolveCustomerCommunicationPreference(customerObjOrId) {
  * Supported Dynamic Template Variables (Merge Tags)
  */
 const TEMPLATE_VARIABLES = [
-  { tag: "{customer_name}", label: "Customer Name", sample: "John Smith" },
+  { tag: "{customer_name}", label: "Customer Name", sample: "Ahmad, Zohaib" },
   { tag: "{order_id}", label: "Order Number", sample: "ORD-1024" },
   { tag: "{store_name}", label: "Store Name", sample: "Green Process" },
   { tag: "{store_phone}", label: "Store Phone", sample: "(718) 555-0199" },
@@ -1013,8 +1014,25 @@ function formatCustomerDisplayName(cust) {
   if (!cust) return "Valued Customer";
   const lName = (cust.last_name || "").trim();
   const fName = (cust.first_name || "").trim();
-  if (fName && lName) return `${fName} ${lName}`;
-  return (cust.name || fName || lName || "Valued Customer").trim();
+  if (lName && fName) return `${lName}, ${fName}`;
+  const rawName = (cust.name || "").trim();
+  if (rawName) {
+    if (rawName.includes(",")) {
+      const parts = rawName.split(",");
+      const pLast = parts[0].trim();
+      const pFirst = parts.slice(1).join(",").trim();
+      if (pLast && pFirst) return `${pLast}, ${pFirst}`;
+      return pLast || pFirst || "Valued Customer";
+    }
+    const tokens = rawName.split(/\s+/).filter(Boolean);
+    if (tokens.length >= 2) {
+      const pFirst = tokens[0];
+      const pLast = tokens.slice(1).join(" ");
+      return `${pLast}, ${pFirst}`;
+    }
+    return rawName;
+  }
+  return lName || fName || "Valued Customer";
 }
 
 function formatDateTimeReadable(val, dateOnly = false) {
@@ -1033,6 +1051,25 @@ function formatDateTimeReadable(val, dateOnly = false) {
     hour12: true
   });
   return `${datePart} at ${timePart}`;
+}
+
+function formatOrderPickupDisplay(order, fallback = "TBD") {
+  if (!order) return fallback;
+  const rawDt = order.pickup_date || order.order_date;
+  const cleanWin = order.pickup_time_window ? String(order.pickup_time_window).trim() : "";
+  if (cleanWin) {
+    if (!rawDt) return cleanWin;
+    const d = new Date(rawDt);
+    if (isNaN(d.getTime())) return `${rawDt} (${cleanWin})`;
+    const dateWithDay = d.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    return `${dateWithDay} (${cleanWin})`;
+  }
+  return rawDt ? formatDateTimeReadable(rawDt) : fallback;
 }
 
 function isRouteDeliveryOrderType(orderType) {
@@ -1090,9 +1127,11 @@ function isRoutePickupOrderType(orderType) {
  */
 async function resolveSmtpConfig(storeId) {
   if (storeId && storeId != "0") {
-    const storeMail = await DataFind(`SELECT * FROM tbl_email WHERE store_id = '${storeId}' AND host IS NOT NULL AND host != '' LIMIT 1`);
+    const storeMail = await DataFind(`SELECT * FROM tbl_email WHERE store_id = '${storeId}' AND host IS NOT NULL AND host != '' ORDER BY id DESC LIMIT 1`);
     if (storeMail && storeMail.length > 0) return storeMail[0];
   }
+  const globalMail = await DataFind(`SELECT * FROM tbl_email WHERE (store_id = '0' OR store_id = 0) AND host IS NOT NULL AND host != '' ORDER BY id DESC LIMIT 1`);
+  if (globalMail && globalMail.length > 0) return globalMail[0];
   const fallbackMail = await DataFind(`SELECT * FROM tbl_email WHERE host IS NOT NULL AND host != '' ORDER BY id ASC LIMIT 1`);
   return fallbackMail && fallbackMail.length > 0 ? fallbackMail[0] : null;
 }
@@ -1227,7 +1266,7 @@ async function openWaRequest(cfg, apiPath, options = {}) {
     const res = await fetch(`${cleanBase}${apiPath}`, {
       method: options.method || "GET",
       headers: {
-        "Content-Type": "application/json",
+        "Content-Type": "application/json; charset=utf-8",
         "X-API-Key": cleanKey,
         ...(options.headers || {})
       },
@@ -1628,7 +1667,7 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
   const balanceDue = order ? `${sym}${parseFloat(order.balance_amount || 0).toFixed(2)}` : `${sym}0.00`;
   const readyDateStr = order ? formatDateTimeReadable(order.ready_date || order.delivery_date) : "TBD";
   const deliveryDateStr = order ? formatDateTimeReadable(order.delivery_date || order.ready_date) : "TBD";
-  const pickupDateStr = order ? formatDateTimeReadable(order.pickup_date || order.order_date) : "TBD";
+  const pickupDateStr = formatOrderPickupDisplay(order, "TBD");
 
   let totalPieces = 0;
   if (Array.isArray(items) && items.length > 0) {
@@ -2145,7 +2184,7 @@ async function dispatchCustomerNotification({
     if (shouldSendEmail) {
       if (targetEmail !== "") {
         const smtp = await resolveSmtpConfig(effectiveStoreId);
-        if (smtp && smtp.host && smtp.port && smtp.username && smtp.password && smtp.frommail) {
+        if (smtp && smtp.host && smtp.port && smtp.username && smtp.password && smtp.frommail && String(smtp.status) !== "0") {
           try {
             const port = Number(smtp.port) || 465;
             const transporter = nodemailer.createTransport({
@@ -2214,7 +2253,7 @@ async function dispatchCustomerNotification({
             if (forceEmail) throw emailErr;
           }
         } else {
-          const cfgErr = "SMTP mail server is not configured yet. Please configure Mail Settings first.";
+          const cfgErr = "SMTP mail server is not configured yet. Please configure Email (SMTP) Settings in Notification Settings first.";
           await recordCommunicationLog({
             storeId: effectiveStoreId,
             orderId: orderObj ? orderObj.id : (orderId || null),
@@ -2524,7 +2563,7 @@ async function sendTestNotification({ storeId = 0, channel = "email", recipient 
     if (!smtp || !smtp.host || !smtp.username || !smtp.password || !smtp.frommail) {
       return {
         success: false,
-        message: "SMTP mail server is not configured yet. Please configure Mail Settings first."
+        message: "SMTP mail server is not configured yet. Please configure Email (SMTP) Settings in Notification Settings first."
       };
     }
 
@@ -2822,7 +2861,7 @@ function formatWhatsAppPickupAcceptedMessage({ order, customer, store, master })
   const custName = formatCustomerDisplayName(customer);
   const orderCode = order ? (order.order_id || order.id) : "";
   const orderType = order && order.order_type ? order.order_type : "Pick-up & Delivery";
-  const pickupDateStr = order ? formatDateTimeReadable(order.pickup_date || order.order_date) : "Scheduled";
+  const pickupDateStr = formatOrderPickupDisplay(order, "Scheduled");
   const readyDateStr = order && (order.ready_date || order.delivery_date) ? formatDateTimeReadable(order.ready_date || order.delivery_date) : "TBD";
   const pickupAddress = (order && order.pickup_address && String(order.pickup_address).trim())
     ? String(order.pickup_address).trim()
@@ -2859,6 +2898,405 @@ function formatWhatsAppPickupAcceptedMessage({ order, customer, store, master })
   return lines.join("\n");
 }
 
+/**
+ * Build a WhatsApp click-to-chat URL using api.whatsapp.com/send directly.
+ * Note: wa.me's 302 redirect corrupts UTF-8 emojis into U+FFFD () in the redirected text param;
+ * api.whatsapp.com/send preserves full UTF-8 emojis for WhatsApp Web, Desktop, and Mobile.
+ */
+function buildWhatsAppSendUrl(waNumber, message) {
+  const cleanNum = String(waNumber || "").replace(/\D/g, "");
+  if (!cleanNum) return "";
+  return `https://api.whatsapp.com/send?phone=${cleanNum}&text=${encodeURIComponent(String(message || ""))}`;
+}
+
+function escapeHtmlEmail(str) {
+  return String(str === null || str === undefined ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Format structured WhatsApp alert sent via Open-WA API to the store's WhatsApp number
+ * when a customer submits a new pick-up request.
+ */
+function formatStorePickupRequestWhatsAppMessage({
+  orderCode = "",
+  orderType = "Pick-up • Delivery",
+  pickupDate = null,
+  readyDate = null,
+  pickupAddress = "",
+  note = "",
+  customer = null,
+  store = null,
+  master = null,
+}) {
+  const storeName = (store && store.name)
+    ? String(store.name).trim()
+    : ((master && master.app_name) ? String(master.app_name).trim() : "Green Process");
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "N/A";
+  const pickupDateStr = pickupDate ? formatDateTimeReadable(pickupDate) : "Scheduled";
+  const readyDateStr = readyDate ? formatDateTimeReadable(readyDate) : "TBD";
+  const cleanAddress = String(pickupAddress || "").trim();
+  const cleanNote = String(note || "").trim();
+
+  const lines = [
+    `🚚 *NEW PICK-UP REQUEST RECEIVED*`,
+    `*${storeName}*`,
+    `--------------------------------`,
+    `📋 *Request #:* #${orderCode}`,
+    `👤 *Customer:* ${custName}`,
+    `📞 *Customer Phone:* ${custPhone}`,
+    `🏷️ *Service Type:* ${orderType}`,
+    `📅 *Requested Pick-up:* ${pickupDateStr}`,
+  ];
+
+  if (cleanAddress) {
+    lines.push(`📍 *Pick-up Address:* ${cleanAddress}`);
+  }
+  lines.push(`⏰ *Est. Ready Target:* ${readyDateStr}`);
+  if (cleanNote) {
+    lines.push(`📝 *Customer Note:* ${cleanNote}`);
+  }
+  lines.push(`--------------------------------`);
+  lines.push(`Please review and accept this request in *Pick-up Requests*.`);
+
+  return lines.join("\n");
+}
+
+/**
+ * Build HTML email body sent to the store's email address when a customer submits a new pick-up request.
+ */
+function buildStorePickupRequestEmailHtml({
+  storeName,
+  orderCode,
+  orderType,
+  pickupDateStr,
+  readyDateStr,
+  pickupAddress,
+  note,
+  custName,
+  custPhone,
+  custEmail,
+}) {
+  const rows = [
+    ["Request #", `#${orderCode}`],
+    ["Customer", custName],
+    ["Customer Phone", custPhone || "N/A"],
+    ["Customer Email", custEmail || "N/A"],
+    ["Service Type", orderType || "Pick-up • Delivery"],
+    ["Requested Pick-up", pickupDateStr || "Scheduled"],
+    ["Pick-up Address", pickupAddress || "N/A"],
+    ["Est. Ready Target", readyDateStr || "TBD"],
+  ];
+  if (note) {
+    rows.push(["Customer Note", note]);
+  }
+
+  const rowsHtml = rows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#475569;font-weight:600;width:38%;vertical-align:top;">${escapeHtmlEmail(label)}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:top;">${escapeHtmlEmail(val)}</td>
+        </tr>`
+    )
+    .join("");
+
+  return `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:24px;">
+      <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#026002;color:#ffffff;padding:20px 24px;">
+          <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;opacity:0.9;">${escapeHtmlEmail(storeName)}</div>
+          <h2 style="margin:6px 0 0;font-size:20px;line-height:1.3;">New Pick-up Request #${escapeHtmlEmail(orderCode)}</h2>
+        </div>
+        <div style="padding:20px 24px;">
+          <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.6;">
+            A customer has submitted a new pick-up request through the portal. Please review and accept it from <strong>Pick-up Requests</strong>.
+          </p>
+          <table style="width:100%;border-collapse:collapse;font-size:14px;border:1px solid #e2e8f0;border-radius:8px;">
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div style="background:#f1f5f9;padding:14px 24px;color:#64748b;font-size:12px;text-align:center;">
+          Automated store alert from ${escapeHtmlEmail(storeName)}
+        </div>
+      </div>
+    </div>`;
+}
+
+/**
+ * Dispatches operational alerts to the store when a customer submits a new pick-up request:
+ * 1) Open-WA WhatsApp text message to `tbl_store.whatsapp_number` (when configured)
+ * 2) Email notification via SMTP to `tbl_store.store_email` (when configured)
+ */
+async function notifyStoreOfNewPickupRequest({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  customer = null,
+  orderId = null,
+  orderCode = "",
+  orderType = "Pick-up • Delivery",
+  pickupDate = null,
+  readyDate = null,
+  pickupAddress = "",
+  note = "",
+}) {
+  await ensureStoreWhatsappColumn();
+
+  const effectiveStoreId = Number(storeId || (storeObj && storeObj.id) || 0) || 0;
+  let fullStore = storeObj;
+  if (effectiveStoreId > 0 && (!fullStore || fullStore.whatsapp_number === undefined || fullStore.openwa_base_url === undefined)) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = ${effectiveStoreId} LIMIT 1`);
+    if (sRows && sRows.length > 0) {
+      fullStore = sRows[0];
+    }
+  }
+
+  let master = masterObj;
+  if (!master) {
+    const mRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    master = (mRows && mRows.length > 0) ? mRows[0] : {};
+  }
+
+  const storeName = (fullStore && fullStore.name)
+    ? String(fullStore.name).trim()
+    : ((master && master.app_name) ? String(master.app_name).trim() : "Green Process");
+  const cleanOrderCode = String(orderCode || orderId || "").trim();
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const custEmail = customer && customer.email ? String(customer.email).trim() : "";
+  const pickupDateStr = pickupDate ? formatDateTimeReadable(pickupDate) : "Scheduled";
+  const readyDateStr = readyDate ? formatDateTimeReadable(readyDate) : "TBD";
+  const cleanAddress = String(pickupAddress || "").trim();
+  const cleanNote = String(note || "").trim();
+
+  const waText = formatStorePickupRequestWhatsAppMessage({
+    orderCode: cleanOrderCode,
+    orderType,
+    pickupDate,
+    readyDate,
+    pickupAddress: cleanAddress,
+    note: cleanNote,
+    customer,
+    store: fullStore,
+    master,
+  });
+
+  const emailSubject = `New Pick-up Request #${cleanOrderCode} - ${custName}`;
+  const emailHtml = buildStorePickupRequestEmailHtml({
+    storeName,
+    orderCode: cleanOrderCode,
+    orderType,
+    pickupDateStr,
+    readyDateStr,
+    pickupAddress: cleanAddress,
+    note: cleanNote,
+    custName,
+    custPhone,
+    custEmail,
+  });
+
+  const result = {
+    whatsappSent: false,
+    whatsappSkipped: false,
+    whatsappError: null,
+    whatsappMessageId: null,
+    emailSent: false,
+    emailSkipped: false,
+    emailError: null,
+  };
+
+  // 1. Store WhatsApp alert via Open-WA API (if optional store whatsapp_number is set)
+  const sendWaTask = async () => {
+    const storeWaNumber = fullStore && fullStore.whatsapp_number ? String(fullStore.whatsapp_number).trim() : "";
+    if (!storeWaNumber) {
+      result.whatsappSkipped = true;
+      return;
+    }
+
+    try {
+      const waRes = await sendOpenWaTextMessage({
+        storeId: effectiveStoreId,
+        storeObj: fullStore,
+        masterObj: master,
+        recipientPhone: storeWaNumber,
+        text: waText,
+      });
+
+      if (waRes && waRes.success) {
+        result.whatsappSent = true;
+        result.whatsappMessageId = waRes.messageId || null;
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId,
+          orderCode: cleanOrderCode,
+          customerId: customer ? customer.id : null,
+          customerName: custName,
+          eventKey: "store_pickup_request_alert",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: storeWaNumber,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "sent",
+          provider: "openwa",
+          providerMessageId: waRes.messageId || null,
+          triggeredBy: "Customer Portal",
+          sourcePage: "customer_portal",
+        });
+      } else {
+        result.whatsappError = (waRes && waRes.message) || "Open-WA failed to send store WhatsApp alert.";
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId,
+          orderCode: cleanOrderCode,
+          customerId: customer ? customer.id : null,
+          customerName: custName,
+          eventKey: "store_pickup_request_alert",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: storeWaNumber,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "failed",
+          provider: "openwa",
+          errorMessage: result.whatsappError,
+          triggeredBy: "Customer Portal",
+          sourcePage: "customer_portal",
+        });
+      }
+    } catch (waErr) {
+      result.whatsappError = waErr.message || "Unexpected error sending store WhatsApp alert.";
+      console.error("[NotificationService] Store pickup WhatsApp alert error:", result.whatsappError);
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_pickup_request_alert",
+        channel: "whatsapp",
+        dispatchMode: "auto",
+        recipient: storeWaNumber,
+        subject: emailSubject,
+        status: "failed",
+        provider: "openwa",
+        errorMessage: result.whatsappError,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+    }
+  };
+
+  // 2. Store Email alert via SMTP (to tbl_store.store_email)
+  const sendEmailTask = async () => {
+    const storeEmail = fullStore && fullStore.store_email ? String(fullStore.store_email).trim() : "";
+    if (!storeEmail) {
+      result.emailSkipped = true;
+      return;
+    }
+
+    const smtp = await resolveSmtpConfig(effectiveStoreId);
+    if (!smtp || !smtp.host || !smtp.port || !smtp.username || !smtp.password || !smtp.frommail || String(smtp.status) === "0") {
+      result.emailError = (smtp && String(smtp.status) === "0")
+        ? "SMTP mail server is currently paused in Notification Settings."
+        : "SMTP mail server is not configured.";
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_pickup_request_alert",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: storeEmail,
+        subject: emailSubject,
+        status: "failed",
+        provider: "smtp",
+        errorMessage: result.emailError,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+      return;
+    }
+
+    try {
+      const port = Number(smtp.port) || 465;
+      const transporter = nodemailer.createTransport({
+        host: smtp.host,
+        port,
+        secure: port === 465,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: {
+          user: smtp.username,
+          pass: smtp.password,
+        },
+        tls: {
+          rejectUnauthorized: false,
+        },
+      });
+      const senderName = storeName.replace(/"/g, "'");
+      await transporter.sendMail({
+        from: `"${senderName}" <${smtp.frommail}>`,
+        replyTo: custEmail || smtp.frommail,
+        to: storeEmail,
+        subject: emailSubject,
+        text: waText,
+        html: emailHtml,
+      });
+      result.emailSent = true;
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_pickup_request_alert",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: storeEmail,
+        subject: emailSubject,
+        messagePreview: waText,
+        status: "sent",
+        provider: "smtp",
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+    } catch (emailErr) {
+      result.emailError = emailErr.message || "Failed to send store pickup request email.";
+      console.error("[NotificationService] Store pickup email alert error:", result.emailError);
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_pickup_request_alert",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: storeEmail,
+        subject: emailSubject,
+        status: "failed",
+        provider: "smtp",
+        errorMessage: result.emailError,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+    }
+  };
+
+  await Promise.allSettled([sendWaTask(), sendEmailTask()]);
+  return result;
+}
+
 module.exports = {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
@@ -2884,7 +3322,11 @@ module.exports = {
   sendOpenWaTextMessage,
   formatWhatsAppInvoiceMessage,
   formatWhatsAppPickupAcceptedMessage,
+  formatStorePickupRequestWhatsAppMessage,
+  formatCustomerDisplayName,
+  notifyStoreOfNewPickupRequest,
   formatWhatsAppNumber,
+  buildWhatsAppSendUrl,
   isRouteDeliveryOrderType,
   isRoutePickupOrderType,
   ensureCommunicationLogsTable,

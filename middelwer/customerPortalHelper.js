@@ -6,6 +6,26 @@ const ORDER_STATUS_SUBMITTED = 9;
 const ORDER_STATUS_ACCEPTED = 10;
 
 let pickupAddressSchemaVerified = false;
+let storeWhatsappColumnVerified = false;
+
+/**
+ * Ensures tbl_store has the optional whatsapp_number column for store WhatsApp alerts.
+ */
+async function ensureStoreWhatsappColumn() {
+  if (storeWhatsappColumnVerified) return;
+  try {
+    const promiseConn = conn.promise();
+    const [cols] = await promiseConn.query("SHOW COLUMNS FROM tbl_store LIKE 'whatsapp_number'");
+    if (!cols || cols.length === 0) {
+      await promiseConn.query(
+        "ALTER TABLE tbl_store ADD COLUMN whatsapp_number VARCHAR(50) NULL DEFAULT NULL AFTER mobile_number"
+      );
+    }
+    storeWhatsappColumnVerified = true;
+  } catch (err) {
+    console.error("Warning: ensureStoreWhatsappColumn failed:", err.message);
+  }
+}
 
 /**
  * Ensures tbl_order has the optional pickup_address column for customer route requests,
@@ -16,10 +36,24 @@ async function ensurePickupAddressSchema() {
   try {
     const promiseConn = conn.promise();
     const [cols] = await promiseConn.query("SHOW COLUMNS FROM tbl_order");
-    if (!cols.some((c) => c.Field === "pickup_address")) {
+    const colNames = new Set((cols || []).map((c) => c.Field));
+    if (!colNames.has("pickup_address")) {
       await promiseConn.query(
         "ALTER TABLE tbl_order ADD COLUMN pickup_address VARCHAR(255) NULL DEFAULT NULL AFTER pickup_date"
       );
+      colNames.add("pickup_address");
+    }
+    if (!colNames.has("pickup_setting_id")) {
+      await promiseConn.query(
+        "ALTER TABLE tbl_order ADD COLUMN pickup_setting_id INT NULL DEFAULT NULL AFTER pickup_address"
+      );
+      colNames.add("pickup_setting_id");
+    }
+    if (!colNames.has("pickup_time_window")) {
+      await promiseConn.query(
+        "ALTER TABLE tbl_order ADD COLUMN pickup_time_window VARCHAR(50) NULL DEFAULT NULL AFTER pickup_setting_id"
+      );
+      colNames.add("pickup_time_window");
     }
 
     const [statusRows] = await promiseConn.query(
@@ -181,6 +215,28 @@ function formatHumanDateTime(dt) {
 }
 
 /**
+ * Formats a pick-up Date/timestamp together with an optional time window label.
+ * Example: 'Fri, Dec 18, 2026 (8:00 AM – 6:00 PM)'.
+ * Falls back to formatHumanDateTime(dt) when pickupTimeWindow is empty.
+ */
+function formatPickupDateWithWindow(dt, pickupTimeWindow) {
+  const cleanWindow = pickupTimeWindow ? String(pickupTimeWindow).trim() : "";
+  if (!cleanWindow) {
+    return formatHumanDateTime(dt);
+  }
+  if (!dt) return cleanWindow;
+  const d = dt instanceof Date ? dt : new Date(dt);
+  if (isNaN(d.getTime())) return cleanWindow;
+  const dateWithDay = d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return `${dateWithDay} (${cleanWindow})`;
+}
+
+/**
  * Combines customer profile address fields into a single line.
  */
 function formatCustomerProfileAddress(customer) {
@@ -206,6 +262,7 @@ function formatCustomerName(customer) {
  * Resolves customer record and active assigned store record.
  */
 async function resolveCustomerStoreContext(customerId, fallbackStoreId = null) {
+  await ensureStoreWhatsappColumn();
   const custRows = await DataFind(
     `SELECT id, name, first_name, last_name, number, email, address, city, state, zipcode, store_ID, reffstore, customer_type, memo, img
      FROM tbl_customer
@@ -229,7 +286,7 @@ async function resolveCustomerStoreContext(customerId, fallbackStoreId = null) {
 
   let storeRows = resolvedStoreId
     ? await DataFind(
-        `SELECT id, name, mobile_number, store_email, address, city, state, zipcode, tax_percent, order_prefix
+        `SELECT id, name, mobile_number, whatsapp_number, store_email, address, city, state, zipcode, tax_percent, order_prefix
          FROM tbl_store
          WHERE id = ? AND delete_flage = 0
          LIMIT 1`,
@@ -239,7 +296,7 @@ async function resolveCustomerStoreContext(customerId, fallbackStoreId = null) {
 
   if (!storeRows || storeRows.length === 0) {
     storeRows = await DataFind(
-      `SELECT id, name, mobile_number, store_email, address, city, state, zipcode, tax_percent, order_prefix
+      `SELECT id, name, mobile_number, whatsapp_number, store_email, address, city, state, zipcode, tax_percent, order_prefix
        FROM tbl_store
        WHERE status = 1 AND delete_flage = 0
        ORDER BY id ASC
@@ -557,7 +614,7 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
       pickupDateIso: extractLocalDateIso(ord.pickup_date),
       pickupTimeIso: extractLocalTimeIso(ord.pickup_date) || "10:00",
       formattedOrderDate: formatHumanDate(ord.order_date),
-      formattedPickupDateTime: formatHumanDateTime(ord.pickup_date),
+      formattedPickupDateTime: formatPickupDateWithWindow(ord.pickup_date, ord.pickup_time_window),
       formattedReadyDateTime: formatHumanDateTime(ord.ready_date || ord.delivery_date),
       formattedDeliveryDateTime: formatHumanDateTime(ord.delivery_date),
       formattedPickedUpAt: formatHumanDateTime(ord.picked_up_at),
@@ -583,6 +640,7 @@ module.exports = {
   ORDER_STATUS_SUBMITTED,
   ORDER_STATUS_ACCEPTED,
   ensurePickupAddressSchema,
+  ensureStoreWhatsappColumn,
   truncateText,
   normalizeCustomerOrderType,
   parseCustomerPickupDateTime,
@@ -590,6 +648,7 @@ module.exports = {
   extractLocalTimeIso,
   formatHumanDate,
   formatHumanDateTime,
+  formatPickupDateWithWindow,
   formatCustomerProfileAddress,
   formatCustomerName,
   resolveCustomerStoreContext,

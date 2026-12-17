@@ -14,12 +14,22 @@ var {
 } = require("../middelwer/databaseQurey");
 
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
+const { mySqlQury } = require("../middelwer/db");
 const { invalidateMultiLanguageCache } = require("../middelwer/language");
+const {
+  PICKUP_DAYS,
+  TIME_SLOTS,
+  formatTime12h,
+  validatePickupWindow,
+  ensurePickupSettingsSchema,
+  findConflictingPickupSlot,
+} = require("../middelwer/pickupSettingsHelper");
 const {
   getStoreCloneSummary,
   cloneStoreSetupData,
   formatCloneSummaryMessage,
 } = require("../middelwer/storeCloneHelper");
+const { ensureStoreWhatsappColumn } = require("../middelwer/customerPortalHelper");
 const {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
@@ -85,6 +95,7 @@ function buildRoleCopyFields(roleRow, fallbacks = {}) {
     all_staff_records: r.all_staff_records || fallbacks.all_staff_records || "",
     customer_credentials: r.customer_credentials || fallbacks.customer_credentials || "",
     pickup_requests: r.pickup_requests || fallbacks.pickup_requests || "",
+    pickup_settings: r.pickup_settings || fallbacks.pickup_settings || "",
     racks: r.racks || fallbacks.racks || "",
     route_calendar: r.route_calendar || fallbacks.route_calendar || "",
     pos_price_discount_override: r.pos_price_discount_override || fallbacks.pos_price_discount_override || "",
@@ -287,6 +298,7 @@ router.post("/addroll", auth, async (req, res) => {
         all_staff_records,
         customer_credentials,
         pickup_requests,
+        pickup_settings,
         racks,
         route_calendar,
         pos_price_discount_override,
@@ -321,6 +333,7 @@ router.post("/addroll", auth, async (req, res) => {
       all_staff_records = normalizePermValue(all_staff_records);
       customer_credentials = normalizePermValue(customer_credentials);
       pickup_requests = normalizePermValue(pickup_requests);
+      pickup_settings = normalizePermValue(pickup_settings);
       racks = normalizePermValue(racks);
       route_calendar = normalizePermValue(route_calendar);
       pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -334,8 +347,8 @@ router.post("/addroll", auth, async (req, res) => {
 
       const newroll = await DataInsert(
         `tbl_roll`,
-        `roll, rollType, customers,orders,  expense, service, reports, tools,  mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, roll_status, delet_flage`,
-        `'${String(name || "").replace(/'/g, "\\'")}','${safeRollType}','${customers}','${orders}','${expense}','${service}','${reports}','${tools}','${mail}','${master}','${sms}','${staff}','${pos}','${rollname}','${accountname}','${couponname}','${branch_n_store}','${master_setting}','${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}', '${all_staff_records}', '${customer_credentials}', '${pickup_requests}', '${racks}', '${route_calendar}', '${pos_price_discount_override}', '${order_payment_collect}', '${financial_reports}', 'active', 0`,
+        `roll, rollType, customers,orders,  expense, service, reports, tools,  mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, roll_status, delet_flage`,
+        `'${String(name || "").replace(/'/g, "\\'")}','${safeRollType}','${customers}','${orders}','${expense}','${service}','${reports}','${tools}','${mail}','${master}','${sms}','${staff}','${pos}','${rollname}','${accountname}','${couponname}','${branch_n_store}','${master_setting}','${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}', '${all_staff_records}', '${customer_credentials}', '${pickup_requests}', '${pickup_settings}', '${racks}', '${route_calendar}', '${pos_price_discount_override}', '${order_payment_collect}', '${financial_reports}', 'active', 0`,
         req.hostname,
         req.protocol,
       );
@@ -472,6 +485,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
         all_staff_records,
         customer_credentials,
         pickup_requests,
+        pickup_settings,
         racks,
         route_calendar,
         pos_price_discount_override,
@@ -503,6 +517,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
       all_staff_records = normalizePermValue(all_staff_records);
       customer_credentials = normalizePermValue(customer_credentials);
       pickup_requests = normalizePermValue(pickup_requests);
+      pickup_settings = normalizePermValue(pickup_settings);
       racks = normalizePermValue(racks);
       route_calendar = normalizePermValue(route_calendar);
       pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -543,6 +558,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
      all_staff_records='${all_staff_records}',
      customer_credentials='${customer_credentials}',
      pickup_requests='${pickup_requests}',
+     pickup_settings='${pickup_settings}',
      racks='${racks}',
      route_calendar='${route_calendar}',
      pos_price_discount_override='${pos_price_discount_override}',
@@ -571,6 +587,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
 
 router.get("/storesetting", auth, async (req, res) => {
   try {
+    await ensureStoreWhatsappColumn();
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
     if (loginas == 0) {
@@ -669,7 +686,11 @@ router.get("/storesetting", auth, async (req, res) => {
       language: req.language_data,
       language_name: req.language_name,
     });
-  } catch (error) {}
+  } catch (error) {
+    console.error("GET /tool/storesetting error:", error);
+    req.flash("error", "Unable to load store settings.");
+    return res.redirect("/index");
+  }
 });
 
 // branch update by store admin
@@ -679,6 +700,7 @@ router.post(
   upload.single("logo"),
   async (req, res) => {
     try {
+      await ensureStoreWhatsappColumn();
       if (process.env.DISABLE_DB_WRITE === "true") {
         req.flash("error", "For demo purpose we disabled crud operations!!");
         return res.redirect(req.get("Referrer") || "/");
@@ -799,16 +821,12 @@ router.post(
           wDaysSQL = `'${workingDaysStr.replace(/'/g, "\\'")}'`;
         }
 
-        const onesignalAppId = (req.body.onesignal_app_id || "").trim().replace(/'/g, "\\'");
-        const onesignalApiKey = (req.body.onesignal_api_key || "").trim().replace(/'/g, "\\'");
-        const twilioSid = (req.body.twilio_sid || "").trim().replace(/'/g, "\\'");
-        const twilioAuthToken = (req.body.twilio_auth_token || "").trim().replace(/'/g, "\\'");
-        const twilioPhoneNo = (req.body.twilio_phone_no || "").trim().replace(/'/g, "\\'");
-
         const safeContactFName = (contact_first_name || "").trim().replace(/'/g, "\\'");
         const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
         const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
         const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
+        const cleanWhatsappNumber = (req.body.whatsapp_number || "").trim().slice(0, 50);
+        const storeWhatsappSQL = cleanWhatsappNumber ? `'${cleanWhatsappNumber.replace(/'/g, "\\'")}'` : "NULL";
         const safeCountry1 = ((country || "").trim() || "United State").slice(0, 45).replace(/'/g, "\\'");
         const safeDistrict = (district || "").trim().replace(/'/g, "\\'");
         const safeServiceZipcodes1 = normalizeServiceZipcodes(req.body.service_zipcodes, zip_code).replace(/'/g, "\\'");
@@ -831,7 +849,7 @@ router.post(
 
         const storeUpdate = await DataUpdate(
           "tbl_store",
-          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate1}, pos_image_size=${storePosImageSizeSQL}, show_pos_addon_total=${storeShowAddonTotalSQL}, country='${safeCountry1}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes1}', store_email='${store_email}', address='${address}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, onesignal_app_id='${onesignalAppId}', onesignal_api_key='${onesignalApiKey}', twilio_sid='${twilioSid}', twilio_auth_token='${twilioAuthToken}', twilio_phone_no='${twilioPhoneNo}', default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
+          `name='${name}', default_payment_type='${defaultPaymentType}', order_prefix='${safeOrderPrefix}', mobile_number='${number}', whatsapp_number=${storeWhatsappSQL}, username='${username}', password='${haspass}', shop_commission=${commission}, tax_percent=${taxpercent}, override_rate_percent=${safeOverrideRate1}, pos_image_size=${storePosImageSizeSQL}, show_pos_addon_total=${storeShowAddonTotalSQL}, country='${safeCountry1}', state='${state}', city='${city}', district='${safeDistrict}', zipcode='${zip_code}', service_zipcodes='${safeServiceZipcodes1}', store_email='${store_email}', address='${address}', ready_lead_days=${leadDaysSQL}, ready_cutoff_time=${cutoffSQL}, ready_time=${readyTimeSQL}, ready_working_days=${wDaysSQL}, default_customer_enabled=0, contact_first_name='${safeContactFName}', contact_last_name='${safeContactLName}', contact_phone='${safeContactPhone}', contact_email='${safeContactEmail}'`,
           `id=${dataid}`,
           req.hostname,
           req.protocol,
@@ -862,7 +880,9 @@ router.post(
         return res.redirect(req.get("Referrer") || "/");
       }
     } catch (error) {
-      console.log(error);
+      console.error("POST /tool/updatesetting/:id error:", error);
+      req.flash("error", "Unable to save store settings. Please try again.");
+      return res.redirect(req.get("Referrer") || "/tool/storesetting");
     }
   },
 );
@@ -1255,6 +1275,7 @@ router.post(
   upload.single("logo"),
   async (req, res) => {
     try {
+      await ensureStoreWhatsappColumn();
       if (process.env.DISABLE_DB_WRITE === "true") {
         req.flash("error", "For demo purpose we disabled crud operations!!");
         return res.redirect(req.get("Referrer") || "/");
@@ -1366,6 +1387,8 @@ router.post(
         const safeContactLName = (contact_last_name || "").trim().replace(/'/g, "\\'");
         const safeContactPhone = (contact_phone || "").trim().replace(/'/g, "\\'");
         const safeContactEmail = (contact_email || "").trim().replace(/'/g, "\\'");
+        const cleanWhatsappNumber = (req.body.whatsapp_number || "").trim().slice(0, 50);
+        const storeWhatsappSQL = cleanWhatsappNumber ? `'${cleanWhatsappNumber.replace(/'/g, "\\'")}'` : "NULL";
         const safeServiceZipcodes2 = normalizeServiceZipcodes(req.body.service_zipcodes, safeZip).replace(/'/g, "\\'");
 
         // Update only fields managed by the unified form; preserve order_prefix, ready_*, pos_*, and gateway configs intact
@@ -1428,6 +1451,7 @@ router.post(
                 coupon: "read,write,edit,delete",
                 customer_credentials: "edit",
                 pickup_requests: "read,edit",
+                pickup_settings: "read,write,edit,delete",
                 racks: "read,write,edit,delete",
                 route_calendar: "read,edit",
                 pos_price_discount_override: "edit",
@@ -1436,8 +1460,8 @@ router.post(
               });
               const RollAdd = await DataInsert(
                 `tbl_staff_roll`,
-                `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
-                `'${rc.customers}', '${rc.orders}', '${rc.expense}', '${rc.service}', '${rc.reports}', '${rc.tools}', '${rc.mail}', '${rc.master}', '${rc.sms}', '${rc.staff}', '${rc.pos}', '', '${rc.account}', '${rc.coupon}', '', '', '', '${rc.notification_setting}', '${rc.notification_templates}', '${rc.store_setting}', '${rc.printer_setting}', '${rc.all_staff_records}', '${rc.customer_credentials}', '${rc.pickup_requests}', '${rc.racks}', '${rc.route_calendar}', '${rc.pos_price_discount_override}', '${rc.order_payment_collect}', '${rc.financial_reports}', '${RollFind[0].id}', '${adminid[0].admin_id}', '0'`,
+                `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+                `'${rc.customers}', '${rc.orders}', '${rc.expense}', '${rc.service}', '${rc.reports}', '${rc.tools}', '${rc.mail}', '${rc.master}', '${rc.sms}', '${rc.staff}', '${rc.pos}', '', '${rc.account}', '${rc.coupon}', '', '', '', '${rc.notification_setting}', '${rc.notification_templates}', '${rc.store_setting}', '${rc.printer_setting}', '${rc.all_staff_records}', '${rc.customer_credentials}', '${rc.pickup_requests}', '${rc.pickup_settings}', '${rc.racks}', '${rc.route_calendar}', '${rc.pos_price_discount_override}', '${rc.order_payment_collect}', '${rc.financial_reports}', '${RollFind[0].id}', '${adminid[0].admin_id}', '0'`,
                 req.hostname,
                 req.protocol,
               );
@@ -1741,6 +1765,7 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         coupon: "read,write,edit,delete",
         customer_credentials: "edit",
         pickup_requests: "read,edit",
+        pickup_settings: "read,write,edit,delete",
         racks: "read,write,edit,delete",
         route_calendar: "read,edit",
         pos_price_discount_override: "edit",
@@ -1751,8 +1776,8 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
       const RollAdd = await DataInsert(
         `tbl_staff_roll`,
         `customers, orders, expense, service, reports, tools, mail,master, sms, staff, pos, rollaccess, account, coupon,
-                                         branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
-        `'${rcShop.customers}', '${rcShop.orders}', '${rcShop.expense}', '${rcShop.service}', '${rcShop.reports}', '${rcShop.tools}', '${rcShop.mail}','${rcShop.master}', '${rcShop.sms}', '${rcShop.staff}', '${rcShop.pos}', '${rcShop.rollaccess}', '${rcShop.account}', '${rcShop.coupon}','${rcShop.branch_n_store}', '${rcShop.master_setting}', '${rcShop.Pay_Out}','${rcShop.notification_setting}','${rcShop.notification_templates}','${rcShop.store_setting}','${rcShop.printer_setting}','${rcShop.all_staff_records}','${rcShop.customer_credentials}','${rcShop.pickup_requests}','${rcShop.racks}','${rcShop.route_calendar}','${rcShop.pos_price_discount_override}','${rcShop.order_payment_collect}','${rcShop.financial_reports}','${RollFind[0].id}','${newid}','0'`,
+                                         branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+        `'${rcShop.customers}', '${rcShop.orders}', '${rcShop.expense}', '${rcShop.service}', '${rcShop.reports}', '${rcShop.tools}', '${rcShop.mail}','${rcShop.master}', '${rcShop.sms}', '${rcShop.staff}', '${rcShop.pos}', '${rcShop.rollaccess}', '${rcShop.account}', '${rcShop.coupon}','${rcShop.branch_n_store}', '${rcShop.master_setting}', '${rcShop.Pay_Out}','${rcShop.notification_setting}','${rcShop.notification_templates}','${rcShop.store_setting}','${rcShop.printer_setting}','${rcShop.all_staff_records}','${rcShop.customer_credentials}','${rcShop.pickup_requests}','${rcShop.pickup_settings}','${rcShop.racks}','${rcShop.route_calendar}','${rcShop.pos_price_discount_override}','${rcShop.order_payment_collect}','${rcShop.financial_reports}','${RollFind[0].id}','${newid}','0'`,
         req.hostname,
         req.protocol,
       );
@@ -2210,10 +2235,10 @@ router.post("/addstaff", auth, async (req, res) => {
         `customers, orders, expense, service, reports, tools, mail,
            master, sms, staff, pos, rollaccess, account, coupon,
            branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials,
-           pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+           pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
         `'${rcStaff.customers}', '${rcStaff.orders}', '${rcStaff.expense}', '${rcStaff.service}', '${rcStaff.reports}', '${rcStaff.tools}', '${rcStaff.mail}',
            '${rcStaff.master}', '${rcStaff.sms}', '${rcStaff.staff}', '${rcStaff.pos}', '${rcStaff.rollaccess}', '${rcStaff.account}', '${rcStaff.coupon}','${rcStaff.branch_n_store}', '${rcStaff.master_setting}', '${rcStaff.Pay_Out}','${rcStaff.notification_setting}','${rcStaff.notification_templates}','${rcStaff.store_setting}','${rcStaff.printer_setting}','${rcStaff.all_staff_records}','${rcStaff.customer_credentials}',
-           '${rcStaff.pickup_requests}','${rcStaff.racks}','${rcStaff.route_calendar}','${rcStaff.pos_price_discount_override}','${rcStaff.order_payment_collect}','${rcStaff.financial_reports}','${RollFind[0].id}','${newroll.insertId}','1'`,
+           '${rcStaff.pickup_requests}','${rcStaff.pickup_settings}','${rcStaff.racks}','${rcStaff.route_calendar}','${rcStaff.pos_price_discount_override}','${rcStaff.order_payment_collect}','${rcStaff.financial_reports}','${RollFind[0].id}','${newroll.insertId}','1'`,
         req.hostname,
         req.protocol,
       );
@@ -2449,6 +2474,7 @@ router.post(
   ]),
   async (req, res) => {
     try {
+      await ensureStoreWhatsappColumn();
       if (process.env.DISABLE_DB_WRITE === "true") {
         req.flash("error", "For demo purpose we disabled crud operations!!");
         return res.redirect(req.get("Referrer") || "/");
@@ -3445,76 +3471,6 @@ router.get("/test-print-tag", auth, async (req, res) => {
   }
 });
 
-// <<<<<<<<<<<<<<<<<<< Email setting >>>>>>>>>>>>>>>>>>
-router.get("/mail", auth, async (req, res) => {
-  try {
-    const { id, roll, store, loginas } = req.user;
-    const accessdata = await access(req.user);
-    console.log(accessdata);
-
-    if (loginas == 0) {
-      req.flash("error", "Your Are Not Authorized For this");
-      return res.redirect(req.get("Referrer") || "/");
-    }
-    const rolldetail = await DataFind(`
-  SELECT
-    sr.*,
-    r.roll_status,
-    r.rollType
-  FROM tbl_staff_roll sr
-  JOIN tbl_roll r ON sr.main_roll_id = r.id
-  WHERE sr.id = ${roll}
-`);
-    if (accessdata.mutibranch == false || rolldetail[0].mail.includes("read")) {
-      const effectiveStoreId = parseInt(store, 10) || 0;
-      var data = await DataFind(
-        `SELECT * FROM tbl_email WHERE store_id='${effectiveStoreId}'`,
-      );
-      if ((!data || data.length === 0) && effectiveStoreId === 0) {
-        data = await DataFind("SELECT * FROM tbl_email ORDER BY id ASC LIMIT 1");
-      }
-      const twilioData = await resolveTwilioConfig(effectiveStoreId);
-      return res.render("mailsetting", {
-        accessdata,
-        data,
-        twilioData,
-        language: req.language_data,
-        language_name: req.language_name,
-      });
-    } else {
-      req.flash("error", "Your Are Not Authorized For this");
-      return res.redirect(req.get("Referrer") || "/");
-    }
-  } catch (error) {
-    console.log(error);
-    return res.redirect(req.get("Referrer") || "/");
-  }
-});
-
-router.post("/mailsetting", auth, async (req, res) => {
-  try {
-    if (process.env.DISABLE_DB_WRITE === "true") {
-      req.flash("error", "For demo purpose we disabled crud operations!!");
-      return res.redirect(req.get("Referrer") || "/");
-    }
-    const { store, loginas } = req.user;
-    if (loginas == 0) {
-      req.flash("error", "Your Are Not Authorized For this");
-      return res.redirect(req.get("Referrer") || "/");
-    }
-
-    const effectiveStoreId = parseInt(store, 10) || 0;
-    await saveEmailAndTwilioGateways(effectiveStoreId, req.body, req);
-
-    req.flash("success", "Email & Twilio SMS Settings Saved Successfully!");
-    return res.redirect("back");
-  } catch (error) {
-    console.log(error);
-    req.flash("error", "Action failed, please check input and try again");
-    return res.redirect("back");
-  }
-});
-
 router.post("/rollstatus/:id", auth, async (req, res) => {
   if (process.env.DISABLE_DB_WRITE === "true") {
     req.flash("error", "For demo purpose we disabled crud operations!!");
@@ -3623,6 +3579,7 @@ router.post("/rollUp/:id", async (req, res) => {
       all_staff_records,
       customer_credentials,
       pickup_requests,
+      pickup_settings,
       racks,
       route_calendar,
       pos_price_discount_override,
@@ -3654,6 +3611,7 @@ router.post("/rollUp/:id", async (req, res) => {
     all_staff_records = normalizePermValue(all_staff_records);
     customer_credentials = normalizePermValue(customer_credentials);
     pickup_requests = normalizePermValue(pickup_requests);
+    pickup_settings = normalizePermValue(pickup_settings);
     racks = normalizePermValue(racks);
     route_calendar = normalizePermValue(route_calendar);
     pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -3698,6 +3656,7 @@ router.post("/rollUp/:id", async (req, res) => {
   all_staff_records = '${all_staff_records}',
   customer_credentials = '${customer_credentials}',
   pickup_requests = '${pickup_requests}',
+  pickup_settings = '${pickup_settings}',
   racks = '${racks}',
   route_calendar = '${route_calendar}',
   pos_price_discount_override = '${pos_price_discount_override}',
@@ -3745,11 +3704,11 @@ router.post("/rollUp/:id", async (req, res) => {
         `customers, orders, expense, service, reports, tools, mail,
          master, sms, staff, pos, rollaccess, account, coupon,
          branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials,
-         pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+         pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
         `'${customers}', '${orders}', '${expense}', '${service}', '${reports}', '${tools}', '${mail}',
          '${master}', '${sms}', '${staff}', '${pos}', '${rollaccess}', '${account}', '${coupon}',
          '${branch_n_store}', '${master_setting}', '${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}','${all_staff_records}','${customer_credentials}',
-         '${pickup_requests}','${racks}','${route_calendar}','${pos_price_discount_override}','${order_payment_collect}','${financial_reports}','${fallbackMainId}','${req.params.id}','1'`,
+         '${pickup_requests}','${pickup_settings}','${racks}','${route_calendar}','${pos_price_discount_override}','${order_payment_collect}','${financial_reports}','${fallbackMainId}','${req.params.id}','1'`,
         req.hostname,
         req.protocol,
       );
@@ -3796,7 +3755,7 @@ router.get("/rolldetailstaff/:id", async (req, res) => {
               r.notification_setting AS ceiling_notification_setting, r.notification_templates AS ceiling_notification_templates,
               r.store_setting AS ceiling_store_setting, r.printer_setting AS ceiling_printer_setting,
               r.all_staff_records AS ceiling_all_staff_records, r.customer_credentials AS ceiling_customer_credentials,
-              r.pickup_requests AS ceiling_pickup_requests, r.racks AS ceiling_racks,
+              r.pickup_requests AS ceiling_pickup_requests, r.pickup_settings AS ceiling_pickup_settings, r.racks AS ceiling_racks,
               r.route_calendar AS ceiling_route_calendar, r.pos_price_discount_override AS ceiling_pos_price_discount_override,
               r.order_payment_collect AS ceiling_order_payment_collect, r.financial_reports AS ceiling_financial_reports
        FROM tbl_staff_roll sr
@@ -3948,11 +3907,12 @@ router.get("/notificationsetting", auth, async (req, res) => {
       isMaster ||
       (accessdata.roll?.notification_setting?.includes("edit")) ||
       (rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("edit")) ||
+      (rolldetail.length > 0 &&
+        ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
+          (rolldetail[0].sms && rolldetail[0].sms.includes("edit")))) ||
       (accessdata.mutibranch === false &&
         (rolldetail.length > 0 &&
-          ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
-            (rolldetail[0].sms && rolldetail[0].sms.includes("edit")) ||
-            (rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
+          ((rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
             (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("edit")))));
 
     const stores = await DataFind(
@@ -3988,7 +3948,13 @@ router.get("/notificationsetting", auth, async (req, res) => {
     const twilioCfg = await resolveTwilioConfig(targetStoreId);
     const openwaCfg = await resolveOpenWaConfig(targetStoreId);
 
-    const smtpConfigured = Boolean(smtpCfg && smtpCfg.host && smtpCfg.username && smtpCfg.password);
+    const smtpConfigured = Boolean(
+      smtpCfg &&
+      smtpCfg.host &&
+      smtpCfg.username &&
+      smtpCfg.password &&
+      String(smtpCfg.status) !== "0"
+    );
     const twilioConfigured = Boolean(
       twilioCfg &&
       twilioCfg.sid &&
@@ -4059,11 +4025,12 @@ router.post("/notificationsetting", auth, async (req, res) => {
       isMaster ||
       (accessdata.roll?.notification_setting?.includes("edit")) ||
       (rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("edit")) ||
+      (rolldetail.length > 0 &&
+        ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
+          (rolldetail[0].sms && rolldetail[0].sms.includes("edit")))) ||
       (accessdata.mutibranch === false &&
         (rolldetail.length > 0 &&
-          ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
-            (rolldetail[0].sms && rolldetail[0].sms.includes("edit")) ||
-            (rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
+          ((rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
             (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("edit")))));
 
     if (!hasEditPermission) {
@@ -4081,8 +4048,17 @@ router.post("/notificationsetting", auth, async (req, res) => {
       targetStoreId = parseInt(userStore, 10) || 0;
     }
 
-    await saveEmailAndTwilioGateways(targetStoreId, req.body, req);
-    const saved = await saveNotificationSettings(targetStoreId, req.body, req);
+    // Single source of truth: sync each gateway's active status with its unified channel switch
+    const isSwitchOn = (v) => v === "1" || v === 1 || v === "on" || v === true;
+    const normalizedBody = {
+      ...req.body,
+      smtp_status: isSwitchOn(req.body.email_enabled) ? "1" : "0",
+      twilio_status: isSwitchOn(req.body.sms_enabled) ? "1" : "0",
+      openwa_status: isSwitchOn(req.body.whatsapp_enabled) ? "1" : "0",
+    };
+
+    await saveEmailAndTwilioGateways(targetStoreId, normalizedBody, req);
+    const saved = await saveNotificationSettings(targetStoreId, normalizedBody, req);
     if (!saved) {
       req.flash("error", "Failed to save notification settings");
       return res.redirect(`/tool/notificationsetting?store_id=${targetStoreId}`);
@@ -4174,11 +4150,12 @@ router.post("/notificationsetting/openwa-session/action", auth, async (req, res)
       isMaster ||
       (accessdata.roll?.notification_setting?.includes("edit")) ||
       (rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("edit")) ||
+      (rolldetail.length > 0 &&
+        ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
+          (rolldetail[0].sms && rolldetail[0].sms.includes("edit")))) ||
       (accessdata.mutibranch === false &&
         (rolldetail.length > 0 &&
-          ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
-            (rolldetail[0].sms && rolldetail[0].sms.includes("edit")) ||
-            (rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
+          ((rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
             (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("edit")))));
 
     if (!hasEditPermission) {
@@ -4492,6 +4469,457 @@ router.post("/notification-templates/reset", auth, async (req, res) => {
   } catch (error) {
     console.error("Error resetting notification templates:", error);
     return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// <<<<<<<<<<<<<<<<<<< Pick-up Settings (Days & Time Windows) >>>>>>>>>>>>>>>>>>
+async function resolvePickupSettingsScope(req) {
+  const { id, store, loginas } = req.user || {};
+  const accessdata = await access(req.user);
+
+  if (!req.user || String(loginas) === "0" || accessdata.logas === "custmor") {
+    return {
+      authorized: false,
+      accessdata,
+      isMaster: false,
+      ismulty: false,
+      canRead: false,
+      canWrite: false,
+      canEdit: false,
+      canDelete: false,
+      assignedStoreId: 0,
+    };
+  }
+
+  const isMaster =
+    accessdata.logas === "master" ||
+    String(accessdata.roll?.rollType || "").toLowerCase() === "master";
+
+  const permTokens = String(accessdata.roll?.pickup_settings || "")
+    .split(",")
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+
+  const canRead = isMaster || permTokens.includes("read");
+  const canWrite = isMaster || permTokens.includes("write");
+  const canEdit = isMaster || permTokens.includes("edit");
+  const canDelete = isMaster || permTokens.includes("delete");
+
+  let assignedStoreId = parseInt(store, 10) || 0;
+  if (assignedStoreId <= 0 && accessdata.topbardata && accessdata.topbardata.store_ID) {
+    assignedStoreId = parseInt(accessdata.topbardata.store_ID, 10) || 0;
+  }
+  if (!isMaster && assignedStoreId <= 0 && id) {
+    const adminRows = await mySqlQury(
+      "SELECT store_ID FROM tbl_admin WHERE id = ? LIMIT 1",
+      [parseInt(id, 10) || 0]
+    );
+    if (adminRows.length > 0 && adminRows[0].store_ID) {
+      assignedStoreId = parseInt(adminRows[0].store_ID, 10) || 0;
+    }
+  }
+
+  const ismulty = Boolean(isMaster && accessdata.mutibranch);
+
+  return {
+    authorized: true,
+    accessdata,
+    isMaster,
+    ismulty,
+    canRead,
+    canWrite,
+    canEdit,
+    canDelete,
+    assignedStoreId,
+  };
+}
+
+async function resolveTargetPickupStoreId(scope, requestedStoreId) {
+  if (!scope.isMaster) {
+    if (scope.assignedStoreId > 0) return scope.assignedStoreId;
+    const firstStore = await mySqlQury(
+      "SELECT id FROM tbl_store WHERE (delete_flage = 0 OR delete_flage IS NULL) AND status = 1 ORDER BY id ASC LIMIT 1"
+    );
+    return firstStore.length > 0 ? Number(firstStore[0].id) : 0;
+  }
+
+  const parsed = parseInt(requestedStoreId, 10);
+  if (!isNaN(parsed) && parsed > 0) {
+    return parsed;
+  }
+  if (scope.assignedStoreId > 0) return scope.assignedStoreId;
+  const firstStore = await mySqlQury(
+    "SELECT id FROM tbl_store WHERE (delete_flage = 0 OR delete_flage IS NULL) AND status = 1 ORDER BY id ASC LIMIT 1"
+  );
+  return firstStore.length > 0 ? Number(firstStore[0].id) : 0;
+}
+
+function normalizePickupStatusInput(raw) {
+  if (raw === undefined || raw === null || raw === "") return 1;
+  const s = String(raw).trim().toLowerCase();
+  return s === "1" || s === "true" || s === "on" || s === "active" ? 1 : 0;
+}
+
+router.get("/pickup-settings", auth, async (req, res) => {
+  try {
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+
+    if (!scope.authorized || !scope.canRead) {
+      req.flash("error", "You Are Not Authorized For this");
+      return res.redirect(req.get("Referrer") || "/");
+    }
+
+    const stores = await mySqlQury(
+      "SELECT id, name, city FROM tbl_store WHERE (delete_flage = 0 OR delete_flage IS NULL) AND status = 1 ORDER BY id ASC"
+    );
+
+    const defaultStoreId =
+      scope.assignedStoreId > 0
+        ? scope.assignedStoreId
+        : (stores.length > 0 ? Number(stores[0].id) : 0);
+
+    return res.render("pickup_settings", {
+      accessdata: scope.accessdata,
+      isMaster: scope.isMaster,
+      ismulty: scope.ismulty,
+      stores: stores || [],
+      assignedStoreId: defaultStoreId,
+      pickupDays: PICKUP_DAYS,
+      timeSlots: TIME_SLOTS,
+      canWrite: scope.canWrite,
+      canEdit: scope.canEdit,
+      canDelete: scope.canDelete,
+      language: req.language_data,
+      language_name: req.language_name,
+    });
+  } catch (error) {
+    console.error("Error loading pickup settings:", error);
+    req.flash("error", "Error loading pick-up settings");
+    return res.redirect(req.get("Referrer") || "/");
+  }
+});
+
+router.get("/pickup-settings/data", auth, async (req, res) => {
+  try {
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    const draw = parseInt(req.query.draw, 10) || 1;
+
+    if (!scope.authorized || !scope.canRead) {
+      return res.status(403).json({
+        draw,
+        recordsTotal: 0,
+        recordsFiltered: 0,
+        data: [],
+        error: "You are not authorized to view pick-up settings.",
+      });
+    }
+
+    const baseWhere = [];
+    const filterWhere = [];
+
+    if (!scope.isMaster && scope.assignedStoreId > 0) {
+      baseWhere.push(`ps.store_id = ${Number(scope.assignedStoreId)}`);
+    } else if (scope.isMaster && req.query.store_filter && req.query.store_filter !== "all") {
+      const storeFilterId = parseInt(req.query.store_filter, 10);
+      if (!isNaN(storeFilterId) && storeFilterId > 0) {
+        filterWhere.push(`ps.store_id = ${storeFilterId}`);
+      }
+    }
+
+    if (
+      req.query.day_filter !== undefined &&
+      req.query.day_filter !== "" &&
+      req.query.day_filter !== "all"
+    ) {
+      const dayNum = parseInt(req.query.day_filter, 10);
+      if (!isNaN(dayNum) && dayNum >= 0 && dayNum <= 6) {
+        filterWhere.push(`ps.day_of_week = ${dayNum}`);
+      }
+    }
+
+    if (req.query.status_filter === "1" || req.query.status_filter === "0") {
+      filterWhere.push(`ps.status = ${Number(req.query.status_filter)}`);
+    }
+
+    const result = await paginateDataTable(req, {
+      select: `ps.id, ps.store_id, ps.day_of_week, ps.day_name, ps.start_time, ps.end_time, ps.status,
+               ps.created_at, ps.updated_at, IFNULL(s.name, '') AS store_name`,
+      from: `tbl_pickup_settings ps LEFT JOIN tbl_store s ON s.id = ps.store_id`,
+      baseWhere,
+      filterWhere,
+      searchColumns: ["ps.day_name", "ps.start_time", "ps.end_time", "s.name"],
+      defaultOrder:
+        "CASE WHEN ps.day_of_week = 0 THEN 7 ELSE ps.day_of_week END ASC, ps.start_time ASC, ps.id ASC",
+      columnMap: {
+        1: "CASE WHEN ps.day_of_week = 0 THEN 7 ELSE ps.day_of_week END",
+        2: "ps.start_time",
+        3: "ps.end_time",
+        5: "s.name",
+        6: "ps.status",
+      },
+      postProcess: (rows) =>
+        rows.map((row) => ({
+          ...row,
+          status: Number(row.status) === 1 ? 1 : 0,
+          start_time_label: formatTime12h(row.start_time),
+          end_time_label: formatTime12h(row.end_time),
+          window_label: `${formatTime12h(row.start_time)} – ${formatTime12h(row.end_time)}`,
+          store_name:
+            row.store_name ||
+            (Number(row.store_id) === 0 ? "Global Default" : `Store #${row.store_id}`),
+          canEdit: scope.canEdit,
+          canDelete: scope.canDelete,
+        })),
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Error fetching pickup settings data:", error);
+    return res.status(500).json({
+      draw: parseInt(req.query.draw, 10) || 1,
+      recordsTotal: 0,
+      recordsFiltered: 0,
+      data: [],
+      error: error.message || "Failed to load pick-up settings",
+    });
+  }
+});
+
+router.post("/pickup-settings/create", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    if (!scope.authorized || !scope.canWrite) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to add pick-up schedules.",
+      });
+    }
+
+    const validation = validatePickupWindow({
+      day_of_week: req.body.day_of_week,
+      start_time: req.body.start_time,
+      end_time: req.body.end_time,
+    });
+    if (!validation.valid) {
+      return res.status(400).json({ success: false, message: validation.message });
+    }
+
+    const targetStoreId = await resolveTargetPickupStoreId(scope, req.body.store_id);
+    if (scope.ismulty && targetStoreId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a valid store.",
+      });
+    }
+
+    const conflict = await findConflictingPickupSlot({
+      storeId: targetStoreId,
+      dayOfWeek: validation.day_of_week,
+      startTime: validation.start_time,
+      endTime: validation.end_time,
+    });
+    if (conflict) {
+      return res.status(409).json({
+        success: false,
+        message: `Time window overlaps with an existing ${conflict.day_name} slot (${conflict.windowLabel}).`,
+      });
+    }
+
+    const statusVal = normalizePickupStatusInput(req.body.status);
+    const insertRes = await mySqlQury(
+      `INSERT INTO tbl_pickup_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        targetStoreId,
+        validation.day_of_week,
+        validation.day_name,
+        validation.start_time,
+        validation.end_time,
+        statusVal,
+      ]
+    );
+
+    const newId = insertRes && insertRes.insertId ? insertRes.insertId : 0;
+    return res.status(200).json({
+      success: true,
+      id: newId,
+      message: `Pick-up window (${validation.day_name}, ${formatTime12h(validation.start_time)} – ${formatTime12h(validation.end_time)}) added successfully.`,
+    });
+  } catch (error) {
+    console.error("Error creating pickup setting:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to add pick-up schedule.",
+    });
+  }
+});
+
+router.post("/pickup-settings/update/:id", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    if (!scope.authorized || !scope.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to edit pick-up schedules.",
+      });
+    }
+
+    const slotId = parseInt(req.params.id, 10);
+    if (isNaN(slotId) || slotId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid pick-up schedule ID." });
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT * FROM tbl_pickup_settings WHERE id = ? LIMIT 1",
+      [slotId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Pick-up schedule not found." });
+    }
+    const existing = existingRows[0];
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(existing.store_id) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify another store's pick-up schedule.",
+      });
+    }
+
+    const validation = validatePickupWindow({
+      day_of_week: req.body.day_of_week,
+      start_time: req.body.start_time,
+      end_time: req.body.end_time,
+    });
+    if (!validation.valid) {
+      return res.status(400).json({ success: false, message: validation.message });
+    }
+
+    const targetStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.store_id || existing.store_id)
+      : Number(existing.store_id);
+
+    const conflict = await findConflictingPickupSlot({
+      storeId: targetStoreId,
+      dayOfWeek: validation.day_of_week,
+      startTime: validation.start_time,
+      endTime: validation.end_time,
+      excludeId: slotId,
+    });
+    if (conflict) {
+      return res.status(409).json({
+        success: false,
+        message: `Time window overlaps with an existing ${conflict.day_name} slot (${conflict.windowLabel}).`,
+      });
+    }
+
+    const statusVal = normalizePickupStatusInput(req.body.status);
+    await mySqlQury(
+      `UPDATE tbl_pickup_settings
+       SET store_id = ?, day_of_week = ?, day_name = ?, start_time = ?, end_time = ?, status = ?
+       WHERE id = ?`,
+      [
+        targetStoreId,
+        validation.day_of_week,
+        validation.day_name,
+        validation.start_time,
+        validation.end_time,
+        statusVal,
+        slotId,
+      ]
+    );
+
+    return res.status(200).json({
+      success: true,
+      id: slotId,
+      message: `Pick-up window (${validation.day_name}, ${formatTime12h(validation.start_time)} – ${formatTime12h(validation.end_time)}) updated successfully.`,
+    });
+  } catch (error) {
+    console.error("Error updating pickup setting:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update pick-up schedule.",
+    });
+  }
+});
+
+router.post("/pickup-settings/delete/:id", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    if (!scope.authorized || !scope.canDelete) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete pick-up schedules.",
+      });
+    }
+
+    const slotId = parseInt(req.params.id, 10);
+    if (isNaN(slotId) || slotId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid pick-up schedule ID." });
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT * FROM tbl_pickup_settings WHERE id = ? LIMIT 1",
+      [slotId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Pick-up schedule not found." });
+    }
+    const existing = existingRows[0];
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(existing.store_id) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete another store's pick-up schedule.",
+      });
+    }
+
+    await mySqlQury("DELETE FROM tbl_pickup_settings WHERE id = ?", [slotId]);
+
+    return res.status(200).json({
+      success: true,
+      id: slotId,
+      message: `Pick-up window (${existing.day_name}, ${formatTime12h(existing.start_time)} – ${formatTime12h(existing.end_time)}) deleted successfully.`,
+    });
+  } catch (error) {
+    console.error("Error deleting pickup setting:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to delete pick-up schedule.",
+    });
   }
 });
 

@@ -23,6 +23,12 @@ const {
   formatCustomerName,
   extractLocalDateIso,
 } = require("../middelwer/customerPortalHelper");
+const {
+  NORMALIZED_PHONE_SQL,
+  normalizePhoneDigits,
+  findActiveCustomerByPhone,
+  findActiveAdminPhoneOrUsernameConflict,
+} = require("../middelwer/customerPhoneHelper");
 
 router.get("/", async (req, res) => {
   try {
@@ -51,10 +57,10 @@ router.get("/", async (req, res) => {
             const rf = rollFind[0];
             const RollAdd = await DataInsert(
               `tbl_staff_roll`,
-              `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+              `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
               `'${rf.customers || rf.customer || ""}', '${rf.orders}', '${rf.expense}', '${rf.service}', '${rf.reports}', '${rf.tools}', '${rf.mail}', 
               '${rf.master}', '${rf.sms}', '${rf.staff}', '${rf.pos}', '${rf.rollaccess}', '${rf.account}', '${rf.coupon}', 
-              '${rf.branch_n_store}', '${rf.master_setting}', '${rf.Pay_Out}', '${rf.customer_credentials || "edit"}', '${rf.pickup_requests || "read,edit"}', '${rf.racks || "read,write,edit,delete"}', '${rf.route_calendar || "read,edit"}', '${rf.pos_price_discount_override || "edit"}', '${rf.order_payment_collect || "write"}', '${rf.financial_reports || "read"}', '${rf.id}', '${newroll.insertId}', '0'`,
+              '${rf.branch_n_store}', '${rf.master_setting}', '${rf.Pay_Out}', '${rf.customer_credentials || "edit"}', '${rf.pickup_requests || "read,edit"}', '${rf.pickup_settings || "read,write,edit,delete"}', '${rf.racks || "read,write,edit,delete"}', '${rf.route_calendar || "read,edit"}', '${rf.pos_price_discount_override || "edit"}', '${rf.order_payment_collect || "write"}', '${rf.financial_reports || "read"}', '${rf.id}', '${newroll.insertId}', '0'`,
               req.hostname,
               req.protocol,
             );
@@ -163,13 +169,52 @@ router.post("/forgot-password", async (req, res) => {
       return res.redirect("/forgot-password");
     }
 
-    const cleanIdentifier = identifier.trim().replace(/'/g, "\\'");
+    const rawIdentifier = identifier.trim();
+    const cleanIdentifier = rawIdentifier.replace(/'/g, "\\'");
+    const identifierDigits = normalizePhoneDigits(rawIdentifier);
 
-    // 1. Search in tbl_customer
-    let user = await DataFind(
-      `SELECT id, username, email, name FROM tbl_customer WHERE (username='${cleanIdentifier}' OR email='${cleanIdentifier}') AND delet_flage=0`,
-    );
+    // 1. Search in tbl_customer (phone/username are unique; emails may be shared)
+    let user = [];
+    if (identifierDigits && identifierDigits.length >= 6) {
+      user = await mySqlQury(
+        `SELECT id, username, email, name, number
+         FROM tbl_customer
+         WHERE (username = ? OR email = ? OR number = ? OR ${NORMALIZED_PHONE_SQL} = ?)
+           AND delet_flage = 0`,
+        [rawIdentifier, rawIdentifier, rawIdentifier, identifierDigits],
+      );
+    } else {
+      user = await mySqlQury(
+        `SELECT id, username, email, name, number
+         FROM tbl_customer
+         WHERE (username = ? OR email = ? OR number = ?)
+           AND delet_flage = 0`,
+        [rawIdentifier, rawIdentifier, rawIdentifier],
+      );
+    }
     let table = "tbl_customer";
+
+    if (user.length > 1) {
+      const exactMatches = user.filter((row) => {
+        const rowUser = String(row.username || "").trim();
+        const rowNum = String(row.number || "").trim();
+        const rowDigits = normalizePhoneDigits(rowNum);
+        return (
+          rowUser === rawIdentifier ||
+          rowNum === rawIdentifier ||
+          (identifierDigits && identifierDigits.length >= 6 && rowDigits === identifierDigits)
+        );
+      });
+      if (exactMatches.length === 1) {
+        user = exactMatches;
+      } else {
+        req.flash(
+          "error",
+          "Multiple accounts share this email address. Please enter your phone number or username instead.",
+        );
+        return res.redirect("/forgot-password");
+      }
+    }
 
     // 2. If not found in tbl_customer, search in tbl_admin
     if (user.length === 0) {
@@ -388,27 +433,25 @@ router.post("/login", async (req, res) => {
     //     "' AND delet_flage=0 AND approved=1";
     // }
 
-    let data = await DataFind(
-      "SELECT * FROM tbl_customer WHERE (username='" +
-        username +
-        "' OR email = '" +
-        username +
-        "' OR number = '" +
-        username +
-        "') AND delet_flage=0 AND approved=1",
+    const rawUsername = String(username || "").trim();
+    if (!rawUsername) {
+      req.flash("error", "Please enter your username.");
+      return res.redirect(req.get("Referrer") || "/");
+    }
+
+    // Admin, staff, and customers always log in using username only (never email or phone)
+    let data = await mySqlQury(
+      `SELECT * FROM tbl_customer
+       WHERE username = ? AND delet_flage = 0 AND approved = 1`,
+      [rawUsername],
     );
-    // console.log(111111, data);
 
     if (data.length == 0) {
       loginas = 1;
-      data = await DataFind(
-        "SELECT * FROM tbl_admin WHERE (username='" +
-          username +
-          "' OR email = '" +
-          username +
-          "' OR number = '" +
-          username +
-          "') AND delet_flage=0",
+      data = await mySqlQury(
+        `SELECT * FROM tbl_admin
+         WHERE username = ? AND delet_flage = 0`,
+        [rawUsername],
       );
       console.log(data);
 
@@ -777,22 +820,14 @@ router.post("/register", async (req, res) => {
     const safeCommPrefSQL = commPrefId ? `${commPrefId}` : 'NULL';
     const safeSmsOptIn = (String(req.body.sms_opt_in) === '1' || req.body.sms_opt_in === true || req.body.sms_opt_in === 'on') ? 1 : 0;
 
-    const check_number = await DataFind(
-      "SELECT * FROM tbl_customer WHERE number='" + safeNumber + "' AND delet_flage = 0",
-    );
-
-    if (check_number.length > 0) {
+    const existingPhone = await findActiveCustomerByPhone(rawNumber);
+    if (existingPhone) {
       return respondError(409, "This mobile number is already registered.");
     }
 
-    if (safeEmail) {
-      const check_email = await DataFind(
-        "SELECT * FROM tbl_customer WHERE email='" + safeEmail + "' AND delet_flage = 0",
-      );
-
-      if (check_email.length > 0) {
-        return respondError(409, "This email address is already registered.");
-      }
+    const adminPhoneConflict = await findActiveAdminPhoneOrUsernameConflict(rawNumber);
+    if (adminPhoneConflict) {
+      return respondError(409, "This mobile number is already registered.");
     }
 
     // Customer self-signups always start as Pending (approved = 0) with blank credentials;
@@ -986,6 +1021,7 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
     const couponPerm = "read,write,edit,delete";
     const customerCredentialsPerm = targetRoll?.customer_credentials || "edit";
     const pickupReqPerm = targetRoll?.pickup_requests || "read,edit";
+    const pickupSettingsPerm = targetRoll?.pickup_settings || "read,write,edit,delete";
     const racksPerm = targetRoll?.racks || "read,write,edit,delete";
     const routeCalPerm = targetRoll?.route_calendar || "read,edit";
     const posOverridePerm = targetRoll?.pos_price_discount_override || "edit";
@@ -994,8 +1030,8 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
 
     const staffRollInsert = await DataInsert(
       `tbl_staff_roll`,
-      `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
-      `'${customersPerm}', '${ordersPerm}', '${expensePerm}', '${servicePerm}', '${reportsPerm}', '${toolsPerm}', '${mailPerm}', '${masterPerm}', '${smsPerm}', '${staffPerm}', '${posPerm}', '', '${accountPerm}', '${couponPerm}', '', '', '', '${customerCredentialsPerm}', '${pickupReqPerm}', '${racksPerm}', '${routeCalPerm}', '${posOverridePerm}', '${orderPayPerm}', '${finReportsPerm}', '${targetRollId}', '${newid}', '0'`,
+      `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+      `'${customersPerm}', '${ordersPerm}', '${expensePerm}', '${servicePerm}', '${reportsPerm}', '${toolsPerm}', '${mailPerm}', '${masterPerm}', '${smsPerm}', '${staffPerm}', '${posPerm}', '', '${accountPerm}', '${couponPerm}', '', '', '', '${customerCredentialsPerm}', '${pickupReqPerm}', '${pickupSettingsPerm}', '${racksPerm}', '${routeCalPerm}', '${posOverridePerm}', '${orderPayPerm}', '${finReportsPerm}', '${targetRollId}', '${newid}', '0'`,
       req.hostname,
       req.protocol,
     );
@@ -1843,25 +1879,17 @@ router.post("/updatecustompro", auth, upload.single("image"), async (req, res) =
       return res.redirect("/profile");
     }
 
-    // Active-only uniqueness checks (exclude soft-deleted records)
-    const checkNumber = await mySqlQury(
-      "SELECT id FROM tbl_customer WHERE number = ? AND id != ? AND delet_flage = 0 LIMIT 1",
-      [cleanNumber, customerId],
-    );
-    if (checkNumber && checkNumber.length > 0) {
+    // Normalized active-only phone uniqueness check (duplicate emails are allowed)
+    const existingPhone = await findActiveCustomerByPhone(cleanNumber, customerId);
+    if (existingPhone) {
       req.flash("error", "This mobile number is already registered with another account.");
       return res.redirect("/profile");
     }
 
-    if (cleanEmail.length > 0) {
-      const checkEmail = await mySqlQury(
-        "SELECT id FROM tbl_customer WHERE email = ? AND id != ? AND delet_flage = 0 LIMIT 1",
-        [cleanEmail, customerId],
-      );
-      if (checkEmail && checkEmail.length > 0) {
-        req.flash("error", "This email address is already registered with another account.");
-        return res.redirect("/profile");
-      }
+    const adminPhoneConflict = await findActiveAdminPhoneOrUsernameConflict(cleanNumber);
+    if (adminPhoneConflict) {
+      req.flash("error", "This mobile number is already registered with another account.");
+      return res.redirect("/profile");
     }
 
     // Address, preferred service type, and communication preference are store-managed (read-only for customers).

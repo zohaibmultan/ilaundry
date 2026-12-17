@@ -153,7 +153,7 @@
 
   <!-- MODAL 1: Accept & Confirm Pick-up Request -->
   <div class="modal fade" id="acceptPickupRequestModal" tabindex="-1" aria-labelledby="acceptPickupRequestModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
       <form id="acceptPickupRequestForm" class="modal-content" novalidate>
         <div class="modal-header border-bottom">
           <h5 class="modal-title fw-bold server-dt-primary-text" id="acceptPickupRequestModalLabel">
@@ -164,29 +164,96 @@
 
         <div class="modal-body p-4">
           <input type="hidden" id="accept_req_id" value="">
+          <input type="hidden" id="accept_pickup_setting_id" value="">
+          <input type="hidden" id="accept_pickup_week_offset" value="0">
+          <input type="hidden" id="accept_schedule_mode" value="schedules">
 
-          <div class="border rounded-3 p-3 mb-3">
+          <!-- Customer & Request Context -->
+          <div class="border rounded-3 p-3 mb-3 bg-light-subtle">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
               <strong class="server-dt-primary-text fs-14" id="accept_req_customer"></strong>
-              <span class="badge bg-info-subtle" id="accept_req_type"></span>
+              <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="badge bg-info-subtle" id="accept_req_type"></span>
+                <span class="badge bg-secondary-subtle d-none" id="accept_req_store"></span>
+              </div>
             </div>
             <div class="server-dt-secondary-text mb-1" id="accept_req_contact"></div>
-            <div class="server-dt-secondary-text" id="accept_req_address"></div>
+            <div class="server-dt-secondary-text mb-1" id="accept_req_address"></div>
+            <div class="server-dt-secondary-text" id="accept_req_requested_dt"></div>
           </div>
 
-          <div class="row g-3 mb-3">
-            <div class="col-12 col-sm-6">
-              <label for="accept_pickup_date" class="form-label fw-semibold">Confirmed Pick-up Date <span class="text-danger">*</span></label>
-              <input type="date" class="form-control" id="accept_pickup_date" name="pickup_date" required>
+          <!-- Store Pick-up Settings Selector -->
+          <div id="accept_schedules_section" class="mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <label class="form-label fw-semibold mb-0">
+                <i class="fas fa-truck text-primary me-1"></i>Store Pick-up Schedule <span class="text-danger">*</span>
+              </label>
+              <small class="text-muted" id="accept_schedules_hint">Choose a schedule day &amp; time window</small>
             </div>
-            <div class="col-12 col-sm-6">
-              <label for="accept_pickup_time" class="form-label fw-semibold">Confirmed Pick-up Time <span class="text-danger">*</span></label>
-              <input type="time" class="form-control" id="accept_pickup_time" name="pickup_time" required>
+
+            <div id="accept_schedules_loading" class="border rounded-3 p-3 text-center bg-light-subtle d-none">
+              <span class="spinner-border spinner-border-sm text-primary me-2" role="status"></span>
+              <span class="text-muted small">Loading store pick-up schedules...</span>
             </div>
-            <div class="col-12">
-              <label for="accept_pickup_note" class="form-label fw-semibold">Notes / Driver Instructions</label>
-              <textarea class="form-control" id="accept_pickup_note" name="note" rows="2" maxlength="240" placeholder="Optional dispatch note or customer instructions..."></textarea>
+
+            <div id="accept_schedules_error" class="alert alert-danger py-2 px-3 small mb-2 d-none" role="alert"></div>
+
+            <div id="accept_schedules_list" class="row g-2"></div>
+
+            <div id="accept_schedule_prompt" class="border rounded-3 p-3 mt-2 text-center text-muted small bg-light-subtle d-none">
+              <i class="fas fa-hand-pointer text-primary me-1"></i>
+              Select a store pick-up schedule above to calculate the pick-up date and ready target.
             </div>
+
+            <!-- Calculated Pick-up Date Preview Card -->
+            <div id="accept_calculated_preview" class="border border-success rounded-3 p-3 mt-3 bg-success-subtle d-none">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 mb-2 border-bottom border-success border-opacity-25">
+                <span class="fw-bold text-success small text-uppercase">
+                  <i class="fas fa-calendar-check me-1"></i>Calculated Pick-up Schedule
+                </span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Schedule week selection">
+                  <button type="button" class="btn btn-success active" id="btn_accept_week_upcoming" data-week-offset="0">Upcoming</button>
+                  <button type="button" class="btn btn-outline-success" id="btn_accept_week_next" data-week-offset="1">Next Week (+7d)</button>
+                </div>
+              </div>
+              <div class="row g-2">
+                <div class="col-12 col-md-4">
+                  <div class="small text-muted">Confirmed Pick-up Date</div>
+                  <div class="fw-bold text-dark" id="calc_pickup_date_label">—</div>
+                </div>
+                <div class="col-12 col-md-4">
+                  <div class="small text-muted">Pick-up Time Window</div>
+                  <div class="fw-bold text-dark" id="calc_pickup_window_label">—</div>
+                </div>
+                <div class="col-12 col-md-4">
+                  <div class="small text-muted">Est. Ready Target</div>
+                  <div class="fw-semibold text-dark" id="calc_ready_date_label">—</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manual Fallback (Shown only if Store has 0 active Pick-up Settings) -->
+          <div id="accept_manual_fallback" class="d-none mb-3">
+            <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+              <i class="fas fa-exclamation-triangle me-1"></i>
+              No active pick-up schedules are configured for this store yet. Enter a manual date and time below<span id="accept_configure_link_wrap" class="d-none">, or <a href="/tool/pickup-settings" class="alert-link">configure Pick-up Settings</a></span>.
+            </div>
+            <div class="row g-3">
+              <div class="col-12 col-sm-6">
+                <label for="accept_pickup_date" class="form-label fw-semibold">Confirmed Pick-up Date <span class="text-danger">*</span></label>
+                <input type="date" class="form-control" id="accept_pickup_date" name="pickup_date">
+              </div>
+              <div class="col-12 col-sm-6">
+                <label for="accept_pickup_time" class="form-label fw-semibold">Confirmed Pick-up Time <span class="text-danger">*</span></label>
+                <input type="time" class="form-control" id="accept_pickup_time" name="pickup_time">
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="accept_pickup_note" class="form-label fw-semibold">Notes / Driver Instructions</label>
+            <textarea class="form-control" id="accept_pickup_note" name="note" rows="2" maxlength="240" placeholder="Optional dispatch note or customer instructions..."></textarea>
           </div>
 
           <div class="alert alert-success py-2 px-3 fs-12 mb-3">
@@ -197,14 +264,14 @@
           <div class="form-check">
             <input class="form-check-input" type="checkbox" id="accept_open_whatsapp" checked>
             <label class="form-check-label fw-semibold fs-13" for="accept_open_whatsapp">
-              <i class="fab fa-whatsapp text-success me-1"></i>Open WhatsApp Web (<code>wa.me</code>) fallback if Open-WA API is unavailable
+              <i class="fab fa-whatsapp text-success me-1"></i>Open WhatsApp Web fallback if Open-WA API is unavailable
             </label>
           </div>
         </div>
 
         <div class="modal-footer border-top">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-success fw-semibold" id="btnConfirmAcceptPickup">
+          <button type="submit" class="btn btn-success fw-semibold" id="btnConfirmAcceptPickup" disabled>
             <i class="fas fa-check me-1"></i>Accept &amp; Notify Customer
           </button>
         </div>
@@ -230,14 +297,15 @@
 
           <div id="accepted_wa_section" class="border rounded-3 p-3 d-none">
             <div class="d-flex justify-content-between align-items-center mb-2">
-              <strong class="fs-13 text-success"><i class="fab fa-whatsapp me-1"></i>WhatsApp Confirmation Message</strong>
+              <strong class="fs-13 text-success" id="accepted_wa_section_title"><i class="fab fa-whatsapp me-1"></i>WhatsApp Confirmation Message</strong>
               <button type="button" class="btn btn-xs btn-outline-secondary" id="btnCopyWaMessage">
                 <i class="fas fa-copy me-1"></i>Copy Text
               </button>
             </div>
+            <div id="accepted_wa_fallback_notice" class="alert alert-warning py-2 px-3 small mb-2 d-none"></div>
             <pre class="mb-3 p-2 border rounded small text-wrap" id="accepted_wa_preview"></pre>
             <a href="#" target="_blank" rel="noopener" class="btn btn-success w-100 fw-semibold" id="btnOpenWaLink">
-              <i class="fab fa-whatsapp me-1"></i>Send WhatsApp Notification Now
+              <i class="fab fa-whatsapp me-1"></i>Send via WhatsApp Web Now
             </a>
           </div>
         </div>
@@ -296,6 +364,9 @@
 
       var rowsById = {};
       var pickupTable = null;
+      var activeStoreSchedules = [];
+      var activeScheduleById = {};
+      var activeScheduleLoadSeq = 0;
 
       function escHtml(str) {
         return String(str === undefined || str === null ? '' : str)
@@ -416,6 +487,175 @@
         });
       });
 
+      function updateWeekToggleButtons(offset) {
+        var isNext = Number(offset) === 1;
+        $('#btn_accept_week_upcoming')
+          .toggleClass('btn-success active', !isNext)
+          .toggleClass('btn-outline-success', isNext);
+        $('#btn_accept_week_next')
+          .toggleClass('btn-success active', isNext)
+          .toggleClass('btn-outline-success', !isNext);
+      }
+
+      function renderCalculatedSchedulePreview(scheduleId, weekOffset) {
+        var slot = activeScheduleById[String(scheduleId)];
+        if (!slot) {
+          $('#accept_pickup_setting_id').val('');
+          $('#accept_calculated_preview').addClass('d-none');
+          $('#accept_schedule_prompt').removeClass('d-none');
+          $('#btnConfirmAcceptPickup').prop('disabled', true);
+          return;
+        }
+
+        var safeOffset = Number(weekOffset) === 1 ? 1 : 0;
+        var occ = safeOffset === 1 ? slot.nextWeek : slot.upcoming;
+        if (!occ) return;
+
+        $('#accept_pickup_setting_id').val(String(slot.id));
+        $('#accept_pickup_week_offset').val(String(safeOffset));
+        $('#accept_pickup_date').val(occ.isoDate || '');
+        $('#accept_pickup_time').val(occ.startTime || '08:00');
+
+        var dateHtml = escHtml(occ.fullDateLabel || occ.humanDate || occ.isoDate);
+        if (occ.isToday) {
+          dateHtml += ' <span class="badge bg-success text-white ms-1">Today</span>';
+        } else if (occ.daysAhead === 1) {
+          dateHtml += ' <span class="badge bg-primary text-white ms-1">Tomorrow</span>';
+        }
+
+        $('#calc_pickup_date_label').html(dateHtml);
+        $('#calc_pickup_window_label').text(occ.windowLabel || slot.window_label || '');
+        $('#calc_ready_date_label').text(occ.readyDateFormatted || '—');
+
+        updateWeekToggleButtons(safeOffset);
+        $('#accept_schedule_prompt').addClass('d-none');
+        $('#accept_calculated_preview').removeClass('d-none');
+        $('#btnConfirmAcceptPickup').prop('disabled', false);
+      }
+
+      function renderStoreScheduleCards(schedules) {
+        activeStoreSchedules = Array.isArray(schedules) ? schedules : [];
+        activeScheduleById = {};
+        var $list = $('#accept_schedules_list');
+        $list.empty();
+
+        activeStoreSchedules.forEach(function (slot) {
+          activeScheduleById[String(slot.id)] = slot;
+          var badgeText = (slot.upcoming && slot.upcoming.shortDateBadge) ? slot.upcoming.shortDateBadge : '';
+          var badgeCls = (slot.upcoming && slot.upcoming.isToday)
+            ? 'badge bg-success text-white'
+            : 'badge bg-primary-subtle text-primary border';
+
+          var cardHtml =
+            '<div class="col-12 col-sm-6">' +
+              '<label class="d-block w-100 border rounded-3 p-3 bg-light-subtle mb-0 accept-schedule-card" data-schedule-id="' + escHtml(slot.id) + '" role="button">' +
+                '<div class="d-flex justify-content-between align-items-center gap-2 mb-1">' +
+                  '<div class="d-flex align-items-center gap-2">' +
+                    '<input class="form-check-input m-0 accept-schedule-radio" type="radio" name="accept_schedule_choice" value="' + escHtml(slot.id) + '">' +
+                    '<span class="fw-bold text-dark">' + escHtml(slot.day_name) + '</span>' +
+                  '</div>' +
+                  '<span class="' + badgeCls + '">' + escHtml(badgeText) + '</span>' +
+                '</div>' +
+                '<div class="small text-muted ps-4">' +
+                  '<i class="far fa-clock text-primary me-1"></i>' + escHtml(slot.window_label || '') +
+                '</div>' +
+              '</label>' +
+            '</div>';
+
+          $list.append(cardHtml);
+        });
+      }
+
+      function loadStoreSchedulesForAccept(row) {
+        var reqSeq = ++activeScheduleLoadSeq;
+        activeStoreSchedules = [];
+        activeScheduleById = {};
+
+        $('#accept_pickup_setting_id').val('');
+        $('#accept_pickup_week_offset').val('0');
+        $('#accept_schedules_list').empty();
+        $('#accept_schedules_error').addClass('d-none').text('');
+        $('#accept_calculated_preview').addClass('d-none');
+        $('#accept_schedule_prompt').addClass('d-none');
+        $('#accept_manual_fallback').addClass('d-none');
+        $('#accept_schedules_section').removeClass('d-none');
+        $('#accept_schedules_loading').removeClass('d-none');
+        $('#btnConfirmAcceptPickup').prop('disabled', true);
+
+        var storeId = row && row.store_id ? parseInt(row.store_id, 10) : 0;
+        if (!storeId) {
+          $('#accept_schedules_loading').addClass('d-none');
+          $('#accept_schedules_section').addClass('d-none');
+          $('#accept_schedule_mode').val('manual');
+          $('#accept_manual_fallback').removeClass('d-none');
+          $('#accept_pickup_date').val(row.pickupDateIso || '');
+          $('#accept_pickup_time').val(row.pickupTimeIso || '10:00');
+          $('#btnConfirmAcceptPickup').prop('disabled', false);
+          return;
+        }
+
+        $.ajax({
+          url: '/order/pickup-requests/store-schedules/' + encodeURIComponent(storeId),
+          type: 'GET',
+          success: function (res) {
+            if (reqSeq !== activeScheduleLoadSeq) return;
+            $('#accept_schedules_loading').addClass('d-none');
+
+            var schedules = (res && res.success && Array.isArray(res.schedules)) ? res.schedules : [];
+            if (schedules.length > 0) {
+              $('#accept_schedule_mode').val('schedules');
+              renderStoreScheduleCards(schedules);
+              $('#accept_schedule_prompt').removeClass('d-none');
+              $('#btnConfirmAcceptPickup').prop('disabled', true);
+            } else {
+              $('#accept_schedules_section').addClass('d-none');
+              $('#accept_schedule_mode').val('manual');
+              $('#accept_manual_fallback').removeClass('d-none');
+              if (res && res.canManagePickupSettings) {
+                $('#accept_configure_link_wrap').removeClass('d-none');
+              } else {
+                $('#accept_configure_link_wrap').addClass('d-none');
+              }
+              $('#accept_pickup_date').val(row.pickupDateIso || '');
+              $('#accept_pickup_time').val(row.pickupTimeIso || '10:00');
+              $('#btnConfirmAcceptPickup').prop('disabled', false);
+            }
+          },
+          error: function (xhr) {
+            if (reqSeq !== activeScheduleLoadSeq) return;
+            $('#accept_schedules_loading').addClass('d-none');
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load store pick-up schedules. You can enter a manual date and time below.';
+            $('#accept_schedules_error').text(msg).removeClass('d-none');
+            $('#accept_schedule_mode').val('manual');
+            $('#accept_manual_fallback').removeClass('d-none');
+            $('#accept_pickup_date').val(row.pickupDateIso || '');
+            $('#accept_pickup_time').val(row.pickupTimeIso || '10:00');
+            $('#btnConfirmAcceptPickup').prop('disabled', false);
+          }
+        });
+      }
+
+      $(document).on('change', '.accept-schedule-radio', function () {
+        var selectedId = $(this).val();
+        $('.accept-schedule-card')
+          .removeClass('border-success bg-success-subtle shadow-sm')
+          .addClass('bg-light-subtle');
+        $(this)
+          .closest('.accept-schedule-card')
+          .removeClass('bg-light-subtle')
+          .addClass('border-success bg-success-subtle shadow-sm');
+
+        renderCalculatedSchedulePreview(selectedId, 0);
+      });
+
+      $('#btn_accept_week_upcoming, #btn_accept_week_next').on('click', function () {
+        var offset = parseInt($(this).attr('data-week-offset'), 10) || 0;
+        var selectedId = $('#accept_pickup_setting_id').val();
+        if (selectedId) {
+          renderCalculatedSchedulePreview(selectedId, offset);
+        }
+      });
+
       function populateAcceptModal(id) {
         var row = rowsById[String(id)];
         if (!row) return;
@@ -424,11 +664,17 @@
         $('#accept_req_code').text('#' + (row.order_id || row.id));
         $('#accept_req_customer').text(row.customerDisplayName || 'Customer');
         $('#accept_req_type').text(row.orderTypeDisplay || row.order_type || '');
+        if (row.storeName) {
+          $('#accept_req_store').html('<i class="fas fa-store me-1"></i>' + escHtml(row.storeName)).removeClass('d-none');
+        } else {
+          $('#accept_req_store').addClass('d-none').text('');
+        }
         var contactParts = [];
         if (row.customer_number) contactParts.push('Phone: ' + row.customer_number);
         if (row.customer_email) contactParts.push('Email: ' + row.customer_email);
         $('#accept_req_contact').text(contactParts.join(' · ') || 'No phone/email on file');
         $('#accept_req_address').html('<i class="fas fa-map-marker-alt text-danger me-1"></i>' + escHtml(row.effectiveAddress || '—'));
+        $('#accept_req_requested_dt').html('<i class="fas fa-calendar-day text-warning me-1"></i>Customer requested: <strong>' + escHtml(row.formattedPickupDateTime || '—') + '</strong>');
 
         $('#accept_pickup_date').val(row.pickupDateIso || '');
         $('#accept_pickup_time').val(row.pickupTimeIso || '10:00');
@@ -436,6 +682,7 @@
         $('#accept_open_whatsapp').prop('checked', Boolean(row.customer_number));
 
         $('#acceptPickupRequestForm').attr('data-target-url', '/order/pickup-requests/' + encodeURIComponent(row.id) + '/accept');
+        loadStoreSchedulesForAccept(row);
       }
 
       $(document).on('click', '.btn-accept-pickup', function () {
@@ -446,7 +693,20 @@
       $('#acceptPickupRequestModal').on('show.bs.modal', function (e) {
         var $btn = $(e.relatedTarget).closest('.btn-accept-pickup, [data-bs-target="#acceptPickupRequestModal"]');
         var id = $btn.attr('data-id');
-        if (id) populateAcceptModal(id);
+        if (id) {
+          var alreadyLoadedId = $('#accept_req_id').val();
+          if (String(alreadyLoadedId) !== String(id)) {
+            populateAcceptModal(id);
+          }
+        }
+      });
+
+      $('#acceptPickupRequestModal').on('hidden.bs.modal', function () {
+        $('#accept_req_id').val('');
+        $('#accept_pickup_setting_id').val('');
+        $('#accept_pickup_week_offset').val('0');
+        activeStoreSchedules = [];
+        activeScheduleById = {};
       });
 
       $('#acceptPickupRequestForm').on('submit', function (e) {
@@ -458,11 +718,32 @@
           return false;
         }
 
+        var mode = $('#accept_schedule_mode').val() || 'schedules';
+        var selectedSettingId = $('#accept_pickup_setting_id').val();
+        var weekOffset = parseInt($('#accept_pickup_week_offset').val(), 10) || 0;
         var pickupDate = $('#accept_pickup_date').val();
         var pickupTime = $('#accept_pickup_time').val();
-        if (!pickupDate || !pickupTime) {
-          if (typeof toastr !== 'undefined') toastr.error('Pick-up date and time are required.');
-          return false;
+
+        if (mode === 'schedules') {
+          if (!selectedSettingId) {
+            if (typeof toastr !== 'undefined') toastr.error('Please select a store pick-up schedule first.');
+            return false;
+          }
+        } else {
+          if (!pickupDate || !pickupTime) {
+            if (typeof toastr !== 'undefined') toastr.error('Pick-up date and time are required.');
+            return false;
+          }
+        }
+
+        var payload = {
+          pickup_date: pickupDate,
+          pickup_time: pickupTime,
+          note: ($('#accept_pickup_note').val() || '').trim()
+        };
+        if (mode === 'schedules' && selectedSettingId) {
+          payload.pickup_setting_id = selectedSettingId;
+          payload.week_offset = weekOffset;
         }
 
         var openWa = $('#accept_open_whatsapp').is(':checked');
@@ -474,11 +755,7 @@
           url: targetUrl,
           type: 'POST',
           contentType: 'application/json',
-          data: JSON.stringify({
-            pickup_date: pickupDate,
-            pickup_time: pickupTime,
-            note: ($('#accept_pickup_note').val() || '').trim()
-          }),
+          data: JSON.stringify(payload),
           success: function (res) {
             $btn.prop('disabled', false).html(origHtml);
             if (!res || !res.success) {
@@ -492,7 +769,12 @@
 
             // Populate Acceptance Summary & Notification / WhatsApp Modal
             $('#accepted_sum_code').text('#' + (res.orderCode || res.orderId));
-            $('#accepted_sum_headline').text('Order #' + (res.orderCode || res.orderId) + ' has moved to Active Orders & Route Calendar.');
+            var confirmedLabel = res.confirmedPickupDisplay
+              ? ('Confirmed for ' + res.confirmedPickupDisplay + '. ')
+              : '';
+            $('#accepted_sum_headline').text(
+              'Order #' + (res.orderCode || res.orderId) + ' — ' + confirmedLabel + 'Moved to Active Orders & Route Calendar.'
+            );
             $('#accepted_view_order_link').attr('href', '/order/view/' + encodeURIComponent(res.orderId));
 
             var n = res.notifications || {};
@@ -513,24 +795,58 @@
                 : '<span class="badge bg-secondary-subtle">' + (wa.phone ? 'Skipped / Twilio not enabled' : 'No phone on file') + '</span>') +
               '</div>';
 
-            listHtml += '<div class="border rounded-3 p-2 d-flex justify-content-between align-items-center">' +
-              '<span><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp (Open-WA)' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
+            listHtml += '<div class="border rounded-3 p-2 d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+              '<span><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
               (n.whatsappSent
-                ? '<span class="badge bg-success-subtle text-success">Sent via Open-WA</span>'
-                : '<span class="badge bg-secondary-subtle">' + (wa.phone ? escHtml(n.whatsappError || 'Skipped / Open-WA not ready') : 'No phone on file') + '</span>') +
+                ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent via Open-WA API</span>'
+                : (wa.phone
+                  ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Open-WA Offline &middot; Fallback Link Ready</span>'
+                  : '<span class="badge bg-secondary-subtle">No phone on file</span>')) +
               '</div>';
 
             $('#accepted_notif_status_list').html(listHtml);
 
+            var $fallbackNotice = $('#accepted_wa_fallback_notice');
+            var $openWaBtn = $('#btnOpenWaLink');
             if (wa.waUrl) {
               $('#accepted_wa_section').removeClass('d-none');
               $('#accepted_wa_preview').text(wa.message || '');
-              $('#btnOpenWaLink').attr('href', wa.waUrl);
-              if (openWa && !n.whatsappSent) {
-                window.open(wa.waUrl, '_blank', 'noopener');
+              $openWaBtn.attr('href', wa.waUrl);
+
+              if (n.whatsappSent) {
+                $fallbackNotice.addClass('d-none').text('');
+                $('#accepted_wa_section_title').html('<i class="fab fa-whatsapp me-1"></i>WhatsApp Message Sent via Open-WA');
+                $openWaBtn
+                  .removeClass('btn-success')
+                  .addClass('btn-outline-success')
+                  .html('<i class="fab fa-whatsapp me-1"></i>Open Chat in WhatsApp Web (Optional)');
+              } else {
+                $('#accepted_wa_section_title').html('<i class="fab fa-whatsapp me-1"></i>WhatsApp Fallback (Open-WA Offline)');
+                $openWaBtn
+                  .removeClass('btn-outline-success')
+                  .addClass('btn-success')
+                  .html('<i class="fab fa-whatsapp me-1"></i>Send via WhatsApp Web Now');
+                var reasonText = n.whatsappError ? ('Open-WA unavailable: ' + n.whatsappError) : 'Open-WA API is currently offline.';
+                if (openWa) {
+                  var openedWin = window.open(wa.waUrl, '_blank', 'noopener');
+                  if (!openedWin) {
+                    $fallbackNotice
+                      .text(reasonText + ' Popup was blocked by your browser — click the button below to send via WhatsApp.')
+                      .removeClass('d-none');
+                  } else {
+                    $fallbackNotice
+                      .text(reasonText + ' WhatsApp Web has been opened automatically as fallback.')
+                      .removeClass('d-none');
+                  }
+                } else {
+                  $fallbackNotice
+                    .text(reasonText + ' Click the button below to send via WhatsApp Web.')
+                    .removeClass('d-none');
+                }
               }
             } else {
               $('#accepted_wa_section').addClass('d-none');
+              $fallbackNotice.addClass('d-none').text('');
             }
 
             $('#pickupAcceptedConfirmModal').modal('show');

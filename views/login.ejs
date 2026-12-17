@@ -164,17 +164,17 @@
                 </div>
 
                 <form action="/login" method="POST" class="need-validation" id="login_form">
-                    <!-- Username / Email / Number -->
+                    <!-- Username -->
                     <div class="mb-3">
                         <label class="form-label mb-1">
-                            <strong><%= language.Username_Email_Phone || 'Username, Email or Phone' %></strong> 
+                            <strong><%= language.Username || 'Username' %></strong> 
                             <span class="text-danger">*</span>
                         </label>
                         <div class="input-group">
                             <span class="input-group-text">
                                 <i class="fas fa-user text-muted"></i>
                             </span>
-                            <input type="text" class="form-control" name="username" placeholder="<%= language.Enter_Username || 'Enter your username' %>" required autofocus>
+                            <input type="text" class="form-control" name="username" placeholder="<%= language.Enter_Username || 'Enter your username' %>" autocomplete="username" required autofocus>
                         </div>
                     </div>
 

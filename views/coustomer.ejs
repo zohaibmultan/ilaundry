@@ -117,7 +117,7 @@
 
     <!-- Modal update -->
     <div class="modal fade" id="coustomer" tabindex="-1" aria-labelledby="editCustomerModalLabel" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-sm-down" role="document">
         <form action="/coustomer/update/" id="coustomer_form" method="post" class="modal-content need-validation">
           <div class="modal-header border-bottom py-3 px-4">
             <div class="d-flex align-items-center gap-3">
@@ -135,6 +135,7 @@
           </div>
 
           <div class="modal-body p-3 p-md-4">
+            <div id="edit_cust_form_error" class="alert alert-danger py-2 px-3 small mb-3 d-none" role="alert"></div>
             <input type="hidden" name="tax" id="tax">
 
             <div class="d-flex flex-column gap-3">
@@ -169,8 +170,9 @@
                       </label>
                       <div class="input-group">
                         <span class="input-group-text"><i class="fa fa-phone text-muted"></i></span>
-                        <input type="tel" class="form-control" name="number" id="number" inputmode="tel" required>
+                        <input type="tel" class="form-control" name="number" id="number" inputmode="tel" autocomplete="off" required>
                       </div>
+                      <div id="edit_cust_phone_status" class="small mt-1 d-none" aria-live="polite"></div>
                     </div>
 
                     <div class="col-md-4">
@@ -335,7 +337,7 @@
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
                 <i class="fa fa-times me-2"></i><%= language.Cancel %>
               </button>
-              <button type="submit" class="btn btn-primary">
+              <button type="submit" class="btn btn-primary" id="btn_edit_customer_submit">
                 <i class="fa fa-save me-2"></i><%= language.Save %>
               </button>
             </div>
@@ -346,7 +348,7 @@
 
     <!-- Modal add -->
     <div class="modal fade" id="addcoustomer" tabindex="-1" aria-labelledby="addCustomerModalLabel" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
+      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-sm-down" role="document">
         <form action="/coustomer/register" method="post" id="add_coustomer_form" class="modal-content need-validation">
           <div class="modal-header border-bottom py-3 px-4">
             <div class="d-flex align-items-center gap-3">
@@ -364,6 +366,7 @@
           </div>
 
           <div class="modal-body p-3 p-md-4">
+            <div id="add_cust_form_error" class="alert alert-danger py-2 px-3 small mb-3 d-none" role="alert"></div>
             <% if (!(ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0)) { %>
             <input type="hidden" name="storeid" value="<%= (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? assigned_store_id : (typeof staff_store_id !== 'undefined' && staff_store_id ? staff_store_id : ((typeof storeList !== 'undefined' && storeList.length > 0) ? storeList[0].id : '')) %>">
             <% } %>
@@ -400,8 +403,9 @@
                       </label>
                       <div class="input-group">
                         <span class="input-group-text"><i class="fa fa-phone text-muted"></i></span>
-                        <input type="tel" class="form-control" name="number" id="add_cust_number" inputmode="tel" required>
+                        <input type="tel" class="form-control" name="number" id="add_cust_number" inputmode="tel" autocomplete="off" required>
                       </div>
+                      <div id="add_cust_phone_status" class="small mt-1 d-none" aria-live="polite"></div>
                     </div>
 
                     <div class="col-md-4">
@@ -581,7 +585,7 @@
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
                 <i class="fa fa-times me-2"></i><%= language.Cancel %>
               </button>
-              <button type="submit" class="btn btn-primary">
+              <button type="submit" class="btn btn-primary" id="btn_add_customer_submit">
                 <i class="fa fa-save me-2"></i><%= language.Save %>
               </button>
             </div>
@@ -1284,6 +1288,457 @@
       }
     });
 
+    // Reusable live remote phone uniqueness validator (Add & Edit Customer modals)
+    // Race-free and fail-closed: form submission is strictly blocked if phone validation fails.
+    function createRemotePhoneValidator(opts) {
+      const $input = $(opts.inputSelector);
+      const $status = $(opts.statusSelector);
+      const $submitBtn = $(opts.submitBtnSelector);
+      const $formError = $(opts.errorAlertSelector);
+
+      let debounceTimer = null;
+      let activeController = null;
+      let pendingPromise = null;
+      let pendingKey = '';
+      let reqSeq = 0;
+      let state = {
+        status: 'idle', // idle | checking | valid | duplicate | error
+        checkedValue: '',
+        checkedExcludeId: '',
+        message: ''
+      };
+
+      function setNativeValidity(msg) {
+        const el = $input.get(0);
+        if (el && typeof el.setCustomValidity === 'function') {
+          el.setCustomValidity(msg || '');
+        }
+      }
+
+      function renderStatus(kind, message) {
+        $status.removeClass('d-none text-muted text-success text-danger fw-semibold').empty();
+        $input.removeClass('is-valid is-invalid');
+
+        if (kind === 'idle') {
+          setNativeValidity('');
+          $status.addClass('d-none');
+          $submitBtn.prop('disabled', false);
+          return;
+        }
+        if (kind === 'checking') {
+          setNativeValidity('');
+          $status
+            .addClass('text-muted')
+            .append($('<i class="fa fa-spinner fa-spin me-1"></i>'))
+            .append(document.createTextNode(message || 'Checking phone number...'));
+          $submitBtn.prop('disabled', true);
+          return;
+        }
+        if (kind === 'valid') {
+          setNativeValidity('');
+          $input.addClass('is-valid');
+          $status
+            .addClass('text-success')
+            .append($('<i class="fa fa-check-circle me-1"></i>'))
+            .append(document.createTextNode(message || 'Phone number is available.'));
+          $submitBtn.prop('disabled', false);
+          return;
+        }
+        if (kind === 'duplicate' || kind === 'error') {
+          const errText = message || (kind === 'duplicate'
+            ? 'Phone number already exists.'
+            : 'Unable to validate phone number. Please try again.');
+          setNativeValidity(errText);
+          $input.addClass('is-invalid');
+          $status
+            .addClass('text-danger fw-semibold')
+            .append($('<i class="fa fa-exclamation-circle me-1"></i>'))
+            .append(document.createTextNode(errText));
+          $submitBtn.prop('disabled', true);
+          return;
+        }
+      }
+
+      function cancelPending() {
+        if (debounceTimer) {
+          clearTimeout(debounceTimer);
+          debounceTimer = null;
+        }
+        if (activeController) {
+          try {
+            activeController.abort();
+          } catch (_) {}
+          activeController = null;
+        }
+        pendingPromise = null;
+        pendingKey = '';
+      }
+
+      function reset() {
+        cancelPending();
+        reqSeq += 1;
+        state = { status: 'idle', checkedValue: '', checkedExcludeId: '', message: '' };
+        renderStatus('idle');
+      }
+
+      function setInvalid(message) {
+        cancelPending();
+        reqSeq += 1;
+        const val = String($input.val() || '').trim();
+        const excludeId = opts.getExcludeId ? String(opts.getExcludeId() || '') : '';
+        state = {
+          status: 'duplicate',
+          checkedValue: val,
+          checkedExcludeId: excludeId,
+          message: message || 'Phone number already exists.'
+        };
+        renderStatus('duplicate', state.message);
+      }
+
+      function performCheck(force) {
+        const val = String($input.val() || '').trim();
+        const digits = val.replace(/\D/g, '');
+        const excludeId = opts.getExcludeId ? String(opts.getExcludeId() || '') : '';
+        const originalPhone = opts.getOriginalPhone ? String(opts.getOriginalPhone() || '').trim() : '';
+
+        if (!val) {
+          reset();
+          return Promise.resolve(false);
+        }
+
+        if (!digits) {
+          setInvalid('Please enter a valid phone number.');
+          return Promise.resolve(false);
+        }
+
+        // In edit mode, if completely unchanged from the customer's original phone and not forced
+        if (!force && excludeId && originalPhone && val === originalPhone) {
+          reset();
+          return Promise.resolve(true);
+        }
+
+        const key = val + '|' + excludeId;
+
+        // If already resolved for this exact value & excludeId
+        if (
+          !force &&
+          state.checkedValue === val &&
+          state.checkedExcludeId === excludeId &&
+          (state.status === 'valid' || state.status === 'duplicate')
+        ) {
+          if (state.status === 'duplicate') {
+            renderStatus('duplicate', state.message);
+            return Promise.resolve(false);
+          }
+          return Promise.resolve(true);
+        }
+
+        // Reuse the in-flight request for the exact same value instead of aborting it
+        if (!force && pendingPromise && pendingKey === key) {
+          return pendingPromise;
+        }
+
+        cancelPending();
+        const mySeq = ++reqSeq;
+        state = { status: 'checking', checkedValue: val, checkedExcludeId: excludeId, message: '' };
+        renderStatus('checking', 'Checking phone number...');
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        activeController = controller;
+        pendingKey = key;
+
+        const runPromise = (async function() {
+          try {
+            const qs = new URLSearchParams({ number: val });
+            if (excludeId) qs.set('exclude_id', excludeId);
+
+            const res = await fetch('/coustomer/check-phone?' + qs.toString(), {
+              method: 'GET',
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+              },
+              signal: controller ? controller.signal : undefined
+            });
+
+            if (mySeq !== reqSeq) {
+              // Superseded by a newer check: wait for the newer check if one is running
+              return pendingPromise ? await pendingPromise : false;
+            }
+            activeController = null;
+            pendingPromise = null;
+            pendingKey = '';
+
+            let data = null;
+            try {
+              data = await res.json();
+            } catch (_) {
+              data = null;
+            }
+
+            if (!res.ok || !data || data.success === false) {
+              const errMsg = (data && data.message)
+                ? data.message
+                : 'Unable to validate phone number. Please try again.';
+              state = { status: 'error', checkedValue: val, checkedExcludeId: excludeId, message: errMsg };
+              renderStatus('error', errMsg);
+              return false;
+            }
+
+            if (data.empty) {
+              setInvalid('Phone number is required.');
+              return false;
+            }
+
+            if (data.duplicate || data.available === false) {
+              const msg = data.message || 'Phone number already exists.';
+              state = { status: 'duplicate', checkedValue: val, checkedExcludeId: excludeId, message: msg };
+              renderStatus('duplicate', msg);
+              return false;
+            }
+
+            const okMsg = data.message || 'Phone number is available.';
+            state = { status: 'valid', checkedValue: val, checkedExcludeId: excludeId, message: okMsg };
+            renderStatus('valid', okMsg);
+            return true;
+          } catch (err) {
+            if (err && err.name === 'AbortError') {
+              return pendingPromise ? await pendingPromise : false;
+            }
+            if (mySeq === reqSeq) {
+              activeController = null;
+              pendingPromise = null;
+              pendingKey = '';
+              const netErr = 'Unable to validate phone number. Please try again.';
+              state = { status: 'error', checkedValue: val, checkedExcludeId: excludeId, message: netErr };
+              renderStatus('error', netErr);
+            }
+            return false;
+          }
+        })();
+
+        pendingPromise = runPromise;
+        return runPromise;
+      }
+
+      function scheduleCheck(immediate) {
+        if ($formError && $formError.length) {
+          $formError.addClass('d-none').text('');
+        }
+        const val = String($input.val() || '').trim();
+        const excludeId = opts.getExcludeId ? String(opts.getExcludeId() || '') : '';
+        const originalPhone = opts.getOriginalPhone ? String(opts.getOriginalPhone() || '').trim() : '';
+
+        if (!val || (excludeId && originalPhone && val === originalPhone)) {
+          reset();
+          return;
+        }
+
+        if (immediate) {
+          if (debounceTimer) {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+          }
+          performCheck(false);
+          return;
+        }
+
+        // Clear previous state while user continues typing
+        cancelPending();
+        setNativeValidity('');
+        $input.removeClass('is-valid is-invalid');
+        $status.addClass('d-none').empty();
+        $submitBtn.prop('disabled', false);
+        state.status = 'idle';
+        state.checkedValue = '';
+
+        debounceTimer = setTimeout(function() {
+          debounceTimer = null;
+          performCheck(false);
+        }, 250);
+      }
+
+      $input.on('input', function() {
+        scheduleCheck(false);
+      });
+
+      $input.on('paste', function() {
+        setTimeout(function() {
+          scheduleCheck(true);
+        }, 20);
+      });
+
+      $input.on('change blur', function() {
+        const val = String($input.val() || '').trim();
+        if (!val) {
+          reset();
+          return;
+        }
+        scheduleCheck(true);
+      });
+
+      return {
+        reset: reset,
+        setInvalid: setInvalid,
+        isBlocked: function() {
+          return state.status === 'duplicate' || state.status === 'error' || state.status === 'checking';
+        },
+        verifyNow: function() {
+          return performCheck(false);
+        }
+      };
+    }
+
+    function bindAjaxCustomerModalForm(opts) {
+      const $form = $(opts.formSelector);
+      const $submitBtn = $(opts.submitBtnSelector);
+      const $errorAlert = $(opts.errorAlertSelector);
+      const $phoneInput = $(opts.phoneInputSelector);
+      const validator = opts.validator;
+
+      $form.on('submit', async function(e) {
+        e.preventDefault();
+        $errorAlert.addClass('d-none').text('');
+
+        const formEl = this;
+        const action = $form.attr('action');
+        if (
+          !action ||
+          action === '' ||
+          action.endsWith('/') ||
+          action.includes('undefined')
+        ) {
+          $errorAlert.text('Invalid destination: please re-open the dialog and try again.').removeClass('d-none');
+          return false;
+        }
+
+        // 1. Validate phone remotely FIRST and block submission immediately if failed
+        const phoneVal = String($phoneInput.val() || '').trim();
+        if (!phoneVal) {
+          validator.setInvalid('Phone number is required.');
+          $phoneInput.trigger('focus');
+          return false;
+        }
+
+        const phoneOk = await validator.verifyNow();
+        if (!phoneOk) {
+          $phoneInput.trigger('focus');
+          return false;
+        }
+
+        // 2. Check remaining HTML5 required fields
+        if (typeof formEl.checkValidity === 'function' && !formEl.checkValidity()) {
+          formEl.reportValidity();
+          return false;
+        }
+
+        const origBtnHtml = $submitBtn.html();
+        $submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
+
+        try {
+          const response = await fetch(action, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Accept': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+            },
+            body: $form.serialize()
+          });
+
+          let data = null;
+          try {
+            data = await response.json();
+          } catch (_) {
+            data = null;
+          }
+
+          if (response.ok && data && data.success) {
+            const modalEl = document.getElementById(opts.modalId);
+            if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+              bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            } else {
+              $('#' + opts.modalId).modal('hide');
+            }
+            if (typeof toastr !== 'undefined') {
+              toastr.success(data.message || opts.defaultSuccessMessage);
+            }
+            if (window.customerTable && typeof window.customerTable.ajax === 'object') {
+              window.customerTable.ajax.reload(null, false);
+            } else {
+              window.location.reload();
+            }
+            return;
+          }
+
+          const errMsg = (data && data.message)
+            ? data.message
+            : 'Unable to save customer. Please check your inputs and try again.';
+
+          if (data && data.field === 'number') {
+            validator.setInvalid(errMsg);
+            $phoneInput.trigger('focus');
+          } else {
+            $errorAlert.text(errMsg).removeClass('d-none');
+            const modalBody = formEl.querySelector('.modal-body');
+            if (modalBody) modalBody.scrollTop = 0;
+          }
+        } catch (err) {
+          $errorAlert.text('Network error while saving customer. Please try again.').removeClass('d-none');
+        } finally {
+          $submitBtn.html(origBtnHtml);
+          $submitBtn.prop('disabled', validator.isBlocked());
+        }
+      });
+    }
+
+    const addPhoneValidator = createRemotePhoneValidator({
+      inputSelector: '#add_cust_number',
+      statusSelector: '#add_cust_phone_status',
+      submitBtnSelector: '#btn_add_customer_submit',
+      errorAlertSelector: '#add_cust_form_error'
+    });
+
+    const editPhoneValidator = createRemotePhoneValidator({
+      inputSelector: '#number',
+      statusSelector: '#edit_cust_phone_status',
+      submitBtnSelector: '#btn_edit_customer_submit',
+      errorAlertSelector: '#edit_cust_form_error',
+      getExcludeId: function() {
+        const directId = $('#coustomer_form').data('editId');
+        if (directId) return directId;
+        const action = String($('#coustomer_form').attr('action') || '');
+        const match = action.match(/\/coustomer\/update\/(\d+)/);
+        return match ? match[1] : '';
+      },
+      getOriginalPhone: function() {
+        return $('#coustomer_form').data('originalPhone') || '';
+      }
+    });
+
+    bindAjaxCustomerModalForm({
+      formSelector: '#add_coustomer_form',
+      submitBtnSelector: '#btn_add_customer_submit',
+      errorAlertSelector: '#add_cust_form_error',
+      phoneInputSelector: '#add_cust_number',
+      modalId: 'addcoustomer',
+      validator: addPhoneValidator,
+      defaultSuccessMessage: 'Customer created successfully.'
+    });
+
+    bindAjaxCustomerModalForm({
+      formSelector: '#coustomer_form',
+      submitBtnSelector: '#btn_edit_customer_submit',
+      errorAlertSelector: '#edit_cust_form_error',
+      phoneInputSelector: '#number',
+      modalId: 'coustomer',
+      validator: editPhoneValidator,
+      defaultSuccessMessage: 'Customer updated successfully.'
+    });
+
     // Always set digits-only phone number as unchangeable username and initial password
     function syncAddCustomerCredentials() {
       const digitsOnly = String($('#add_cust_number').val() || '').replace(/\D/g, '');
@@ -1299,6 +1754,8 @@
       $('#add_cust_username').val('');
       $('#add_cust_password').val('').attr('type', 'password');
       $('#addcoustomer .btn-toggle-cred-pw i').removeClass('fa-eye-slash').addClass('fa-eye');
+      $('#add_cust_form_error').addClass('d-none').text('');
+      addPhoneValidator.reset();
     });
 
     function fillEditCustomerModal(fields) {
@@ -1344,10 +1801,15 @@
         $('#edit_cust_username_help').text('Pending approval: will be set as username & initial password (digits-only phone) when approved.');
       }
       $('#tax').val(fields.taxnumber || '');
-      $('#coustomer_form').attr('action', id ? ('/coustomer/update/' + id) : '/coustomer/update/');
+      $('#coustomer_form')
+        .attr('action', id ? ('/coustomer/update/' + id) : '/coustomer/update/')
+        .data('editId', id || '')
+        .data('originalPhone', String(fields.number || '').trim());
       $('#Approved').prop('checked', String(fields.approved) === '1');
       $('#active').prop('checked', String(fields.active) === '0');
       $('#customroll').val(fields.roll_id || '');
+      $('#edit_cust_form_error').addClass('d-none').text('');
+      editPhoneValidator.reset();
     }
 
     function populateEditModalFromButton(triggerEl) {
@@ -1383,15 +1845,6 @@
     $('#coustomer').on('show.bs.modal', function(e) {
       if (e.relatedTarget) {
         populateEditModalFromButton(e.relatedTarget);
-      }
-    });
-
-    $('#coustomer_form').on('submit', function(e) {
-      const action = $(this).attr('action');
-      if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
-        e.preventDefault();
-        alert('Invalid destination: please re-open the dialog and try again.');
-        return false;
       }
     });
 

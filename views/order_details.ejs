@@ -2690,7 +2690,7 @@
       }
 
       var msg = (waPreview ? waPreview.value : (currentWaPayload ? currentWaPayload.message : 'Invoice details'));
-      var waUrl = 'https://wa.me/' + cleanDigits + '?text=' + encodeURIComponent(msg);
+      var waUrl = 'https://api.whatsapp.com/send?phone=' + cleanDigits + '&text=' + encodeURIComponent(msg);
 
       $.ajax({
         type: 'POST',
