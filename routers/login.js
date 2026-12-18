@@ -57,10 +57,10 @@ router.get("/", async (req, res) => {
             const rf = rollFind[0];
             const RollAdd = await DataInsert(
               `tbl_staff_roll`,
-              `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+              `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
               `'${rf.customers || rf.customer || ""}', '${rf.orders}', '${rf.expense}', '${rf.service}', '${rf.reports}', '${rf.tools}', '${rf.mail}', 
               '${rf.master}', '${rf.sms}', '${rf.staff}', '${rf.pos}', '${rf.rollaccess}', '${rf.account}', '${rf.coupon}', 
-              '${rf.branch_n_store}', '${rf.master_setting}', '${rf.Pay_Out}', '${rf.customer_credentials || "edit"}', '${rf.pickup_requests || "read,edit"}', '${rf.pickup_settings || "read,write,edit,delete"}', '${rf.racks || "read,write,edit,delete"}', '${rf.route_calendar || "read,edit"}', '${rf.pos_price_discount_override || "edit"}', '${rf.order_payment_collect || "write"}', '${rf.financial_reports || "read"}', '${rf.id}', '${newroll.insertId}', '0'`,
+              '${rf.branch_n_store}', '${rf.master_setting}', '${rf.Pay_Out}', '${rf.customer_credentials || "edit"}', '${rf.pickup_requests || "read,edit"}', '${rf.pickup_settings || "read,write,edit,delete"}', '${rf.delivery_settings || "read,write,edit,delete"}', '${rf.racks || "read,write,edit,delete"}', '${rf.route_calendar || "read,edit"}', '${rf.pos_price_discount_override || "edit"}', '${rf.order_payment_collect || "write"}', '${rf.financial_reports || "read"}', '${rf.id}', '${newroll.insertId}', '0'`,
               req.hostname,
               req.protocol,
             );
@@ -1022,6 +1022,7 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
     const customerCredentialsPerm = targetRoll?.customer_credentials || "edit";
     const pickupReqPerm = targetRoll?.pickup_requests || "read,edit";
     const pickupSettingsPerm = targetRoll?.pickup_settings || "read,write,edit,delete";
+    const deliverySettingsPerm = targetRoll?.delivery_settings || "read,write,edit,delete";
     const racksPerm = targetRoll?.racks || "read,write,edit,delete";
     const routeCalPerm = targetRoll?.route_calendar || "read,edit";
     const posOverridePerm = targetRoll?.pos_price_discount_override || "edit";
@@ -1030,8 +1031,8 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
 
     const staffRollInsert = await DataInsert(
       `tbl_staff_roll`,
-      `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
-      `'${customersPerm}', '${ordersPerm}', '${expensePerm}', '${servicePerm}', '${reportsPerm}', '${toolsPerm}', '${mailPerm}', '${masterPerm}', '${smsPerm}', '${staffPerm}', '${posPerm}', '', '${accountPerm}', '${couponPerm}', '', '', '', '${customerCredentialsPerm}', '${pickupReqPerm}', '${pickupSettingsPerm}', '${racksPerm}', '${routeCalPerm}', '${posOverridePerm}', '${orderPayPerm}', '${finReportsPerm}', '${targetRollId}', '${newid}', '0'`,
+      `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, customer_credentials, pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+      `'${customersPerm}', '${ordersPerm}', '${expensePerm}', '${servicePerm}', '${reportsPerm}', '${toolsPerm}', '${mailPerm}', '${masterPerm}', '${smsPerm}', '${staffPerm}', '${posPerm}', '', '${accountPerm}', '${couponPerm}', '', '', '', '${customerCredentialsPerm}', '${pickupReqPerm}', '${pickupSettingsPerm}', '${deliverySettingsPerm}', '${racksPerm}', '${routeCalPerm}', '${posOverridePerm}', '${orderPayPerm}', '${finReportsPerm}', '${targetRollId}', '${newid}', '0'`,
       req.hostname,
       req.protocol,
     );

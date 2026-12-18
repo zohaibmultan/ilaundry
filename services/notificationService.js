@@ -1926,6 +1926,7 @@ async function dispatchCustomerNotification({
   forceEmail = false,
   forceSms = false,
   forceWhatsapp = false,
+  sendAllChannels = false,
   overrideRecipient = null,
   customMessage = null,
   dispatchMode = 'auto',
@@ -1985,15 +1986,16 @@ async function dispatchCustomerNotification({
     }
 
     const pref = await resolveCustomerCommunicationPreference(customerObj);
-    const isManualForce = Boolean(forceEmail || forceSms || forceWhatsapp || skipPreferenceCheck);
+    const isManualForce = Boolean(forceEmail || forceSms || forceWhatsapp);
+    const bypassPreference = Boolean(isManualForce || skipPreferenceCheck || sendAllChannels);
 
-    let shouldSendEmail = Boolean(forceEmail || (settings.email_enabled && eventCfg.email));
-    let shouldSendSms = Boolean(forceSms || (settings.sms_enabled && eventCfg.sms));
-    let shouldSendWhatsapp = Boolean(forceWhatsapp || (settings.whatsapp_enabled && eventCfg.whatsapp));
+    let shouldSendEmail = Boolean(sendAllChannels || forceEmail || (settings.email_enabled && eventCfg.email));
+    let shouldSendSms = Boolean(sendAllChannels || forceSms || (settings.sms_enabled && eventCfg.sms));
+    let shouldSendWhatsapp = Boolean(sendAllChannels || forceWhatsapp || (settings.whatsapp_enabled && eventCfg.whatsapp));
     const shouldSendPush = Boolean(!isManualForce && settings.push_enabled);
 
     // Apply strict preference check during automated flows
-    if (!isManualForce) {
+    if (!bypassPreference) {
       if (!customerObj || pref.preferenceCode === 'not_set') {
         const skipReason = !customerObj
           ? 'Customer record missing — auto-messaging skipped'
@@ -2173,15 +2175,20 @@ async function dispatchCustomerNotification({
     let sentSms = false;
     let sentWhatsapp = false;
     let sentPush = false;
+    let emailError = null;
+    let smsError = null;
     let whatsappError = null;
     let whatsappMessageId = null;
+
+    const effectiveDispatchMode = isManualForce ? 'manual' : dispatchMode;
 
     // 1. Send Email if enabled/forced and recipient email is available
     const targetEmail = (overrideRecipient && forceEmail)
       ? String(overrideRecipient).trim()
       : ((customerObj && customerObj.email) ? String(customerObj.email).trim() : "");
 
-    if (shouldSendEmail) {
+    const runEmailDispatch = async () => {
+      if (!shouldSendEmail) return;
       if (targetEmail !== "") {
         const smtp = await resolveSmtpConfig(effectiveStoreId);
         if (smtp && smtp.host && smtp.port && smtp.username && smtp.password && smtp.frommail && String(smtp.status) !== "0") {
@@ -2215,12 +2222,12 @@ async function dispatchCustomerNotification({
               orderId: orderObj ? orderObj.id : (orderId || null),
               orderCode: orderObj ? orderObj.order_id : null,
               customerId: customerObj ? customerObj.id : (customerId || null),
-              customerName: customerObj ? customerObj.name : null,
+              customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
               preferenceId: pref.preferenceId,
               preferenceCode: pref.preferenceCode,
               eventKey,
               channel: 'email',
-              dispatchMode: isManualForce ? 'manual' : dispatchMode,
+              dispatchMode: effectiveDispatchMode,
               recipient: targetEmail,
               subject,
               messagePreview: smsBody || subject,
@@ -2230,23 +2237,24 @@ async function dispatchCustomerNotification({
               sourcePage
             });
           } catch (emailErr) {
-            console.error(`[NotificationService] Email error (${eventKey}):`, emailErr.message);
+            emailError = emailErr.message || "Email delivery failed.";
+            console.error(`[NotificationService] Email error (${eventKey}):`, emailError);
             await recordCommunicationLog({
               storeId: effectiveStoreId,
               orderId: orderObj ? orderObj.id : (orderId || null),
               orderCode: orderObj ? orderObj.order_id : null,
               customerId: customerObj ? customerObj.id : (customerId || null),
-              customerName: customerObj ? customerObj.name : null,
+              customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
               preferenceId: pref.preferenceId,
               preferenceCode: pref.preferenceCode,
               eventKey,
               channel: 'email',
-              dispatchMode: isManualForce ? 'manual' : dispatchMode,
+              dispatchMode: effectiveDispatchMode,
               recipient: targetEmail,
               subject,
               status: 'failed',
               provider: 'smtp',
-              errorMessage: emailErr.message,
+              errorMessage: emailError,
               triggeredBy,
               sourcePage
             });
@@ -2254,17 +2262,18 @@ async function dispatchCustomerNotification({
           }
         } else {
           const cfgErr = "SMTP mail server is not configured yet. Please configure Email (SMTP) Settings in Notification Settings first.";
+          emailError = cfgErr;
           await recordCommunicationLog({
             storeId: effectiveStoreId,
             orderId: orderObj ? orderObj.id : (orderId || null),
             orderCode: orderObj ? orderObj.order_id : null,
             customerId: customerObj ? customerObj.id : (customerId || null),
-            customerName: customerObj ? customerObj.name : null,
+            customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
             preferenceId: pref.preferenceId,
             preferenceCode: pref.preferenceCode,
             eventKey,
             channel: 'email',
-            dispatchMode: isManualForce ? 'manual' : dispatchMode,
+            dispatchMode: effectiveDispatchMode,
             recipient: targetEmail,
             subject,
             status: 'failed',
@@ -2277,17 +2286,18 @@ async function dispatchCustomerNotification({
         }
       } else {
         const missErr = "Customer email address is missing or empty.";
+        emailError = missErr;
         await recordCommunicationLog({
           storeId: effectiveStoreId,
           orderId: orderObj ? orderObj.id : (orderId || null),
           orderCode: orderObj ? orderObj.order_id : null,
           customerId: customerObj ? customerObj.id : (customerId || null),
-          customerName: customerObj ? customerObj.name : null,
+          customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
           preferenceId: pref.preferenceId,
           preferenceCode: pref.preferenceCode,
           eventKey,
           channel: 'email',
-          dispatchMode: isManualForce ? 'manual' : dispatchMode,
+          dispatchMode: effectiveDispatchMode,
           status: 'failed',
           provider: 'smtp',
           errorMessage: missErr,
@@ -2296,14 +2306,15 @@ async function dispatchCustomerNotification({
         });
         if (forceEmail) throw new Error(missErr);
       }
-    }
+    };
 
     // 2. Send SMS if enabled/forced and recipient phone is available
     const targetPhone = (overrideRecipient && (forceSms || forceWhatsapp))
       ? String(overrideRecipient).trim()
       : ((customerObj && customerObj.number) ? String(customerObj.number).trim() : "");
 
-    if (shouldSendSms) {
+    const runSmsDispatch = async () => {
+      if (!shouldSendSms) return;
       if (targetPhone !== "") {
         const twilioCfg = await resolveTwilioConfig(storeObj, masterObj);
         const formattedTo = formatE164Phone(targetPhone);
@@ -2321,12 +2332,12 @@ async function dispatchCustomerNotification({
               orderId: orderObj ? orderObj.id : (orderId || null),
               orderCode: orderObj ? orderObj.order_id : null,
               customerId: customerObj ? customerObj.id : (customerId || null),
-              customerName: customerObj ? customerObj.name : null,
+              customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
               preferenceId: pref.preferenceId,
               preferenceCode: pref.preferenceCode,
               eventKey,
               channel: 'sms',
-              dispatchMode: isManualForce ? 'manual' : dispatchMode,
+              dispatchMode: effectiveDispatchMode,
               recipient: formattedTo,
               messagePreview: smsBody,
               status: 'sent',
@@ -2336,23 +2347,24 @@ async function dispatchCustomerNotification({
               sourcePage
             });
           } catch (twilioErr) {
-            console.error(`[NotificationService] Twilio error (${eventKey}):`, twilioErr.message);
+            smsError = twilioErr.message || "Twilio SMS delivery failed.";
+            console.error(`[NotificationService] Twilio error (${eventKey}):`, smsError);
             await recordCommunicationLog({
               storeId: effectiveStoreId,
               orderId: orderObj ? orderObj.id : (orderId || null),
               orderCode: orderObj ? orderObj.order_id : null,
               customerId: customerObj ? customerObj.id : (customerId || null),
-              customerName: customerObj ? customerObj.name : null,
+              customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
               preferenceId: pref.preferenceId,
               preferenceCode: pref.preferenceCode,
               eventKey,
               channel: 'sms',
-              dispatchMode: isManualForce ? 'manual' : dispatchMode,
+              dispatchMode: effectiveDispatchMode,
               recipient: targetPhone,
               messagePreview: smsBody,
               status: 'failed',
               provider: 'twilio',
-              errorMessage: twilioErr.message,
+              errorMessage: smsError,
               triggeredBy,
               sourcePage
             });
@@ -2360,17 +2372,18 @@ async function dispatchCustomerNotification({
           }
         } else {
           const cfgErr = !formattedTo ? "Invalid recipient phone number format." : "Twilio SMS is not configured yet. Please configure Twilio Settings first.";
+          smsError = cfgErr;
           await recordCommunicationLog({
             storeId: effectiveStoreId,
             orderId: orderObj ? orderObj.id : (orderId || null),
             orderCode: orderObj ? orderObj.order_id : null,
             customerId: customerObj ? customerObj.id : (customerId || null),
-            customerName: customerObj ? customerObj.name : null,
+            customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
             preferenceId: pref.preferenceId,
             preferenceCode: pref.preferenceCode,
             eventKey,
             channel: 'sms',
-            dispatchMode: isManualForce ? 'manual' : dispatchMode,
+            dispatchMode: effectiveDispatchMode,
             recipient: targetPhone,
             messagePreview: smsBody,
             status: 'failed',
@@ -2383,17 +2396,18 @@ async function dispatchCustomerNotification({
         }
       } else {
         const missErr = "Customer phone number is missing or empty.";
+        smsError = missErr;
         await recordCommunicationLog({
           storeId: effectiveStoreId,
           orderId: orderObj ? orderObj.id : (orderId || null),
           orderCode: orderObj ? orderObj.order_id : null,
           customerId: customerObj ? customerObj.id : (customerId || null),
-          customerName: customerObj ? customerObj.name : null,
+          customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
           preferenceId: pref.preferenceId,
           preferenceCode: pref.preferenceCode,
           eventKey,
           channel: 'sms',
-          dispatchMode: isManualForce ? 'manual' : dispatchMode,
+          dispatchMode: effectiveDispatchMode,
           status: 'failed',
           provider: 'twilio',
           errorMessage: missErr,
@@ -2402,14 +2416,15 @@ async function dispatchCustomerNotification({
         });
         if (forceSms) throw new Error(missErr);
       }
-    }
+    };
 
     // 3. Send WhatsApp via Open-WA if enabled/forced and recipient phone is available
     const targetWaPhone = (overrideRecipient && forceWhatsapp)
       ? String(overrideRecipient).trim()
       : ((customerObj && customerObj.number) ? String(customerObj.number).trim() : "");
 
-    if (shouldSendWhatsapp) {
+    const runWhatsappDispatch = async () => {
+      if (!shouldSendWhatsapp) return;
       if (targetWaPhone !== "") {
         const waText = (customMessage && String(customMessage).trim() !== "")
           ? String(customMessage).trim()
@@ -2431,12 +2446,12 @@ async function dispatchCustomerNotification({
             orderId: orderObj ? orderObj.id : (orderId || null),
             orderCode: orderObj ? orderObj.order_id : null,
             customerId: customerObj ? customerObj.id : (customerId || null),
-            customerName: customerObj ? customerObj.name : null,
+            customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
             preferenceId: pref.preferenceId,
             preferenceCode: pref.preferenceCode,
             eventKey,
             channel: 'whatsapp',
-            dispatchMode: isManualForce ? 'manual' : dispatchMode,
+            dispatchMode: effectiveDispatchMode,
             recipient: targetWaPhone,
             messagePreview: waText,
             status: 'sent',
@@ -2455,12 +2470,12 @@ async function dispatchCustomerNotification({
             orderId: orderObj ? orderObj.id : (orderId || null),
             orderCode: orderObj ? orderObj.order_id : null,
             customerId: customerObj ? customerObj.id : (customerId || null),
-            customerName: customerObj ? customerObj.name : null,
+            customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
             preferenceId: pref.preferenceId,
             preferenceCode: pref.preferenceCode,
             eventKey,
             channel: 'whatsapp',
-            dispatchMode: isManualForce ? 'manual' : dispatchMode,
+            dispatchMode: effectiveDispatchMode,
             recipient: targetWaPhone,
             messagePreview: waText,
             status: 'failed',
@@ -2475,17 +2490,18 @@ async function dispatchCustomerNotification({
         }
       } else {
         const missErr = "Customer phone number is missing or empty.";
+        whatsappError = missErr;
         await recordCommunicationLog({
           storeId: effectiveStoreId,
           orderId: orderObj ? orderObj.id : (orderId || null),
           orderCode: orderObj ? orderObj.order_id : null,
           customerId: customerObj ? customerObj.id : (customerId || null),
-          customerName: customerObj ? customerObj.name : null,
+          customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
           preferenceId: pref.preferenceId,
           preferenceCode: pref.preferenceCode,
           eventKey,
           channel: 'whatsapp',
-          dispatchMode: isManualForce ? 'manual' : dispatchMode,
+          dispatchMode: effectiveDispatchMode,
           status: 'failed',
           provider: 'openwa',
           errorMessage: missErr,
@@ -2494,6 +2510,14 @@ async function dispatchCustomerNotification({
         });
         if (forceWhatsapp) throw new Error(missErr);
       }
+    };
+
+    if (sendAllChannels && !isManualForce) {
+      await Promise.allSettled([runEmailDispatch(), runSmsDispatch(), runWhatsappDispatch()]);
+    } else {
+      await runEmailDispatch();
+      await runSmsDispatch();
+      await runWhatsappDispatch();
     }
 
     // 4. Send Push Notification via OneSignal if enabled
@@ -2527,10 +2551,12 @@ async function dispatchCustomerNotification({
       sentSms,
       sentWhatsapp,
       sentPush,
+      emailError,
+      smsError,
       whatsappMessageId,
       whatsappError,
       preference: pref,
-      customerName: customerObj ? customerObj.name : null,
+      customerName: customerObj ? formatCustomerDisplayName(customerObj) : null,
       orderId: orderObj ? orderObj.id : (orderId || null),
       orderCode: orderObj ? orderObj.order_id : null
     };

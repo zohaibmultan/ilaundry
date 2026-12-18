@@ -14,16 +14,24 @@ var {
 } = require("../middelwer/databaseQurey");
 
 const { paginateDataTable } = require("../middelwer/dataTableHelper");
-const { mySqlQury } = require("../middelwer/db");
+const { conn, mySqlQury } = require("../middelwer/db");
 const { invalidateMultiLanguageCache } = require("../middelwer/language");
 const {
   PICKUP_DAYS,
   TIME_SLOTS,
   formatTime12h,
   validatePickupWindow,
+  validatePickupSlotsBatch,
   ensurePickupSettingsSchema,
   findConflictingPickupSlot,
 } = require("../middelwer/pickupSettingsHelper");
+const {
+  DELIVERY_DAYS,
+  validateDeliveryWindow,
+  validateDeliverySlotsBatch,
+  ensureDeliverySettingsSchema,
+  findConflictingDeliverySlot,
+} = require("../middelwer/deliverySettingsHelper");
 const {
   getStoreCloneSummary,
   cloneStoreSetupData,
@@ -96,6 +104,7 @@ function buildRoleCopyFields(roleRow, fallbacks = {}) {
     customer_credentials: r.customer_credentials || fallbacks.customer_credentials || "",
     pickup_requests: r.pickup_requests || fallbacks.pickup_requests || "",
     pickup_settings: r.pickup_settings || fallbacks.pickup_settings || "",
+    delivery_settings: r.delivery_settings || fallbacks.delivery_settings || "",
     racks: r.racks || fallbacks.racks || "",
     route_calendar: r.route_calendar || fallbacks.route_calendar || "",
     pos_price_discount_override: r.pos_price_discount_override || fallbacks.pos_price_discount_override || "",
@@ -299,6 +308,7 @@ router.post("/addroll", auth, async (req, res) => {
         customer_credentials,
         pickup_requests,
         pickup_settings,
+        delivery_settings,
         racks,
         route_calendar,
         pos_price_discount_override,
@@ -334,6 +344,7 @@ router.post("/addroll", auth, async (req, res) => {
       customer_credentials = normalizePermValue(customer_credentials);
       pickup_requests = normalizePermValue(pickup_requests);
       pickup_settings = normalizePermValue(pickup_settings);
+      delivery_settings = normalizePermValue(delivery_settings);
       racks = normalizePermValue(racks);
       route_calendar = normalizePermValue(route_calendar);
       pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -347,8 +358,8 @@ router.post("/addroll", auth, async (req, res) => {
 
       const newroll = await DataInsert(
         `tbl_roll`,
-        `roll, rollType, customers,orders,  expense, service, reports, tools,  mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, roll_status, delet_flage`,
-        `'${String(name || "").replace(/'/g, "\\'")}','${safeRollType}','${customers}','${orders}','${expense}','${service}','${reports}','${tools}','${mail}','${master}','${sms}','${staff}','${pos}','${rollname}','${accountname}','${couponname}','${branch_n_store}','${master_setting}','${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}', '${all_staff_records}', '${customer_credentials}', '${pickup_requests}', '${pickup_settings}', '${racks}', '${route_calendar}', '${pos_price_discount_override}', '${order_payment_collect}', '${financial_reports}', 'active', 0`,
+        `roll, rollType, customers,orders,  expense, service, reports, tools,  mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, roll_status, delet_flage`,
+        `'${String(name || "").replace(/'/g, "\\'")}','${safeRollType}','${customers}','${orders}','${expense}','${service}','${reports}','${tools}','${mail}','${master}','${sms}','${staff}','${pos}','${rollname}','${accountname}','${couponname}','${branch_n_store}','${master_setting}','${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}', '${all_staff_records}', '${customer_credentials}', '${pickup_requests}', '${pickup_settings}', '${delivery_settings}', '${racks}', '${route_calendar}', '${pos_price_discount_override}', '${order_payment_collect}', '${financial_reports}', 'active', 0`,
         req.hostname,
         req.protocol,
       );
@@ -486,6 +497,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
         customer_credentials,
         pickup_requests,
         pickup_settings,
+        delivery_settings,
         racks,
         route_calendar,
         pos_price_discount_override,
@@ -518,6 +530,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
       customer_credentials = normalizePermValue(customer_credentials);
       pickup_requests = normalizePermValue(pickup_requests);
       pickup_settings = normalizePermValue(pickup_settings);
+      delivery_settings = normalizePermValue(delivery_settings);
       racks = normalizePermValue(racks);
       route_calendar = normalizePermValue(route_calendar);
       pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -559,6 +572,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
      customer_credentials='${customer_credentials}',
      pickup_requests='${pickup_requests}',
      pickup_settings='${pickup_settings}',
+     delivery_settings='${delivery_settings}',
      racks='${racks}',
      route_calendar='${route_calendar}',
      pos_price_discount_override='${pos_price_discount_override}',
@@ -1452,6 +1466,7 @@ router.post(
                 customer_credentials: "edit",
                 pickup_requests: "read,edit",
                 pickup_settings: "read,write,edit,delete",
+                delivery_settings: "read,write,edit,delete",
                 racks: "read,write,edit,delete",
                 route_calendar: "read,edit",
                 pos_price_discount_override: "edit",
@@ -1460,8 +1475,8 @@ router.post(
               });
               const RollAdd = await DataInsert(
                 `tbl_staff_roll`,
-                `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
-                `'${rc.customers}', '${rc.orders}', '${rc.expense}', '${rc.service}', '${rc.reports}', '${rc.tools}', '${rc.mail}', '${rc.master}', '${rc.sms}', '${rc.staff}', '${rc.pos}', '', '${rc.account}', '${rc.coupon}', '', '', '', '${rc.notification_setting}', '${rc.notification_templates}', '${rc.store_setting}', '${rc.printer_setting}', '${rc.all_staff_records}', '${rc.customer_credentials}', '${rc.pickup_requests}', '${rc.pickup_settings}', '${rc.racks}', '${rc.route_calendar}', '${rc.pos_price_discount_override}', '${rc.order_payment_collect}', '${rc.financial_reports}', '${RollFind[0].id}', '${adminid[0].admin_id}', '0'`,
+                `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+                `'${rc.customers}', '${rc.orders}', '${rc.expense}', '${rc.service}', '${rc.reports}', '${rc.tools}', '${rc.mail}', '${rc.master}', '${rc.sms}', '${rc.staff}', '${rc.pos}', '', '${rc.account}', '${rc.coupon}', '', '', '', '${rc.notification_setting}', '${rc.notification_templates}', '${rc.store_setting}', '${rc.printer_setting}', '${rc.all_staff_records}', '${rc.customer_credentials}', '${rc.pickup_requests}', '${rc.pickup_settings}', '${rc.delivery_settings}', '${rc.racks}', '${rc.route_calendar}', '${rc.pos_price_discount_override}', '${rc.order_payment_collect}', '${rc.financial_reports}', '${RollFind[0].id}', '${adminid[0].admin_id}', '0'`,
                 req.hostname,
                 req.protocol,
               );
@@ -1766,6 +1781,7 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         customer_credentials: "edit",
         pickup_requests: "read,edit",
         pickup_settings: "read,write,edit,delete",
+        delivery_settings: "read,write,edit,delete",
         racks: "read,write,edit,delete",
         route_calendar: "read,edit",
         pos_price_discount_override: "edit",
@@ -1776,8 +1792,8 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
       const RollAdd = await DataInsert(
         `tbl_staff_roll`,
         `customers, orders, expense, service, reports, tools, mail,master, sms, staff, pos, rollaccess, account, coupon,
-                                         branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
-        `'${rcShop.customers}', '${rcShop.orders}', '${rcShop.expense}', '${rcShop.service}', '${rcShop.reports}', '${rcShop.tools}', '${rcShop.mail}','${rcShop.master}', '${rcShop.sms}', '${rcShop.staff}', '${rcShop.pos}', '${rcShop.rollaccess}', '${rcShop.account}', '${rcShop.coupon}','${rcShop.branch_n_store}', '${rcShop.master_setting}', '${rcShop.Pay_Out}','${rcShop.notification_setting}','${rcShop.notification_templates}','${rcShop.store_setting}','${rcShop.printer_setting}','${rcShop.all_staff_records}','${rcShop.customer_credentials}','${rcShop.pickup_requests}','${rcShop.pickup_settings}','${rcShop.racks}','${rcShop.route_calendar}','${rcShop.pos_price_discount_override}','${rcShop.order_payment_collect}','${rcShop.financial_reports}','${RollFind[0].id}','${newid}','0'`,
+                                         branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+        `'${rcShop.customers}', '${rcShop.orders}', '${rcShop.expense}', '${rcShop.service}', '${rcShop.reports}', '${rcShop.tools}', '${rcShop.mail}','${rcShop.master}', '${rcShop.sms}', '${rcShop.staff}', '${rcShop.pos}', '${rcShop.rollaccess}', '${rcShop.account}', '${rcShop.coupon}','${rcShop.branch_n_store}', '${rcShop.master_setting}', '${rcShop.Pay_Out}','${rcShop.notification_setting}','${rcShop.notification_templates}','${rcShop.store_setting}','${rcShop.printer_setting}','${rcShop.all_staff_records}','${rcShop.customer_credentials}','${rcShop.pickup_requests}','${rcShop.pickup_settings}','${rcShop.delivery_settings}','${rcShop.racks}','${rcShop.route_calendar}','${rcShop.pos_price_discount_override}','${rcShop.order_payment_collect}','${rcShop.financial_reports}','${RollFind[0].id}','${newid}','0'`,
         req.hostname,
         req.protocol,
       );
@@ -2235,10 +2251,10 @@ router.post("/addstaff", auth, async (req, res) => {
         `customers, orders, expense, service, reports, tools, mail,
            master, sms, staff, pos, rollaccess, account, coupon,
            branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials,
-           pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+           pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
         `'${rcStaff.customers}', '${rcStaff.orders}', '${rcStaff.expense}', '${rcStaff.service}', '${rcStaff.reports}', '${rcStaff.tools}', '${rcStaff.mail}',
            '${rcStaff.master}', '${rcStaff.sms}', '${rcStaff.staff}', '${rcStaff.pos}', '${rcStaff.rollaccess}', '${rcStaff.account}', '${rcStaff.coupon}','${rcStaff.branch_n_store}', '${rcStaff.master_setting}', '${rcStaff.Pay_Out}','${rcStaff.notification_setting}','${rcStaff.notification_templates}','${rcStaff.store_setting}','${rcStaff.printer_setting}','${rcStaff.all_staff_records}','${rcStaff.customer_credentials}',
-           '${rcStaff.pickup_requests}','${rcStaff.pickup_settings}','${rcStaff.racks}','${rcStaff.route_calendar}','${rcStaff.pos_price_discount_override}','${rcStaff.order_payment_collect}','${rcStaff.financial_reports}','${RollFind[0].id}','${newroll.insertId}','1'`,
+           '${rcStaff.pickup_requests}','${rcStaff.pickup_settings}','${rcStaff.delivery_settings}','${rcStaff.racks}','${rcStaff.route_calendar}','${rcStaff.pos_price_discount_override}','${rcStaff.order_payment_collect}','${rcStaff.financial_reports}','${RollFind[0].id}','${newroll.insertId}','1'`,
         req.hostname,
         req.protocol,
       );
@@ -3580,6 +3596,7 @@ router.post("/rollUp/:id", async (req, res) => {
       customer_credentials,
       pickup_requests,
       pickup_settings,
+      delivery_settings,
       racks,
       route_calendar,
       pos_price_discount_override,
@@ -3612,6 +3629,7 @@ router.post("/rollUp/:id", async (req, res) => {
     customer_credentials = normalizePermValue(customer_credentials);
     pickup_requests = normalizePermValue(pickup_requests);
     pickup_settings = normalizePermValue(pickup_settings);
+    delivery_settings = normalizePermValue(delivery_settings);
     racks = normalizePermValue(racks);
     route_calendar = normalizePermValue(route_calendar);
     pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -3657,6 +3675,7 @@ router.post("/rollUp/:id", async (req, res) => {
   customer_credentials = '${customer_credentials}',
   pickup_requests = '${pickup_requests}',
   pickup_settings = '${pickup_settings}',
+  delivery_settings = '${delivery_settings}',
   racks = '${racks}',
   route_calendar = '${route_calendar}',
   pos_price_discount_override = '${pos_price_discount_override}',
@@ -3704,11 +3723,11 @@ router.post("/rollUp/:id", async (req, res) => {
         `customers, orders, expense, service, reports, tools, mail,
          master, sms, staff, pos, rollaccess, account, coupon,
          branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials,
-         pickup_requests, pickup_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+         pickup_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
         `'${customers}', '${orders}', '${expense}', '${service}', '${reports}', '${tools}', '${mail}',
          '${master}', '${sms}', '${staff}', '${pos}', '${rollaccess}', '${account}', '${coupon}',
          '${branch_n_store}', '${master_setting}', '${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}','${all_staff_records}','${customer_credentials}',
-         '${pickup_requests}','${pickup_settings}','${racks}','${route_calendar}','${pos_price_discount_override}','${order_payment_collect}','${financial_reports}','${fallbackMainId}','${req.params.id}','1'`,
+         '${pickup_requests}','${pickup_settings}','${delivery_settings}','${racks}','${route_calendar}','${pos_price_discount_override}','${order_payment_collect}','${financial_reports}','${fallbackMainId}','${req.params.id}','1'`,
         req.hostname,
         req.protocol,
       );
@@ -3755,7 +3774,7 @@ router.get("/rolldetailstaff/:id", async (req, res) => {
               r.notification_setting AS ceiling_notification_setting, r.notification_templates AS ceiling_notification_templates,
               r.store_setting AS ceiling_store_setting, r.printer_setting AS ceiling_printer_setting,
               r.all_staff_records AS ceiling_all_staff_records, r.customer_credentials AS ceiling_customer_credentials,
-              r.pickup_requests AS ceiling_pickup_requests, r.pickup_settings AS ceiling_pickup_settings, r.racks AS ceiling_racks,
+              r.pickup_requests AS ceiling_pickup_requests, r.pickup_settings AS ceiling_pickup_settings, r.delivery_settings AS ceiling_delivery_settings, r.racks AS ceiling_racks,
               r.route_calendar AS ceiling_route_calendar, r.pos_price_discount_override AS ceiling_pos_price_discount_override,
               r.order_payment_collect AS ceiling_order_payment_collect, r.financial_reports AS ceiling_financial_reports
        FROM tbl_staff_roll sr
@@ -4560,6 +4579,35 @@ function normalizePickupStatusInput(raw) {
   return s === "1" || s === "true" || s === "on" || s === "active" ? 1 : 0;
 }
 
+function parseSubmittedPickupSlots(body) {
+  if (!body || typeof body !== "object") return [];
+  if (Array.isArray(body.slots)) {
+    return body.slots;
+  }
+  if (typeof body.slots === "string" && body.slots.trim() !== "") {
+    try {
+      const parsed = JSON.parse(body.slots);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (_) {
+      return [];
+    }
+  }
+  if (body.start_time !== undefined || body.end_time !== undefined) {
+    if (Array.isArray(body.start_time) || Array.isArray(body.end_time)) {
+      const starts = Array.isArray(body.start_time) ? body.start_time : [body.start_time];
+      const ends = Array.isArray(body.end_time) ? body.end_time : [body.end_time];
+      const len = Math.max(starts.length, ends.length);
+      const out = [];
+      for (let i = 0; i < len; i++) {
+        out.push({ start_time: starts[i], end_time: ends[i] });
+      }
+      return out;
+    }
+    return [{ start_time: body.start_time, end_time: body.end_time }];
+  }
+  return [];
+}
+
 router.get("/pickup-settings", auth, async (req, res) => {
   try {
     await ensurePickupSettingsSchema();
@@ -4605,6 +4653,8 @@ router.get("/pickup-settings/data", auth, async (req, res) => {
     await ensurePickupSettingsSchema();
     const scope = await resolvePickupSettingsScope(req);
     const draw = parseInt(req.query.draw, 10) || 1;
+    const start = Math.max(0, parseInt(req.query.start, 10) || 0);
+    const length = parseInt(req.query.length, 10) || 100;
 
     if (!scope.authorized || !scope.canRead) {
       return res.status(403).json({
@@ -4616,65 +4666,173 @@ router.get("/pickup-settings/data", auth, async (req, res) => {
       });
     }
 
-    const baseWhere = [];
-    const filterWhere = [];
-
+    const sqlParams = [];
+    let whereSql = "";
     if (!scope.isMaster && scope.assignedStoreId > 0) {
-      baseWhere.push(`ps.store_id = ${Number(scope.assignedStoreId)}`);
-    } else if (scope.isMaster && req.query.store_filter && req.query.store_filter !== "all") {
-      const storeFilterId = parseInt(req.query.store_filter, 10);
-      if (!isNaN(storeFilterId) && storeFilterId > 0) {
-        filterWhere.push(`ps.store_id = ${storeFilterId}`);
-      }
+      whereSql = "WHERE ps.store_id = ?";
+      sqlParams.push(Number(scope.assignedStoreId));
     }
 
-    if (
-      req.query.day_filter !== undefined &&
-      req.query.day_filter !== "" &&
-      req.query.day_filter !== "all"
-    ) {
-      const dayNum = parseInt(req.query.day_filter, 10);
-      if (!isNaN(dayNum) && dayNum >= 0 && dayNum <= 6) {
-        filterWhere.push(`ps.day_of_week = ${dayNum}`);
-      }
-    }
+    const rawRows = await mySqlQury(
+      `SELECT ps.id, ps.store_id, ps.day_of_week, ps.day_name, ps.start_time, ps.end_time, ps.status,
+              ps.created_at, ps.updated_at, IFNULL(s.name, '') AS store_name
+       FROM tbl_pickup_settings ps
+       LEFT JOIN tbl_store s ON s.id = ps.store_id
+       ${whereSql}
+       ORDER BY CASE WHEN ps.day_of_week = 0 THEN 7 ELSE ps.day_of_week END ASC,
+                ps.store_id ASC, ps.start_time ASC, ps.end_time ASC, ps.id ASC`,
+      sqlParams
+    );
 
-    if (req.query.status_filter === "1" || req.query.status_filter === "0") {
-      filterWhere.push(`ps.status = ${Number(req.query.status_filter)}`);
-    }
-
-    const result = await paginateDataTable(req, {
-      select: `ps.id, ps.store_id, ps.day_of_week, ps.day_name, ps.start_time, ps.end_time, ps.status,
-               ps.created_at, ps.updated_at, IFNULL(s.name, '') AS store_name`,
-      from: `tbl_pickup_settings ps LEFT JOIN tbl_store s ON s.id = ps.store_id`,
-      baseWhere,
-      filterWhere,
-      searchColumns: ["ps.day_name", "ps.start_time", "ps.end_time", "s.name"],
-      defaultOrder:
-        "CASE WHEN ps.day_of_week = 0 THEN 7 ELSE ps.day_of_week END ASC, ps.start_time ASC, ps.id ASC",
-      columnMap: {
-        1: "CASE WHEN ps.day_of_week = 0 THEN 7 ELSE ps.day_of_week END",
-        2: "ps.start_time",
-        3: "ps.end_time",
-        5: "s.name",
-        6: "ps.status",
-      },
-      postProcess: (rows) =>
-        rows.map((row) => ({
-          ...row,
-          status: Number(row.status) === 1 ? 1 : 0,
-          start_time_label: formatTime12h(row.start_time),
-          end_time_label: formatTime12h(row.end_time),
-          window_label: `${formatTime12h(row.start_time)} – ${formatTime12h(row.end_time)}`,
+    const groupMap = new Map();
+    for (const row of rawRows || []) {
+      const storeId = Number(row.store_id) || 0;
+      const dayOfWeek = Number(row.day_of_week);
+      const key = `${storeId}_${dayOfWeek}`;
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          group_key: key,
+          primary_id: Number(row.id),
+          store_id: storeId,
           store_name:
             row.store_name ||
-            (Number(row.store_id) === 0 ? "Global Default" : `Store #${row.store_id}`),
+            (storeId === 0 ? "Global Default" : `Store #${storeId}`),
+          day_of_week: dayOfWeek,
+          day_sort: dayOfWeek === 0 ? 7 : dayOfWeek,
+          day_name: row.day_name || "",
+          slots: [],
+          active_count: 0,
+          slot_count: 0,
+          status: 0,
+          earliest_start: row.start_time || "",
           canEdit: scope.canEdit,
           canDelete: scope.canDelete,
-        })),
+        });
+      }
+      const grp = groupMap.get(key);
+      const isActive = Number(row.status) === 1 ? 1 : 0;
+      const startLabel = formatTime12h(row.start_time);
+      const endLabel = formatTime12h(row.end_time);
+      grp.slots.push({
+        id: Number(row.id),
+        start_time: row.start_time,
+        end_time: row.end_time,
+        start_time_label: startLabel,
+        end_time_label: endLabel,
+        window_label: `${startLabel} – ${endLabel}`,
+        status: isActive,
+      });
+      grp.slot_count += 1;
+      if (isActive === 1) grp.active_count += 1;
+    }
+
+    const allGroups = Array.from(groupMap.values()).map((grp) => {
+      grp.status = grp.active_count > 0 ? 1 : 0;
+      grp.earliest_start = grp.slots[0] ? grp.slots[0].start_time : "";
+      return grp;
     });
 
-    return res.status(200).json(result);
+    const recordsTotal = allGroups.length;
+
+    const storeFilterRaw = req.query.store_filter;
+    const dayFilterRaw = req.query.day_filter;
+    const statusFilterRaw = req.query.status_filter;
+    const searchValue = String(
+      (req.query.search && req.query.search.value) ||
+        req.query["search[value]"] ||
+        ""
+    )
+      .trim()
+      .toLowerCase();
+
+    let filtered = allGroups.filter((grp) => {
+      if (
+        scope.isMaster &&
+        storeFilterRaw !== undefined &&
+        storeFilterRaw !== "" &&
+        storeFilterRaw !== "all"
+      ) {
+        const sId = parseInt(storeFilterRaw, 10);
+        if (!isNaN(sId) && sId > 0 && grp.store_id !== sId) return false;
+      }
+
+      if (
+        dayFilterRaw !== undefined &&
+        dayFilterRaw !== "" &&
+        dayFilterRaw !== "all"
+      ) {
+        const dNum = parseInt(dayFilterRaw, 10);
+        if (!isNaN(dNum) && dNum >= 0 && dNum <= 6 && grp.day_of_week !== dNum) {
+          return false;
+        }
+      }
+
+      if (statusFilterRaw === "1" || statusFilterRaw === "0") {
+        if (grp.status !== Number(statusFilterRaw)) return false;
+      }
+
+      if (searchValue) {
+        const haystack = [
+          grp.day_name,
+          grp.store_name,
+          ...grp.slots.flatMap((s) => [
+            s.start_time,
+            s.end_time,
+            s.start_time_label,
+            s.end_time_label,
+            s.window_label,
+          ]),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(searchValue)) return false;
+      }
+
+      return true;
+    });
+
+    const orderColRaw =
+      req.query["order[0][column]"] !== undefined
+        ? req.query["order[0][column]"]
+        : req.query.order && req.query.order[0]
+        ? req.query.order[0].column
+        : undefined;
+    const orderDir =
+      String(
+        req.query["order[0][dir]"] ||
+          (req.query.order && req.query.order[0] ? req.query.order[0].dir : "asc")
+      ).toLowerCase() === "desc"
+        ? -1
+        : 1;
+
+    filtered.sort((a, b) => {
+      if (orderColRaw === "1") {
+        return (a.day_sort - b.day_sort) * orderDir || a.store_name.localeCompare(b.store_name);
+      }
+      if (orderColRaw === "2") {
+        return (
+          a.earliest_start.localeCompare(b.earliest_start) * orderDir ||
+          a.day_sort - b.day_sort
+        );
+      }
+      if (orderColRaw === "3") {
+        return a.store_name.localeCompare(b.store_name) * orderDir || a.day_sort - b.day_sort;
+      }
+      if (orderColRaw === "4") {
+        return (a.status - b.status) * orderDir || a.day_sort - b.day_sort;
+      }
+      return a.day_sort - b.day_sort || a.store_name.localeCompare(b.store_name);
+    });
+
+    const recordsFiltered = filtered.length;
+    const pageRows = length > 0 ? filtered.slice(start, start + length) : filtered;
+
+    return res.status(200).json({
+      draw,
+      recordsTotal,
+      recordsFiltered,
+      data: pageRows,
+    });
   } catch (error) {
     console.error("Error fetching pickup settings data:", error);
     return res.status(500).json({
@@ -4683,6 +4841,72 @@ router.get("/pickup-settings/data", auth, async (req, res) => {
       recordsFiltered: 0,
       data: [],
       error: error.message || "Failed to load pick-up settings",
+    });
+  }
+});
+
+router.get("/pickup-settings/day", auth, async (req, res) => {
+  try {
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    if (!scope.authorized || !scope.canRead) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view pick-up schedules.",
+      });
+    }
+
+    const dayNum = parseInt(req.query.day_of_week, 10);
+    if (isNaN(dayNum) || dayNum < 0 || dayNum > 6) {
+      return res.status(400).json({ success: false, message: "Invalid pick-up day." });
+    }
+
+    const targetStoreId = await resolveTargetPickupStoreId(scope, req.query.store_id);
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(targetStoreId) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view another store's pick-up schedule.",
+      });
+    }
+
+    const rows = await mySqlQury(
+      `SELECT id, store_id, day_of_week, day_name, start_time, end_time, status
+       FROM tbl_pickup_settings
+       WHERE store_id = ? AND day_of_week = ?
+       ORDER BY start_time ASC, end_time ASC, id ASC`,
+      [targetStoreId, dayNum]
+    );
+
+    const slots = (rows || []).map((r) => ({
+      id: Number(r.id),
+      start_time: r.start_time,
+      end_time: r.end_time,
+      start_time_label: formatTime12h(r.start_time),
+      end_time_label: formatTime12h(r.end_time),
+      window_label: `${formatTime12h(r.start_time)} – ${formatTime12h(r.end_time)}`,
+      status: Number(r.status) === 1 ? 1 : 0,
+    }));
+
+    const dayMeta = PICKUP_DAYS.find((d) => d.value === dayNum);
+    const activeCount = slots.filter((s) => s.status === 1).length;
+
+    return res.status(200).json({
+      success: true,
+      store_id: targetStoreId,
+      day_of_week: dayNum,
+      day_name: (rows[0] && rows[0].day_name) || (dayMeta ? dayMeta.name : ""),
+      status: slots.length > 0 ? (activeCount > 0 ? 1 : 0) : 1,
+      slots,
+    });
+  } catch (error) {
+    console.error("Error fetching day pickup settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to load day pick-up schedule.",
     });
   }
 });
@@ -4705,13 +4929,13 @@ router.post("/pickup-settings/create", auth, async (req, res) => {
       });
     }
 
-    const validation = validatePickupWindow({
+    const submittedSlots = parseSubmittedPickupSlots(req.body);
+    const batchValidation = validatePickupSlotsBatch({
       day_of_week: req.body.day_of_week,
-      start_time: req.body.start_time,
-      end_time: req.body.end_time,
+      slots: submittedSlots,
     });
-    if (!validation.valid) {
-      return res.status(400).json({ success: false, message: validation.message });
+    if (!batchValidation.valid) {
+      return res.status(400).json({ success: false, message: batchValidation.message });
     }
 
     const targetStoreId = await resolveTargetPickupStoreId(scope, req.body.store_id);
@@ -4722,38 +4946,63 @@ router.post("/pickup-settings/create", auth, async (req, res) => {
       });
     }
 
-    const conflict = await findConflictingPickupSlot({
-      storeId: targetStoreId,
-      dayOfWeek: validation.day_of_week,
-      startTime: validation.start_time,
-      endTime: validation.end_time,
-    });
-    if (conflict) {
-      return res.status(409).json({
-        success: false,
-        message: `Time window overlaps with an existing ${conflict.day_name} slot (${conflict.windowLabel}).`,
+    for (const slot of batchValidation.slots) {
+      const duplicate = await findConflictingPickupSlot({
+        storeId: targetStoreId,
+        dayOfWeek: batchValidation.day_of_week,
+        startTime: slot.start_time,
+        endTime: slot.end_time,
       });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: `An identical ${duplicate.day_name} slot (${duplicate.windowLabel}) already exists for this store.`,
+        });
+      }
     }
 
     const statusVal = normalizePickupStatusInput(req.body.status);
-    const insertRes = await mySqlQury(
-      `INSERT INTO tbl_pickup_settings (store_id, day_of_week, day_name, start_time, end_time, status)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        targetStoreId,
-        validation.day_of_week,
-        validation.day_name,
-        validation.start_time,
-        validation.end_time,
-        statusVal,
-      ]
-    );
+    const insertedIds = [];
+    const dbConn = await conn.promise().getConnection();
+    try {
+      await dbConn.beginTransaction();
+      for (const slot of batchValidation.slots) {
+        const [insertRes] = await dbConn.query(
+          `INSERT INTO tbl_pickup_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            slot.start_time,
+            slot.end_time,
+            statusVal,
+          ]
+        );
+        if (insertRes && insertRes.insertId) {
+          insertedIds.push(insertRes.insertId);
+        }
+      }
+      await dbConn.commit();
+    } catch (txErr) {
+      await dbConn.rollback();
+      throw txErr;
+    } finally {
+      dbConn.release();
+    }
 
-    const newId = insertRes && insertRes.insertId ? insertRes.insertId : 0;
+    const count = batchValidation.slots.length;
+    const msg =
+      count === 1
+        ? `Pick-up window (${batchValidation.day_name}, ${batchValidation.slots[0].windowLabel}) added successfully.`
+        : `${count} pick-up time slots for ${batchValidation.day_name} added successfully.`;
+
     return res.status(200).json({
       success: true,
-      id: newId,
-      message: `Pick-up window (${validation.day_name}, ${formatTime12h(validation.start_time)} – ${formatTime12h(validation.end_time)}) added successfully.`,
+      id: insertedIds[0] || 0,
+      ids: insertedIds,
+      count,
+      message: msg,
     });
   } catch (error) {
     console.error("Error creating pickup setting:", error);
@@ -4807,53 +5056,101 @@ router.post("/pickup-settings/update/:id", auth, async (req, res) => {
       });
     }
 
-    const validation = validatePickupWindow({
+    const submittedSlots = parseSubmittedPickupSlots(req.body);
+    const batchValidation = validatePickupSlotsBatch({
       day_of_week: req.body.day_of_week,
-      start_time: req.body.start_time,
-      end_time: req.body.end_time,
+      slots: submittedSlots,
     });
-    if (!validation.valid) {
-      return res.status(400).json({ success: false, message: validation.message });
+    if (!batchValidation.valid) {
+      return res.status(400).json({ success: false, message: batchValidation.message });
+    }
+
+    if (batchValidation.slots.length > 1 && !scope.canWrite) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to add additional pick-up slots.",
+      });
     }
 
     const targetStoreId = scope.isMaster
       ? await resolveTargetPickupStoreId(scope, req.body.store_id || existing.store_id)
       : Number(existing.store_id);
 
-    const conflict = await findConflictingPickupSlot({
-      storeId: targetStoreId,
-      dayOfWeek: validation.day_of_week,
-      startTime: validation.start_time,
-      endTime: validation.end_time,
-      excludeId: slotId,
-    });
-    if (conflict) {
-      return res.status(409).json({
-        success: false,
-        message: `Time window overlaps with an existing ${conflict.day_name} slot (${conflict.windowLabel}).`,
+    for (const slot of batchValidation.slots) {
+      const duplicate = await findConflictingPickupSlot({
+        storeId: targetStoreId,
+        dayOfWeek: batchValidation.day_of_week,
+        startTime: slot.start_time,
+        endTime: slot.end_time,
+        excludeId: slotId,
       });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: `An identical ${duplicate.day_name} slot (${duplicate.windowLabel}) already exists for this store.`,
+        });
+      }
     }
 
     const statusVal = normalizePickupStatusInput(req.body.status);
-    await mySqlQury(
-      `UPDATE tbl_pickup_settings
-       SET store_id = ?, day_of_week = ?, day_name = ?, start_time = ?, end_time = ?, status = ?
-       WHERE id = ?`,
-      [
-        targetStoreId,
-        validation.day_of_week,
-        validation.day_name,
-        validation.start_time,
-        validation.end_time,
-        statusVal,
-        slotId,
-      ]
-    );
+    const primarySlot = batchValidation.slots[0];
+    const extraSlots = batchValidation.slots.slice(1);
+    const createdIds = [];
+
+    const dbConn = await conn.promise().getConnection();
+    try {
+      await dbConn.beginTransaction();
+      await dbConn.query(
+        `UPDATE tbl_pickup_settings
+         SET store_id = ?, day_of_week = ?, day_name = ?, start_time = ?, end_time = ?, status = ?
+         WHERE id = ?`,
+        [
+          targetStoreId,
+          batchValidation.day_of_week,
+          batchValidation.day_name,
+          primarySlot.start_time,
+          primarySlot.end_time,
+          statusVal,
+          slotId,
+        ]
+      );
+
+      for (const extra of extraSlots) {
+        const [insRes] = await dbConn.query(
+          `INSERT INTO tbl_pickup_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            extra.start_time,
+            extra.end_time,
+            statusVal,
+          ]
+        );
+        if (insRes && insRes.insertId) {
+          createdIds.push(insRes.insertId);
+        }
+      }
+      await dbConn.commit();
+    } catch (txErr) {
+      await dbConn.rollback();
+      throw txErr;
+    } finally {
+      dbConn.release();
+    }
+
+    const msg =
+      extraSlots.length === 0
+        ? `Pick-up window (${batchValidation.day_name}, ${primarySlot.windowLabel}) updated successfully.`
+        : `Updated ${batchValidation.day_name} schedule and added ${extraSlots.length} new time ${extraSlots.length === 1 ? "slot" : "slots"}.`;
 
     return res.status(200).json({
       success: true,
       id: slotId,
-      message: `Pick-up window (${validation.day_name}, ${formatTime12h(validation.start_time)} – ${formatTime12h(validation.end_time)}) updated successfully.`,
+      createdIds,
+      count: batchValidation.slots.length,
+      message: msg,
     });
   } catch (error) {
     console.error("Error updating pickup setting:", error);
@@ -4919,6 +5216,1180 @@ router.post("/pickup-settings/delete/:id", auth, async (req, res) => {
     return res.status(500).json({
       success: false,
       message: error.message || "Failed to delete pick-up schedule.",
+    });
+  }
+});
+
+router.post("/pickup-settings/update-day", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    if (!scope.authorized || !scope.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to edit pick-up schedules.",
+      });
+    }
+
+    const origDayRaw =
+      req.body.orig_day_of_week !== undefined && req.body.orig_day_of_week !== ""
+        ? req.body.orig_day_of_week
+        : req.body.day_of_week;
+    const origDay = parseInt(origDayRaw, 10);
+    if (isNaN(origDay) || origDay < 0 || origDay > 6) {
+      return res.status(400).json({ success: false, message: "Invalid original pick-up day." });
+    }
+
+    const origStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.orig_store_id || req.body.store_id)
+      : await resolveTargetPickupStoreId(scope, scope.assignedStoreId);
+
+    const targetStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.store_id || origStoreId)
+      : origStoreId;
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      (Number(origStoreId) !== Number(scope.assignedStoreId) ||
+        Number(targetStoreId) !== Number(scope.assignedStoreId))
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify another store's pick-up schedule.",
+      });
+    }
+
+    const submittedSlots = parseSubmittedPickupSlots(req.body);
+    const batchValidation = validatePickupSlotsBatch({
+      day_of_week: req.body.day_of_week,
+      slots: submittedSlots,
+    });
+    if (!batchValidation.valid) {
+      return res.status(400).json({ success: false, message: batchValidation.message });
+    }
+
+    const existingOrigRows = await mySqlQury(
+      "SELECT id, start_time, end_time FROM tbl_pickup_settings WHERE store_id = ? AND day_of_week = ?",
+      [origStoreId, origDay]
+    );
+    const existingOrigIdSet = new Set((existingOrigRows || []).map((r) => Number(r.id)));
+
+    const reconciledSlots = batchValidation.slots.map((slot, idx) => {
+      const rawId = submittedSlots[idx] && submittedSlots[idx].id ? parseInt(submittedSlots[idx].id, 10) : null;
+      const keepId = rawId && existingOrigIdSet.has(rawId) ? rawId : null;
+      return { ...slot, keepId };
+    });
+
+    const keptIdSet = new Set(reconciledSlots.map((s) => s.keepId).filter(Boolean));
+    const toDeleteIds = [...existingOrigIdSet].filter((id) => !keptIdSet.has(id));
+    const toInsertSlots = reconciledSlots.filter((s) => !s.keepId);
+    const toUpdateSlots = reconciledSlots.filter((s) => Boolean(s.keepId));
+
+    if (toInsertSlots.length > 0 && !scope.canWrite) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to add new pick-up time slots.",
+      });
+    }
+    if (toDeleteIds.length > 0 && !scope.canDelete) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to remove existing pick-up time slots.",
+      });
+    }
+
+    // If moving to another day/store, ensure no exact duplicates already exist on the destination
+    const movingGroup =
+      Number(targetStoreId) !== Number(origStoreId) ||
+      Number(batchValidation.day_of_week) !== Number(origDay);
+    if (movingGroup) {
+      const targetExisting = await mySqlQury(
+        "SELECT id, start_time, end_time FROM tbl_pickup_settings WHERE store_id = ? AND day_of_week = ?",
+        [targetStoreId, batchValidation.day_of_week]
+      );
+      const targetKeys = new Set(
+        (targetExisting || []).map((r) => `${String(r.start_time).slice(0, 5)}-${String(r.end_time).slice(0, 5)}`)
+      );
+      for (const s of reconciledSlots) {
+        if (targetKeys.has(`${s.start_time}-${s.end_time}`)) {
+          return res.status(409).json({
+            success: false,
+            message: `An identical ${batchValidation.day_name} slot (${s.windowLabel}) already exists for this store.`,
+          });
+        }
+      }
+    }
+
+    const statusVal = normalizePickupStatusInput(req.body.status);
+    const createdIds = [];
+    const dbConn = await conn.promise().getConnection();
+    try {
+      await dbConn.beginTransaction();
+
+      if (toDeleteIds.length > 0) {
+        await dbConn.query(
+          `DELETE FROM tbl_pickup_settings WHERE store_id = ? AND id IN (${toDeleteIds.map(() => "?").join(",")})`,
+          [origStoreId, ...toDeleteIds]
+        );
+      }
+
+      for (const s of toUpdateSlots) {
+        await dbConn.query(
+          `UPDATE tbl_pickup_settings
+           SET store_id = ?, day_of_week = ?, day_name = ?, start_time = ?, end_time = ?, status = ?
+           WHERE id = ?`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            s.start_time,
+            s.end_time,
+            statusVal,
+            s.keepId,
+          ]
+        );
+      }
+
+      for (const s of toInsertSlots) {
+        const [insRes] = await dbConn.query(
+          `INSERT INTO tbl_pickup_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            s.start_time,
+            s.end_time,
+            statusVal,
+          ]
+        );
+        if (insRes && insRes.insertId) {
+          createdIds.push(insRes.insertId);
+        }
+      }
+
+      await dbConn.commit();
+    } catch (txErr) {
+      await dbConn.rollback();
+      throw txErr;
+    } finally {
+      dbConn.release();
+    }
+
+    return res.status(200).json({
+      success: true,
+      store_id: targetStoreId,
+      day_of_week: batchValidation.day_of_week,
+      updatedCount: toUpdateSlots.length,
+      insertedCount: createdIds.length,
+      deletedCount: toDeleteIds.length,
+      createdIds,
+      message: `${batchValidation.day_name} schedule updated (${reconciledSlots.length} time ${reconciledSlots.length === 1 ? "slot" : "slots"}).`,
+    });
+  } catch (error) {
+    console.error("Error updating day pickup settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update pick-up schedule.",
+    });
+  }
+});
+
+router.post("/pickup-settings/delete-day", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensurePickupSettingsSchema();
+    const scope = await resolvePickupSettingsScope(req);
+    if (!scope.authorized || !scope.canDelete) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete pick-up schedules.",
+      });
+    }
+
+    const dayNum = parseInt(req.body.day_of_week, 10);
+    if (isNaN(dayNum) || dayNum < 0 || dayNum > 6) {
+      return res.status(400).json({ success: false, message: "Invalid pick-up day." });
+    }
+
+    const targetStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.store_id)
+      : await resolveTargetPickupStoreId(scope, scope.assignedStoreId);
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(targetStoreId) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete another store's pick-up schedule.",
+      });
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT id, day_name FROM tbl_pickup_settings WHERE store_id = ? AND day_of_week = ?",
+      [targetStoreId, dayNum]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: "No pick-up schedule found for this day." });
+    }
+
+    const dayName = existingRows[0].day_name || "Day";
+    const delRes = await mySqlQury(
+      "DELETE FROM tbl_pickup_settings WHERE store_id = ? AND day_of_week = ?",
+      [targetStoreId, dayNum]
+    );
+
+    const deletedCount = delRes && delRes.affectedRows ? delRes.affectedRows : existingRows.length;
+    return res.status(200).json({
+      success: true,
+      deletedCount,
+      message: `Deleted ${dayName} schedule (${deletedCount} time ${deletedCount === 1 ? "slot" : "slots"}).`,
+    });
+  } catch (error) {
+    console.error("Error deleting day pickup settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to delete pick-up schedule.",
+    });
+  }
+});
+
+// <<<<<<<<<< Delivery Settings (Weekly Delivery Days & Time Windows) >>>>>>>>>>
+
+async function resolveDeliverySettingsScope(req) {
+  const { id, store, loginas } = req.user || {};
+  const accessdata = await access(req.user);
+
+  if (!req.user || String(loginas) === "0" || accessdata.logas === "custmor") {
+    return {
+      authorized: false,
+      accessdata,
+      isMaster: false,
+      ismulty: false,
+      canRead: false,
+      canWrite: false,
+      canEdit: false,
+      canDelete: false,
+      assignedStoreId: 0,
+    };
+  }
+
+  const isMaster =
+    accessdata.logas === "master" ||
+    String(accessdata.roll?.rollType || "").toLowerCase() === "master";
+
+  const permTokens = String(accessdata.roll?.delivery_settings || "")
+    .split(",")
+    .map((p) => p.trim().toLowerCase())
+    .filter(Boolean);
+
+  const canRead = isMaster || permTokens.includes("read");
+  const canWrite = isMaster || permTokens.includes("write");
+  const canEdit = isMaster || permTokens.includes("edit");
+  const canDelete = isMaster || permTokens.includes("delete");
+
+  let assignedStoreId = parseInt(store, 10) || 0;
+  if (assignedStoreId <= 0 && accessdata.topbardata && accessdata.topbardata.store_ID) {
+    assignedStoreId = parseInt(accessdata.topbardata.store_ID, 10) || 0;
+  }
+  if (!isMaster && assignedStoreId <= 0 && id) {
+    const adminRows = await mySqlQury(
+      "SELECT store_ID FROM tbl_admin WHERE id = ? LIMIT 1",
+      [parseInt(id, 10) || 0]
+    );
+    if (adminRows.length > 0 && adminRows[0].store_ID) {
+      assignedStoreId = parseInt(adminRows[0].store_ID, 10) || 0;
+    }
+  }
+
+  const ismulty = Boolean(isMaster && accessdata.mutibranch);
+
+  return {
+    authorized: true,
+    accessdata,
+    isMaster,
+    ismulty,
+    canRead,
+    canWrite,
+    canEdit,
+    canDelete,
+    assignedStoreId,
+  };
+}
+
+router.get("/delivery-settings", auth, async (req, res) => {
+  try {
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+
+    if (!scope.authorized || !scope.canRead) {
+      req.flash("error", "You Are Not Authorized For this");
+      return res.redirect(req.get("Referrer") || "/");
+    }
+
+    const stores = await mySqlQury(
+      "SELECT id, name, city FROM tbl_store WHERE (delete_flage = 0 OR delete_flage IS NULL) AND status = 1 ORDER BY id ASC"
+    );
+
+    const defaultStoreId =
+      scope.assignedStoreId > 0
+        ? scope.assignedStoreId
+        : (stores.length > 0 ? Number(stores[0].id) : 0);
+
+    return res.render("delivery_settings", {
+      accessdata: scope.accessdata,
+      isMaster: scope.isMaster,
+      ismulty: scope.ismulty,
+      stores: stores || [],
+      assignedStoreId: defaultStoreId,
+      deliveryDays: DELIVERY_DAYS,
+      timeSlots: TIME_SLOTS,
+      canWrite: scope.canWrite,
+      canEdit: scope.canEdit,
+      canDelete: scope.canDelete,
+      language: req.language_data,
+      language_name: req.language_name,
+    });
+  } catch (error) {
+    console.error("Error loading delivery settings:", error);
+    req.flash("error", "Error loading delivery settings");
+    return res.redirect(req.get("Referrer") || "/");
+  }
+});
+
+router.get("/delivery-settings/data", auth, async (req, res) => {
+  try {
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    const draw = parseInt(req.query.draw, 10) || 1;
+    const start = Math.max(0, parseInt(req.query.start, 10) || 0);
+    const length = parseInt(req.query.length, 10) || 100;
+
+    if (!scope.authorized || !scope.canRead) {
+      return res.status(403).json({
+        draw,
+        recordsTotal: 0,
+        recordsFiltered: 0,
+        data: [],
+        error: "You are not authorized to view delivery settings.",
+      });
+    }
+
+    const sqlParams = [];
+    let whereSql = "";
+    if (!scope.isMaster && scope.assignedStoreId > 0) {
+      whereSql = "WHERE ds.store_id = ?";
+      sqlParams.push(Number(scope.assignedStoreId));
+    }
+
+    const rawRows = await mySqlQury(
+      `SELECT ds.id, ds.store_id, ds.day_of_week, ds.day_name, ds.start_time, ds.end_time, ds.status,
+              ds.created_at, ds.updated_at, IFNULL(s.name, '') AS store_name
+       FROM tbl_delivery_settings ds
+       LEFT JOIN tbl_store s ON s.id = ds.store_id
+       ${whereSql}
+       ORDER BY CASE WHEN ds.day_of_week = 0 THEN 7 ELSE ds.day_of_week END ASC,
+                ds.store_id ASC, ds.start_time ASC, ds.end_time ASC, ds.id ASC`,
+      sqlParams
+    );
+
+    const groupMap = new Map();
+    for (const row of rawRows || []) {
+      const storeId = Number(row.store_id) || 0;
+      const dayOfWeek = Number(row.day_of_week);
+      const key = `${storeId}_${dayOfWeek}`;
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          group_key: key,
+          primary_id: Number(row.id),
+          store_id: storeId,
+          store_name:
+            row.store_name ||
+            (storeId === 0 ? "Global Default" : `Store #${storeId}`),
+          day_of_week: dayOfWeek,
+          day_sort: dayOfWeek === 0 ? 7 : dayOfWeek,
+          day_name: row.day_name || "",
+          slots: [],
+          active_count: 0,
+          slot_count: 0,
+          status: 0,
+          earliest_start: row.start_time || "",
+          canEdit: scope.canEdit,
+          canDelete: scope.canDelete,
+        });
+      }
+      const grp = groupMap.get(key);
+      const isActive = Number(row.status) === 1 ? 1 : 0;
+      const startLabel = formatTime12h(row.start_time);
+      const endLabel = formatTime12h(row.end_time);
+      grp.slots.push({
+        id: Number(row.id),
+        start_time: row.start_time,
+        end_time: row.end_time,
+        start_time_label: startLabel,
+        end_time_label: endLabel,
+        window_label: `${startLabel} – ${endLabel}`,
+        status: isActive,
+      });
+      grp.slot_count += 1;
+      if (isActive === 1) grp.active_count += 1;
+    }
+
+    const allGroups = Array.from(groupMap.values()).map((grp) => {
+      grp.status = grp.active_count > 0 ? 1 : 0;
+      grp.earliest_start = grp.slots[0] ? grp.slots[0].start_time : "";
+      return grp;
+    });
+
+    const recordsTotal = allGroups.length;
+
+    const storeFilterRaw = req.query.store_filter;
+    const dayFilterRaw = req.query.day_filter;
+    const statusFilterRaw = req.query.status_filter;
+    const searchValue = String(
+      (req.query.search && req.query.search.value) ||
+        req.query["search[value]"] ||
+        ""
+    )
+      .trim()
+      .toLowerCase();
+
+    let filtered = allGroups.filter((grp) => {
+      if (
+        scope.isMaster &&
+        storeFilterRaw !== undefined &&
+        storeFilterRaw !== "" &&
+        storeFilterRaw !== "all"
+      ) {
+        const sId = parseInt(storeFilterRaw, 10);
+        if (!isNaN(sId) && sId > 0 && grp.store_id !== sId) return false;
+      }
+
+      if (
+        dayFilterRaw !== undefined &&
+        dayFilterRaw !== "" &&
+        dayFilterRaw !== "all"
+      ) {
+        const dNum = parseInt(dayFilterRaw, 10);
+        if (!isNaN(dNum) && dNum >= 0 && dNum <= 6 && grp.day_of_week !== dNum) {
+          return false;
+        }
+      }
+
+      if (statusFilterRaw === "1" || statusFilterRaw === "0") {
+        if (grp.status !== Number(statusFilterRaw)) return false;
+      }
+
+      if (searchValue) {
+        const haystack = [
+          grp.day_name,
+          grp.store_name,
+          ...grp.slots.flatMap((s) => [
+            s.start_time,
+            s.end_time,
+            s.start_time_label,
+            s.end_time_label,
+            s.window_label,
+          ]),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(searchValue)) return false;
+      }
+
+      return true;
+    });
+
+    const orderColRaw =
+      req.query["order[0][column]"] !== undefined
+        ? req.query["order[0][column]"]
+        : req.query.order && req.query.order[0]
+        ? req.query.order[0].column
+        : undefined;
+    const orderDir =
+      String(
+        req.query["order[0][dir]"] ||
+          (req.query.order && req.query.order[0] ? req.query.order[0].dir : "asc")
+      ).toLowerCase() === "desc"
+        ? -1
+        : 1;
+
+    filtered.sort((a, b) => {
+      if (orderColRaw === "1") {
+        return (a.day_sort - b.day_sort) * orderDir || a.store_name.localeCompare(b.store_name);
+      }
+      if (orderColRaw === "2") {
+        return (
+          a.earliest_start.localeCompare(b.earliest_start) * orderDir ||
+          a.day_sort - b.day_sort
+        );
+      }
+      if (orderColRaw === "3") {
+        return a.store_name.localeCompare(b.store_name) * orderDir || a.day_sort - b.day_sort;
+      }
+      if (orderColRaw === "4") {
+        return (a.status - b.status) * orderDir || a.day_sort - b.day_sort;
+      }
+      return a.day_sort - b.day_sort || a.store_name.localeCompare(b.store_name);
+    });
+
+    const recordsFiltered = filtered.length;
+    const pageRows = length > 0 ? filtered.slice(start, start + length) : filtered;
+
+    return res.status(200).json({
+      draw,
+      recordsTotal,
+      recordsFiltered,
+      data: pageRows,
+    });
+  } catch (error) {
+    console.error("Error fetching delivery settings data:", error);
+    return res.status(500).json({
+      draw: parseInt(req.query.draw, 10) || 1,
+      recordsTotal: 0,
+      recordsFiltered: 0,
+      data: [],
+      error: error.message || "Failed to load delivery settings",
+    });
+  }
+});
+
+router.get("/delivery-settings/day", auth, async (req, res) => {
+  try {
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    if (!scope.authorized || !scope.canRead) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view delivery schedules.",
+      });
+    }
+
+    const dayNum = parseInt(req.query.day_of_week, 10);
+    if (isNaN(dayNum) || dayNum < 0 || dayNum > 6) {
+      return res.status(400).json({ success: false, message: "Invalid delivery day." });
+    }
+
+    const targetStoreId = await resolveTargetPickupStoreId(scope, req.query.store_id);
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(targetStoreId) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view another store's delivery schedule.",
+      });
+    }
+
+    const rows = await mySqlQury(
+      `SELECT id, store_id, day_of_week, day_name, start_time, end_time, status
+       FROM tbl_delivery_settings
+       WHERE store_id = ? AND day_of_week = ?
+       ORDER BY start_time ASC, end_time ASC, id ASC`,
+      [targetStoreId, dayNum]
+    );
+
+    const slots = (rows || []).map((r) => ({
+      id: Number(r.id),
+      start_time: r.start_time,
+      end_time: r.end_time,
+      start_time_label: formatTime12h(r.start_time),
+      end_time_label: formatTime12h(r.end_time),
+      window_label: `${formatTime12h(r.start_time)} – ${formatTime12h(r.end_time)}`,
+      status: Number(r.status) === 1 ? 1 : 0,
+    }));
+
+    const dayMeta = DELIVERY_DAYS.find((d) => d.value === dayNum);
+    const activeCount = slots.filter((s) => s.status === 1).length;
+
+    return res.status(200).json({
+      success: true,
+      store_id: targetStoreId,
+      day_of_week: dayNum,
+      day_name: (rows[0] && rows[0].day_name) || (dayMeta ? dayMeta.name : ""),
+      status: slots.length > 0 ? (activeCount > 0 ? 1 : 0) : 1,
+      slots,
+    });
+  } catch (error) {
+    console.error("Error fetching day delivery settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to load day delivery schedule.",
+    });
+  }
+});
+
+router.post("/delivery-settings/create", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    if (!scope.authorized || !scope.canWrite) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to add delivery schedules.",
+      });
+    }
+
+    const submittedSlots = parseSubmittedPickupSlots(req.body);
+    const batchValidation = validateDeliverySlotsBatch({
+      day_of_week: req.body.day_of_week,
+      slots: submittedSlots,
+    });
+    if (!batchValidation.valid) {
+      return res.status(400).json({ success: false, message: batchValidation.message });
+    }
+
+    const targetStoreId = await resolveTargetPickupStoreId(scope, req.body.store_id);
+    if (scope.ismulty && targetStoreId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select a valid store.",
+      });
+    }
+
+    for (const slot of batchValidation.slots) {
+      const duplicate = await findConflictingDeliverySlot({
+        storeId: targetStoreId,
+        dayOfWeek: batchValidation.day_of_week,
+        startTime: slot.start_time,
+        endTime: slot.end_time,
+      });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: `An identical ${duplicate.day_name} slot (${duplicate.windowLabel}) already exists for this store.`,
+        });
+      }
+    }
+
+    const statusVal = normalizePickupStatusInput(req.body.status);
+    const insertedIds = [];
+    const dbConn = await conn.promise().getConnection();
+    try {
+      await dbConn.beginTransaction();
+      for (const slot of batchValidation.slots) {
+        const [insertRes] = await dbConn.query(
+          `INSERT INTO tbl_delivery_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            slot.start_time,
+            slot.end_time,
+            statusVal,
+          ]
+        );
+        if (insertRes && insertRes.insertId) {
+          insertedIds.push(insertRes.insertId);
+        }
+      }
+      await dbConn.commit();
+    } catch (txErr) {
+      await dbConn.rollback();
+      throw txErr;
+    } finally {
+      dbConn.release();
+    }
+
+    const count = batchValidation.slots.length;
+    const msg =
+      count === 1
+        ? `Delivery window (${batchValidation.day_name}, ${batchValidation.slots[0].windowLabel}) added successfully.`
+        : `${count} delivery time slots for ${batchValidation.day_name} added successfully.`;
+
+    return res.status(200).json({
+      success: true,
+      id: insertedIds[0] || 0,
+      ids: insertedIds,
+      count,
+      message: msg,
+    });
+  } catch (error) {
+    console.error("Error creating delivery setting:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to add delivery schedule.",
+    });
+  }
+});
+
+router.post("/delivery-settings/update/:id", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    if (!scope.authorized || !scope.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to edit delivery schedules.",
+      });
+    }
+
+    const slotId = parseInt(req.params.id, 10);
+    if (isNaN(slotId) || slotId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery schedule ID." });
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT * FROM tbl_delivery_settings WHERE id = ? LIMIT 1",
+      [slotId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery schedule not found." });
+    }
+    const existing = existingRows[0];
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(existing.store_id) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify another store's delivery schedule.",
+      });
+    }
+
+    const submittedSlots = parseSubmittedPickupSlots(req.body);
+    const batchValidation = validateDeliverySlotsBatch({
+      day_of_week: req.body.day_of_week,
+      slots: submittedSlots,
+    });
+    if (!batchValidation.valid) {
+      return res.status(400).json({ success: false, message: batchValidation.message });
+    }
+
+    if (batchValidation.slots.length > 1 && !scope.canWrite) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to add additional delivery slots.",
+      });
+    }
+
+    const targetStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.store_id || existing.store_id)
+      : Number(existing.store_id);
+
+    for (const slot of batchValidation.slots) {
+      const duplicate = await findConflictingDeliverySlot({
+        storeId: targetStoreId,
+        dayOfWeek: batchValidation.day_of_week,
+        startTime: slot.start_time,
+        endTime: slot.end_time,
+        excludeId: slotId,
+      });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: `An identical ${duplicate.day_name} slot (${duplicate.windowLabel}) already exists for this store.`,
+        });
+      }
+    }
+
+    const statusVal = normalizePickupStatusInput(req.body.status);
+    const primarySlot = batchValidation.slots[0];
+    const extraSlots = batchValidation.slots.slice(1);
+    const createdIds = [];
+
+    const dbConn = await conn.promise().getConnection();
+    try {
+      await dbConn.beginTransaction();
+      await dbConn.query(
+        `UPDATE tbl_delivery_settings
+         SET store_id = ?, day_of_week = ?, day_name = ?, start_time = ?, end_time = ?, status = ?
+         WHERE id = ?`,
+        [
+          targetStoreId,
+          batchValidation.day_of_week,
+          batchValidation.day_name,
+          primarySlot.start_time,
+          primarySlot.end_time,
+          statusVal,
+          slotId,
+        ]
+      );
+
+      for (const extra of extraSlots) {
+        const [insRes] = await dbConn.query(
+          `INSERT INTO tbl_delivery_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            extra.start_time,
+            extra.end_time,
+            statusVal,
+          ]
+        );
+        if (insRes && insRes.insertId) {
+          createdIds.push(insRes.insertId);
+        }
+      }
+      await dbConn.commit();
+    } catch (txErr) {
+      await dbConn.rollback();
+      throw txErr;
+    } finally {
+      dbConn.release();
+    }
+
+    const msg =
+      extraSlots.length === 0
+        ? `Delivery window (${batchValidation.day_name}, ${primarySlot.windowLabel}) updated successfully.`
+        : `Updated ${batchValidation.day_name} schedule and added ${extraSlots.length} new time ${extraSlots.length === 1 ? "slot" : "slots"}.`;
+
+    return res.status(200).json({
+      success: true,
+      id: slotId,
+      createdIds,
+      count: batchValidation.slots.length,
+      message: msg,
+    });
+  } catch (error) {
+    console.error("Error updating delivery setting:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update delivery schedule.",
+    });
+  }
+});
+
+router.post("/delivery-settings/delete/:id", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    if (!scope.authorized || !scope.canDelete) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete delivery schedules.",
+      });
+    }
+
+    const slotId = parseInt(req.params.id, 10);
+    if (isNaN(slotId) || slotId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery schedule ID." });
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT * FROM tbl_delivery_settings WHERE id = ? LIMIT 1",
+      [slotId]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery schedule not found." });
+    }
+    const existing = existingRows[0];
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(existing.store_id) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete another store's delivery schedule.",
+      });
+    }
+
+    await mySqlQury("DELETE FROM tbl_delivery_settings WHERE id = ?", [slotId]);
+
+    return res.status(200).json({
+      success: true,
+      id: slotId,
+      message: `Delivery window (${existing.day_name}, ${formatTime12h(existing.start_time)} – ${formatTime12h(existing.end_time)}) deleted successfully.`,
+    });
+  } catch (error) {
+    console.error("Error deleting delivery setting:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to delete delivery schedule.",
+    });
+  }
+});
+
+router.post("/delivery-settings/update-day", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    if (!scope.authorized || !scope.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to edit delivery schedules.",
+      });
+    }
+
+    const origDayRaw =
+      req.body.orig_day_of_week !== undefined && req.body.orig_day_of_week !== ""
+        ? req.body.orig_day_of_week
+        : req.body.day_of_week;
+    const origDay = parseInt(origDayRaw, 10);
+    if (isNaN(origDay) || origDay < 0 || origDay > 6) {
+      return res.status(400).json({ success: false, message: "Invalid original delivery day." });
+    }
+
+    const origStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.orig_store_id || req.body.store_id)
+      : await resolveTargetPickupStoreId(scope, scope.assignedStoreId);
+
+    const targetStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.store_id || origStoreId)
+      : origStoreId;
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      (Number(origStoreId) !== Number(scope.assignedStoreId) ||
+        Number(targetStoreId) !== Number(scope.assignedStoreId))
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify another store's delivery schedule.",
+      });
+    }
+
+    const submittedSlots = parseSubmittedPickupSlots(req.body);
+    const batchValidation = validateDeliverySlotsBatch({
+      day_of_week: req.body.day_of_week,
+      slots: submittedSlots,
+    });
+    if (!batchValidation.valid) {
+      return res.status(400).json({ success: false, message: batchValidation.message });
+    }
+
+    const existingOrigRows = await mySqlQury(
+      "SELECT id, start_time, end_time FROM tbl_delivery_settings WHERE store_id = ? AND day_of_week = ?",
+      [origStoreId, origDay]
+    );
+    const existingOrigIdSet = new Set((existingOrigRows || []).map((r) => Number(r.id)));
+
+    const reconciledSlots = batchValidation.slots.map((slot, idx) => {
+      const rawId = submittedSlots[idx] && submittedSlots[idx].id ? parseInt(submittedSlots[idx].id, 10) : null;
+      const keepId = rawId && existingOrigIdSet.has(rawId) ? rawId : null;
+      return { ...slot, keepId };
+    });
+
+    const keptIdSet = new Set(reconciledSlots.map((s) => s.keepId).filter(Boolean));
+    const toDeleteIds = [...existingOrigIdSet].filter((id) => !keptIdSet.has(id));
+    const toInsertSlots = reconciledSlots.filter((s) => !s.keepId);
+    const toUpdateSlots = reconciledSlots.filter((s) => Boolean(s.keepId));
+
+    if (toInsertSlots.length > 0 && !scope.canWrite) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to add new delivery time slots.",
+      });
+    }
+    if (toDeleteIds.length > 0 && !scope.canDelete) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to remove existing delivery time slots.",
+      });
+    }
+
+    const movingGroup =
+      Number(targetStoreId) !== Number(origStoreId) ||
+      Number(batchValidation.day_of_week) !== Number(origDay);
+    if (movingGroup) {
+      const targetExisting = await mySqlQury(
+        "SELECT id, start_time, end_time FROM tbl_delivery_settings WHERE store_id = ? AND day_of_week = ?",
+        [targetStoreId, batchValidation.day_of_week]
+      );
+      const targetKeys = new Set(
+        (targetExisting || []).map((r) => `${String(r.start_time).slice(0, 5)}-${String(r.end_time).slice(0, 5)}`)
+      );
+      for (const s of reconciledSlots) {
+        if (targetKeys.has(`${s.start_time}-${s.end_time}`)) {
+          return res.status(409).json({
+            success: false,
+            message: `An identical ${batchValidation.day_name} slot (${s.windowLabel}) already exists for this store.`,
+          });
+        }
+      }
+    }
+
+    const statusVal = normalizePickupStatusInput(req.body.status);
+    const createdIds = [];
+    const dbConn = await conn.promise().getConnection();
+    try {
+      await dbConn.beginTransaction();
+
+      if (toDeleteIds.length > 0) {
+        await dbConn.query(
+          `DELETE FROM tbl_delivery_settings WHERE store_id = ? AND id IN (${toDeleteIds.map(() => "?").join(",")})`,
+          [origStoreId, ...toDeleteIds]
+        );
+      }
+
+      for (const s of toUpdateSlots) {
+        await dbConn.query(
+          `UPDATE tbl_delivery_settings
+           SET store_id = ?, day_of_week = ?, day_name = ?, start_time = ?, end_time = ?, status = ?
+           WHERE id = ?`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            s.start_time,
+            s.end_time,
+            statusVal,
+            s.keepId,
+          ]
+        );
+      }
+
+      for (const s of toInsertSlots) {
+        const [insRes] = await dbConn.query(
+          `INSERT INTO tbl_delivery_settings (store_id, day_of_week, day_name, start_time, end_time, status)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            targetStoreId,
+            batchValidation.day_of_week,
+            batchValidation.day_name,
+            s.start_time,
+            s.end_time,
+            statusVal,
+          ]
+        );
+        if (insRes && insRes.insertId) {
+          createdIds.push(insRes.insertId);
+        }
+      }
+
+      await dbConn.commit();
+    } catch (txErr) {
+      await dbConn.rollback();
+      throw txErr;
+    } finally {
+      dbConn.release();
+    }
+
+    return res.status(200).json({
+      success: true,
+      store_id: targetStoreId,
+      day_of_week: batchValidation.day_of_week,
+      updatedCount: toUpdateSlots.length,
+      insertedCount: createdIds.length,
+      deletedCount: toDeleteIds.length,
+      createdIds,
+      message: `${batchValidation.day_name} delivery schedule updated (${reconciledSlots.length} time ${reconciledSlots.length === 1 ? "slot" : "slots"}).`,
+    });
+  } catch (error) {
+    console.error("Error updating day delivery settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update delivery schedule.",
+    });
+  }
+});
+
+router.post("/delivery-settings/delete-day", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
+
+    await ensureDeliverySettingsSchema();
+    const scope = await resolveDeliverySettingsScope(req);
+    if (!scope.authorized || !scope.canDelete) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete delivery schedules.",
+      });
+    }
+
+    const dayNum = parseInt(req.body.day_of_week, 10);
+    if (isNaN(dayNum) || dayNum < 0 || dayNum > 6) {
+      return res.status(400).json({ success: false, message: "Invalid delivery day." });
+    }
+
+    const targetStoreId = scope.isMaster
+      ? await resolveTargetPickupStoreId(scope, req.body.store_id)
+      : await resolveTargetPickupStoreId(scope, scope.assignedStoreId);
+
+    if (
+      !scope.isMaster &&
+      scope.assignedStoreId > 0 &&
+      Number(targetStoreId) !== Number(scope.assignedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete another store's delivery schedule.",
+      });
+    }
+
+    const existingRows = await mySqlQury(
+      "SELECT id, day_name FROM tbl_delivery_settings WHERE store_id = ? AND day_of_week = ?",
+      [targetStoreId, dayNum]
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return res.status(404).json({ success: false, message: "No delivery schedule found for this day." });
+    }
+
+    const dayName = existingRows[0].day_name || "Day";
+    const delRes = await mySqlQury(
+      "DELETE FROM tbl_delivery_settings WHERE store_id = ? AND day_of_week = ?",
+      [targetStoreId, dayNum]
+    );
+
+    const deletedCount = delRes && delRes.affectedRows ? delRes.affectedRows : existingRows.length;
+    return res.status(200).json({
+      success: true,
+      deletedCount,
+      message: `Deleted ${dayName} delivery schedule (${deletedCount} time ${deletedCount === 1 ? "slot" : "slots"}).`,
+    });
+  } catch (error) {
+    console.error("Error deleting day delivery settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to delete delivery schedule.",
     });
   }
 });

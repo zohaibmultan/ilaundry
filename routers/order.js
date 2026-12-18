@@ -4583,7 +4583,8 @@ router.get("/pickup-requests/store-schedules/:storeId", auth, async (req, res) =
       .sort(
         (a, b) =>
           a.upcoming.daysAhead - b.upcoming.daysAhead ||
-          String(a.start_time).localeCompare(String(b.start_time))
+          String(a.start_time).localeCompare(String(b.start_time)) ||
+          String(a.end_time).localeCompare(String(b.end_time))
       );
 
     const canManagePickupSettings = Boolean(
@@ -4594,10 +4595,54 @@ router.get("/pickup-requests/store-schedules/:storeId", auth, async (req, res) =
           String(scope.accessdata.roll.pickup_settings).includes("read"))
     );
 
+    const dayGroupMap = new Map();
+    for (const item of enrichedSchedules) {
+      const dow = Number(item.day_of_week);
+      if (!dayGroupMap.has(dow)) {
+        dayGroupMap.set(dow, {
+          day_of_week: dow,
+          day_sort: dow === 0 ? 7 : dow,
+          day_name: item.day_name,
+          earliest_days_ahead: item.upcoming.daysAhead,
+          upcoming_badge: item.upcoming.shortDateBadge,
+          upcoming_iso_date: item.upcoming.isoDate,
+          is_today: Boolean(item.upcoming.isToday),
+          slot_count: 0,
+          slots: [],
+        });
+      }
+      const grp = dayGroupMap.get(dow);
+      grp.slots.push(item);
+      grp.slot_count += 1;
+      if (item.upcoming.daysAhead < grp.earliest_days_ahead) {
+        grp.earliest_days_ahead = item.upcoming.daysAhead;
+        grp.upcoming_badge = item.upcoming.shortDateBadge;
+        grp.upcoming_iso_date = item.upcoming.isoDate;
+        grp.is_today = Boolean(item.upcoming.isToday);
+      }
+    }
+
+    const scheduleDays = Array.from(dayGroupMap.values())
+      .map((grp) => {
+        grp.slots.sort(
+          (a, b) =>
+            String(a.start_time).localeCompare(String(b.start_time)) ||
+            String(a.end_time).localeCompare(String(b.end_time)) ||
+            Number(a.id) - Number(b.id)
+        );
+        return grp;
+      })
+      .sort(
+        (a, b) =>
+          a.earliest_days_ahead - b.earliest_days_ahead ||
+          a.day_sort - b.day_sort
+      );
+
     return res.status(200).json({
       success: true,
       storeId,
       schedules: enrichedSchedules,
+      scheduleDays,
       readySchedule,
       canManagePickupSettings,
     });
@@ -4655,16 +4700,27 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
     let humanPickupStr = formatPickupDateWithWindow(order.pickup_date, order.pickup_time_window);
 
     const rawSettingId = req.body.pickup_setting_id;
-    const hasSettingId =
-      rawSettingId !== undefined &&
-      rawSettingId !== null &&
-      String(rawSettingId).trim() !== "";
+    if (Array.isArray(rawSettingId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select only one pick-up day and time slot.",
+      });
+    }
+    const rawSettingStr =
+      rawSettingId !== undefined && rawSettingId !== null ? String(rawSettingId).trim() : "";
+    if (rawSettingStr.includes(",")) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select only one pick-up day and time slot.",
+      });
+    }
+    const hasSettingId = rawSettingStr !== "";
     const reqDate = req.body.pickup_date !== undefined ? String(req.body.pickup_date).trim() : "";
     const reqTime = req.body.pickup_time !== undefined ? String(req.body.pickup_time).trim() : "";
 
     if (hasSettingId) {
-      const parsedSettingId = parseInt(rawSettingId, 10);
-      if (isNaN(parsedSettingId) || parsedSettingId <= 0) {
+      const parsedSettingId = parseInt(rawSettingStr, 10);
+      if (isNaN(parsedSettingId) || parsedSettingId <= 0 || String(parsedSettingId) !== rawSettingStr) {
         return res.status(400).json({ success: false, message: "Invalid pick-up schedule selected." });
       }
 
@@ -4833,7 +4889,15 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
     const waNumber = formatWhatsAppNumber(rawPhone, openwaCfg.defaultCountryCode);
     const waUrl = buildWhatsAppSendUrl(waNumber, waMessage);
 
-    let notifResult = { sentEmail: false, sentSms: false, sentWhatsapp: false, sentPush: false };
+    let notifResult = {
+      sentEmail: false,
+      sentSms: false,
+      sentWhatsapp: false,
+      sentPush: false,
+      emailError: null,
+      smsError: null,
+      whatsappError: null,
+    };
     try {
       notifResult = await dispatchCustomerNotification({
         eventKey: "pickup_request_accepted",
@@ -4841,91 +4905,27 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
         customerId: acceptedOrder.customer_id,
         orderId: acceptedOrder.id,
         accessdata: scope.accessdata,
+        triggeredBy: staffName,
         sourcePage: "pickup_requests",
+        sendAllChannels: true,
         extraData: { whatsappText: waMessage },
       });
     } catch (notifErr) {
       console.error("Pickup acceptance notification dispatch error:", notifErr.message);
-      notifResult = { sentEmail: false, sentSms: false, sentWhatsapp: false, sentPush: false, error: notifErr.message };
+      notifResult = {
+        sentEmail: false,
+        sentSms: false,
+        sentWhatsapp: false,
+        sentPush: false,
+        emailError: notifErr.message,
+        smsError: notifErr.message,
+        whatsappError: notifErr.message,
+        error: notifErr.message,
+      };
     }
 
-    // Always attempt Open-WA API for customer WhatsApp on pickup acceptance (regardless of customer pref);
-    // if Open-WA is offline/unavailable, frontend falls back to WhatsApp click-to-chat link (waUrl).
-    let whatsappSent = Boolean(notifResult?.sentWhatsapp);
-    let whatsappError = notifResult?.whatsappError || null;
-
-    if (!whatsappSent && !whatsappError && rawPhone) {
-      try {
-        const waDirectRes = await sendOpenWaTextMessage({
-          storeId: acceptedOrder.store_id,
-          storeObj,
-          masterObj,
-          recipientPhone: rawPhone,
-          text: waMessage,
-        });
-
-        if (waDirectRes && waDirectRes.success) {
-          whatsappSent = true;
-          whatsappError = null;
-          await recordCommunicationLog({
-            storeId: acceptedOrder.store_id,
-            orderId: acceptedOrder.id,
-            orderCode: acceptedOrder.order_id,
-            customerId: acceptedOrder.customer_id,
-            customerName: formatCustomerName(customer),
-            eventKey: "pickup_request_accepted",
-            channel: "whatsapp",
-            dispatchMode: "auto",
-            recipient: rawPhone,
-            messagePreview: waMessage,
-            status: "sent",
-            provider: "openwa",
-            providerMessageId: waDirectRes.messageId || null,
-            triggeredBy: staffName,
-            sourcePage: "pickup_requests",
-          });
-        } else {
-          whatsappError = (waDirectRes && waDirectRes.message) || "Open-WA API is offline or not connected.";
-          await recordCommunicationLog({
-            storeId: acceptedOrder.store_id,
-            orderId: acceptedOrder.id,
-            orderCode: acceptedOrder.order_id,
-            customerId: acceptedOrder.customer_id,
-            customerName: formatCustomerName(customer),
-            eventKey: "pickup_request_accepted",
-            channel: "whatsapp",
-            dispatchMode: "auto",
-            recipient: rawPhone,
-            messagePreview: waMessage,
-            status: "failed",
-            provider: "openwa",
-            errorMessage: whatsappError,
-            triggeredBy: staffName,
-            sourcePage: "pickup_requests",
-          });
-        }
-      } catch (waDirectErr) {
-        whatsappError = waDirectErr.message || "Open-WA API is offline or unreachable.";
-        console.warn("Pickup acceptance direct Open-WA fallback error:", whatsappError);
-        await recordCommunicationLog({
-          storeId: acceptedOrder.store_id,
-          orderId: acceptedOrder.id,
-          orderCode: acceptedOrder.order_id,
-          customerId: acceptedOrder.customer_id,
-          customerName: formatCustomerName(customer),
-          eventKey: "pickup_request_accepted",
-          channel: "whatsapp",
-          dispatchMode: "auto",
-          recipient: rawPhone,
-          messagePreview: waMessage,
-          status: "failed",
-          provider: "openwa",
-          errorMessage: whatsappError,
-          triggeredBy: staffName,
-          sourcePage: "pickup_requests",
-        });
-      }
-    }
+    const whatsappSent = Boolean(notifResult?.sentWhatsapp);
+    const whatsappError = notifResult?.whatsappError || null;
 
     return res.status(200).json({
       success: true,
@@ -4939,7 +4939,9 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       pickupSettingId: finalPickupSettingId,
       notifications: {
         emailSent: Boolean(notifResult?.sentEmail),
+        emailError: notifResult?.emailError || null,
         smsSent: Boolean(notifResult?.sentSms),
+        smsError: notifResult?.smsError || null,
         whatsappSent,
         whatsappVia: whatsappSent ? "openwa" : (waUrl ? "wa_fallback" : "none"),
         whatsappFallbackRequired: Boolean(!whatsappSent && waUrl),

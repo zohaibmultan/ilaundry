@@ -93,6 +93,64 @@ function validatePickupWindow({ day_of_week, start_time, end_time }) {
   };
 }
 
+/**
+ * Validates a batch of time slot windows for a single weekday.
+ * Overlapping sliding windows (e.g. 8:00-11:00, 9:00-12:00, 10:00-13:00) are allowed;
+ * only invalid ranges (end <= start) or exact duplicate (start, end) pairs are rejected.
+ */
+function validatePickupSlotsBatch({ day_of_week, slots }) {
+  const dayNum = parseInt(day_of_week, 10);
+  const dayMeta = PICKUP_DAY_BY_NUM.get(dayNum);
+  if (!dayMeta) {
+    return { valid: false, message: "Please select a valid pick-up day." };
+  }
+
+  if (!Array.isArray(slots) || slots.length === 0) {
+    return { valid: false, message: "Please add at least one time slot." };
+  }
+  if (slots.length > 24) {
+    return { valid: false, message: "You can save at most 24 time slots at once." };
+  }
+
+  const seenKeys = new Set();
+  const normalized = [];
+
+  for (let i = 0; i < slots.length; i++) {
+    const raw = slots[i] || {};
+    const single = validatePickupWindow({
+      day_of_week: dayMeta.value,
+      start_time: raw.start_time,
+      end_time: raw.end_time,
+    });
+    if (!single.valid) {
+      const prefix = slots.length > 1 ? `Time Slot #${i + 1}: ` : "";
+      return { valid: false, message: `${prefix}${single.message}` };
+    }
+
+    const key = `${single.start_time}-${single.end_time}`;
+    const windowLabel = `${formatTime12h(single.start_time)} – ${formatTime12h(single.end_time)}`;
+    if (seenKeys.has(key)) {
+      return {
+        valid: false,
+        message: `Duplicate time slot (${windowLabel}) found in your list. Please remove or adjust it.`,
+      };
+    }
+    seenKeys.add(key);
+    normalized.push({
+      start_time: single.start_time,
+      end_time: single.end_time,
+      windowLabel,
+    });
+  }
+
+  return {
+    valid: true,
+    day_of_week: dayMeta.value,
+    day_name: dayMeta.name,
+    slots: normalized,
+  };
+}
+
 let schemaVerified = false;
 
 /**
@@ -141,8 +199,8 @@ async function ensurePickupSettingsSchema() {
 }
 
 /**
- * Checks whether an existing slot for the same store and weekday overlaps the proposed [startTime, endTime).
- * Adjacent slots (e.g. 08:00-12:00 and 12:00-18:00) are allowed; overlapping or identical slots are blocked.
+ * Checks whether an exact duplicate slot (same store, weekday, start_time, and end_time)
+ * already exists. Overlapping sliding windows (e.g. 08:00-11:00 and 09:00-12:00) are allowed.
  */
 async function findConflictingPickupSlot({ storeId, dayOfWeek, startTime, endTime, excludeId = null }) {
   const newStart = parseTimeToMinutes(startTime);
@@ -161,7 +219,7 @@ async function findConflictingPickupSlot({ storeId, dayOfWeek, startTime, endTim
     const rStart = parseTimeToMinutes(row.start_time);
     const rEnd = parseTimeToMinutes(row.end_time);
     if (rStart === null || rEnd === null) continue;
-    if (newStart < rEnd && newEnd > rStart) {
+    if (newStart === rStart && newEnd === rEnd) {
       return {
         id: row.id,
         day_name: row.day_name,
@@ -176,7 +234,7 @@ async function findConflictingPickupSlot({ storeId, dayOfWeek, startTime, endTim
 
 /**
  * Reusable query returning active pick-up days & time windows for a store,
- * ordered Monday -> Sunday then start_time ASC.
+ * ordered Monday -> Sunday then start_time ASC, end_time ASC.
  */
 async function getStorePickupSettings(storeId, includeInactive = false) {
   await ensurePickupSettingsSchema();
@@ -186,7 +244,7 @@ async function getStorePickupSettings(storeId, includeInactive = false) {
     `SELECT id, store_id, day_of_week, day_name, start_time, end_time, status
      FROM tbl_pickup_settings
      WHERE ${where}
-     ORDER BY CASE WHEN day_of_week = 0 THEN 7 ELSE day_of_week END ASC, start_time ASC, id ASC`,
+     ORDER BY CASE WHEN day_of_week = 0 THEN 7 ELSE day_of_week END ASC, start_time ASC, end_time ASC, id ASC`,
     [cleanStoreId]
   );
   return (rows || []).map((r) => ({
@@ -302,6 +360,7 @@ module.exports = {
   formatTime12h,
   parseTimeToMinutes,
   validatePickupWindow,
+  validatePickupSlotsBatch,
   ensurePickupSettingsSchema,
   findConflictingPickupSlot,
   getStorePickupSettings,

@@ -637,11 +637,12 @@
           const showStoreSetting = ( (isMaster && accessdata.mutibranch === false) || accessdata.roll?.store_setting?.includes('read') || (!isMaster && accessdata.roll?.master?.includes('read')) );
           const showPrinterSetting = ( isMaster || accessdata.roll?.printer_setting?.includes('read') );
           const showPickupSettings = ( isMaster || accessdata.roll?.pickup_settings?.includes('read') );
+          const showDeliverySettings = ( isMaster || accessdata.roll?.delivery_settings?.includes('read') );
           const showNotificationSetting = ( isMaster || accessdata.roll?.notification_setting?.includes('read') || accessdata.roll?.mail?.includes('read') || accessdata.roll?.sms?.includes('read') );
           const showNotificationTemplates = ( isMaster || accessdata.roll?.notification_templates?.includes('read') );
           const showPayOut = (isMaster && accessdata.mutibranch === true && accessdata.roll?.Pay_Out?.includes('read'));
           const showStaff = Boolean(accessdata.roll?.staff?.includes('read'));
-          const showTools = accessdata?.logas !== 'custmor' && (showRoll || showMasterSetting || showStoreSetting || showPrinterSetting || showPickupSettings || showNotificationSetting || showNotificationTemplates || showPayOut || showStaff);
+          const showTools = accessdata?.logas !== 'custmor' && (showRoll || showMasterSetting || showStoreSetting || showPrinterSetting || showPickupSettings || showDeliverySettings || showNotificationSetting || showNotificationTemplates || showPayOut || showStaff);
         %>
 
       <% if(showTools){ %>
@@ -696,6 +697,14 @@
           <li>
             <a href="/tool/pickup-settings">
               <%= language.Pickup_Settings || 'Pick-up Settings' %>
+            </a>
+          </li>
+          <% } %>
+
+          <% if (showDeliverySettings) { %>
+          <li>
+            <a href="/tool/delivery-settings">
+              <%= language.Delivery_Settings || 'Delivery Settings' %>
             </a>
           </li>
           <% } %>

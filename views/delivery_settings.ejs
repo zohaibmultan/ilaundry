@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+  <!-- meta and links start -->
+  <%- include('templet/meta')-%>
+</head>
+
+<body>
+  <%- include('templet/preloder_topbar_sidebar',{titel: accessdata?.topbardata?.name})-%>
+  <!--********** Content body start **********-->
+
+  <%
+    const safeStores = (typeof stores !== 'undefined' && Array.isArray(stores)) ? stores : [];
+    const safeDays = (typeof deliveryDays !== 'undefined' && Array.isArray(deliveryDays)) ? deliveryDays : [];
+    const safeTimeSlots = (typeof timeSlots !== 'undefined' && Array.isArray(timeSlots)) ? timeSlots : [];
+    const showMultiStore = Boolean(typeof isMaster !== 'undefined' && isMaster && typeof ismulty !== 'undefined' && ismulty && safeStores.length > 0);
+    const allowWrite = Boolean(typeof canWrite !== 'undefined' && canWrite);
+    const allowEdit = Boolean(typeof canEdit !== 'undefined' && canEdit);
+    const allowDelete = Boolean(typeof canDelete !== 'undefined' && canDelete);
+    const defaultStoreIdVal = (typeof assignedStoreId !== 'undefined' && assignedStoreId) ? Number(assignedStoreId) : (safeStores[0] ? Number(safeStores[0].id) : 0);
+  %>
+
+  <div class="content-body">
+    <div class="container-fluid pb-4">
+      <div class="row">
+        <div class="col-12">
+          <div class="card border-0 shadow-sm rounded-3">
+            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div>
+                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
+                  <i class="fa fa-truck text-primary me-2"></i><%= (typeof language !== 'undefined' && language && language.Delivery_Settings) ? language.Delivery_Settings : 'Delivery Settings' %>
+                </h3>
+                <small class="text-muted">Configure weekly delivery days and drop-off time windows for route delivery scheduling</small>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <% if (allowWrite) { %>
+                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addDeliverySettingModal">
+                  <i class="fa fa-plus me-2"></i>Add Delivery Schedule
+                </button>
+                <% } %>
+              </div>
+            </div>
+
+            <div class="card-body p-4">
+              <!-- Server-side DataTable Filter Toolbar -->
+              <div class="row g-2 mb-3 align-items-center">
+                <div class="<%= showMultiStore ? 'col-12 col-md-4 col-lg-3' : 'col-12 col-md-5 col-lg-4' %>">
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
+                    <input class="form-control" type="search" id="dtDeliverySearch" placeholder="Search by day, time, or store...">
+                  </div>
+                </div>
+
+                <div class="col-6 col-md-3 col-lg-2">
+                  <select class="form-select" id="dtDeliveryDay" aria-label="Filter by day">
+                    <option value="all">All Days</option>
+                    <% safeDays.forEach(function(day) { %>
+                    <option value="<%= day.value %>"><%= day.name %></option>
+                    <% }) %>
+                  </select>
+                </div>
+
+                <div class="col-6 col-md-3 col-lg-2">
+                  <select class="form-select" id="dtDeliveryStatus" aria-label="Filter by status">
+                    <option value="all">All Statuses</option>
+                    <option value="1">Active</option>
+                    <option value="0">Inactive</option>
+                  </select>
+                </div>
+
+                <% if (showMultiStore) { %>
+                <div class="col-6 col-md-4 col-lg-3">
+                  <select class="form-select" id="dtDeliveryStore" aria-label="Filter by store">
+                    <option value="all">All Stores</option>
+                    <% safeStores.forEach(function(st) { %>
+                    <option value="<%= st.id %>"><%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %></option>
+                    <% }) %>
+                  </select>
+                </div>
+                <% } %>
+
+                <div class="<%= showMultiStore ? 'col-6 col-md-4 col-lg-2' : 'col-12 col-md-4 col-lg-2 ms-lg-auto' %>">
+                  <select class="form-select" id="dtDeliveryPageLength" aria-label="Entries per page">
+                    <option value="10">10 entries</option>
+                    <option value="25">25 entries</option>
+                    <option value="50">50 entries</option>
+                    <option value="100" selected>100 entries</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Delivery Schedules DataTable (Grouped: 1 Row per Day) -->
+              <div class="table-responsive">
+                <table id="server_delivery_settings_table" class="table display server-side-dt" style="width: 100%;">
+                  <thead>
+                    <tr>
+                      <th style="width: 55px;">#</th>
+                      <th style="width: 190px;">Day</th>
+                      <th>Time Slots</th>
+                      <th class="<%= showMultiStore ? '' : 'd-none' %>">Store</th>
+                      <th style="width: 130px;">Status</th>
+                      <th class="text-center" style="width: 130px;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!--********** Content body end **********-->
+
+  <!-- Modal: Add Delivery Schedule -->
+  <% if (allowWrite) { %>
+  <div class="modal fade" id="addDeliverySettingModal" tabindex="-1" aria-labelledby="addDeliverySettingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <form class="modal-content" id="add_delivery_setting_form" action="/tool/delivery-settings/create" method="post">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold" id="addDeliverySettingModalLabel">
+            <i class="fa fa-plus-circle text-primary me-2"></i>Add Delivery Schedule
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div id="add_ds_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+          <div class="row g-3">
+            <% if (showMultiStore) { %>
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="add_ds_store_id">
+                Store <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="store_id" id="add_ds_store_id" required>
+                <% safeStores.forEach(function(st) { %>
+                <option value="<%= st.id %>" <%= Number(st.id) === defaultStoreIdVal ? 'selected' : '' %>><%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <% } %>
+
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="add_ds_day">
+                Delivery Day <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="day_of_week" id="add_ds_day" required>
+                <% safeDays.forEach(function(day) { %>
+                <option value="<%= day.value %>" <%= day.value === 1 ? 'selected' : '' %>><%= day.name %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12">
+              <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <label class="form-label fw-semibold mb-0">
+                  Time Slots <span class="text-danger">*</span>
+                </label>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btn_add_ds_slot">
+                  <i class="fa fa-plus me-1"></i>Add Time Slot
+                </button>
+              </div>
+              <div id="add_ds_slots_container" class="d-flex flex-column gap-2"></div>
+              <small class="text-muted d-block mt-2">
+                Add multiple delivery time windows for the selected day (e.g., 8:00 AM ~ 11:00 AM, 9:00 AM ~ 12:00 PM).
+              </small>
+            </div>
+
+            <div class="col-12">
+              <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between">
+                <div>
+                  <label class="form-check-label fw-semibold d-block mb-0" for="add_ds_status">Active Schedule</label>
+                  <small class="text-muted">Enable these delivery time slots for scheduling</small>
+                </div>
+                <div class="form-check form-switch m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="add_ds_status" name="status" value="1" checked>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-1"></i>Cancel
+          </button>
+          <button type="submit" class="btn btn-primary" id="btn_submit_add_ds">
+            <i class="fa fa-save me-1"></i>Save Schedule
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <% } %>
+
+  <!-- Modal: Edit Delivery Schedule -->
+  <% if (allowEdit) { %>
+  <div class="modal fade" id="editDeliverySettingModal" tabindex="-1" aria-labelledby="editDeliverySettingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <form class="modal-content" id="edit_delivery_setting_form" action="/tool/delivery-settings/update-day" method="post">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold" id="editDeliverySettingModalLabel">
+            <i class="fas fa-pencil-alt text-primary me-2"></i>Edit Delivery Schedule
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="edit_ds_orig_store_id" value="">
+          <input type="hidden" id="edit_ds_orig_day" value="">
+          <div id="edit_ds_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+          <div class="row g-3">
+            <% if (showMultiStore) { %>
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="edit_ds_store_id">
+                Store <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="store_id" id="edit_ds_store_id" required>
+                <% safeStores.forEach(function(st) { %>
+                <option value="<%= st.id %>"><%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <% } %>
+
+            <div class="col-12">
+              <label class="form-label fw-semibold" for="edit_ds_day">
+                Delivery Day <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" name="day_of_week" id="edit_ds_day" required>
+                <% safeDays.forEach(function(day) { %>
+                <option value="<%= day.value %>"><%= day.name %></option>
+                <% }) %>
+              </select>
+            </div>
+
+            <div class="col-12">
+              <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <label class="form-label fw-semibold mb-0">
+                  Time Slots <span class="text-danger">*</span>
+                </label>
+                <% if (allowWrite) { %>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btn_edit_add_ds_slot">
+                  <i class="fa fa-plus me-1"></i>Add Time Slot
+                </button>
+                <% } %>
+              </div>
+              <div id="edit_ds_slots_container" class="d-flex flex-column gap-2"></div>
+              <small class="text-muted d-block mt-2">
+                All delivery time slots for this day are shown above. Edit existing slots<% if (allowWrite) { %>, click <strong>Add Time Slot</strong> to add more<% } %><% if (allowDelete) { %>, or remove unwanted slots<% } %>.
+              </small>
+            </div>
+
+            <div class="col-12">
+              <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between">
+                <div>
+                  <label class="form-check-label fw-semibold d-block mb-0" for="edit_ds_status">Active Schedule</label>
+                  <small class="text-muted">Toggle off to pause all delivery windows for this day</small>
+                </div>
+                <div class="form-check form-switch m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="edit_ds_status" name="status" value="1">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-1"></i>Cancel
+          </button>
+          <button type="submit" class="btn btn-primary" id="btn_submit_edit_ds">
+            <i class="fa fa-save me-1"></i>Update Schedule
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <% } %>
+
+  <!-- Modal: Delete Delivery Schedule Confirmation -->
+  <% if (allowDelete) { %>
+  <div class="modal fade" id="deleteDeliverySettingModal" tabindex="-1" aria-labelledby="deleteDeliverySettingModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content text-center border-0 shadow rounded-4">
+        <div class="modal-body p-4">
+          <div class="mb-3">
+            <div class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
+              <i class="fa fa-exclamation-triangle fa-2x"></i>
+            </div>
+          </div>
+          <h5 class="fw-bold text-dark mb-2" id="deleteDeliverySettingModalLabel">Delete Day Schedule</h5>
+          <p class="text-muted small mb-2">Are you sure you want to delete all delivery time slots for this day?</p>
+          <p class="fw-bold text-danger mb-1" id="delete_ds_label"></p>
+          <div class="small text-muted mb-2 d-none" id="delete_ds_slots_summary"></div>
+          <p class="small text-muted mb-3 d-none" id="delete_ds_store_label"></p>
+          <div id="delete_ds_error" class="alert alert-danger py-2 px-3 small text-start d-none" role="alert"></div>
+          <p class="small text-muted mb-4">This action cannot be undone.</p>
+          <input type="hidden" id="delete_ds_store_id" value="">
+          <input type="hidden" id="delete_ds_day" value="">
+          <div class="d-flex gap-2 justify-content-center">
+            <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">
+              <i class="fa fa-times me-1"></i>Cancel
+            </button>
+            <button type="button" class="btn btn-danger btn-sm px-3" id="btn_confirm_delete_ds">
+              <i class="fa fa-trash me-1"></i>Yes, Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <% } %>
+
+  <%- include('templet/footer')-%>
+  </div>
+  <%- include('templet/script')-%>
+
+  <script>
+    $(document).ready(function () {
+      const showMultiStore = <%= showMultiStore ? 'true' : 'false' %>;
+      const canDeleteSlots = <%= allowDelete ? 'true' : 'false' %>;
+      const defaultStoreId = '<%= defaultStoreIdVal %>';
+      const TIME_SLOT_OPTIONS = <%- JSON.stringify(safeTimeSlots || []) %>;
+      const dayGroupsByKey = {};
+
+      function parseTimeToMins(hhmm) {
+        const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || '').trim());
+        if (!m) return null;
+        return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+      }
+
+      function minsToTimeStr(totalMins) {
+        const clamped = Math.max(0, Math.min(23 * 60 + 30, Math.round(totalMins / 30) * 30));
+        const h = Math.floor(clamped / 60);
+        const m = clamped % 60;
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      }
+
+      function formatTimeOptionLabel(hhmm) {
+        for (let i = 0; i < TIME_SLOT_OPTIONS.length; i++) {
+          if (TIME_SLOT_OPTIONS[i].value === hhmm) return TIME_SLOT_OPTIONS[i].label;
+        }
+        return hhmm;
+      }
+
+      function buildTimeOptionsHtml(selectedVal) {
+        return TIME_SLOT_OPTIONS.map(function (slot) {
+          const sel = slot.value === selectedVal ? ' selected' : '';
+          return '<option value="' + window.escapeHtml(slot.value) + '"' + sel + '>' + window.escapeHtml(slot.label) + '</option>';
+        }).join('');
+      }
+
+      function computeNextSlotTimes($container) {
+        const $lastRow = $container.find('.ds-slot-row').last();
+        if (!$lastRow.length) {
+          return { start: '08:00', end: '11:00' };
+        }
+        const prevStart = parseTimeToMins($lastRow.find('.ds-slot-start').val());
+        const prevEnd = parseTimeToMins($lastRow.find('.ds-slot-end').val());
+        const sMin = prevStart !== null ? prevStart : 8 * 60;
+        const eMin = (prevEnd !== null && prevEnd > sMin) ? prevEnd : (sMin + 180);
+        const duration = Math.max(30, eMin - sMin);
+        const maxMin = 23 * 60 + 30;
+
+        let nextStart = sMin + 60;
+        let nextEnd = nextStart + duration;
+        if (nextEnd > maxMin) {
+          nextEnd = maxMin;
+          nextStart = Math.max(0, Math.min(nextStart, nextEnd - 60));
+        }
+        if (nextStart >= nextEnd) {
+          nextStart = Math.max(0, nextEnd - 30);
+        }
+        return {
+          start: minsToTimeStr(nextStart),
+          end: minsToTimeStr(nextEnd)
+        };
+      }
+
+      function refreshSlotRowIndices($container, isEditMode) {
+        const $rows = $container.find('.ds-slot-row');
+        const total = $rows.length;
+        $rows.each(function (idx) {
+          const $row = $(this);
+          const existingSlotId = String($row.attr('data-slot-id') || '').trim();
+          $row.find('.ds-slot-index-badge').text('#' + (idx + 1));
+          const $removeBtn = $row.find('.btn-remove-ds-slot');
+          const cannotDeleteExisting = Boolean(isEditMode && existingSlotId && !canDeleteSlots);
+          const disableRemove = total <= 1 || cannotDeleteExisting;
+          $removeBtn.prop('disabled', disableRemove);
+          $removeBtn.toggleClass('opacity-25', disableRemove);
+        });
+      }
+
+      function appendSlotRow($container, startVal, endVal, options) {
+        const opts = options || {};
+        const isEditMode = Boolean(opts.isEditMode);
+        const slotIdAttr = opts.slotId ? String(opts.slotId) : '';
+        const rowHtml =
+          '<div class="ds-slot-row p-2 rounded-3 border bg-light-subtle" data-slot-id="' + window.escapeHtml(slotIdAttr) + '">' +
+            '<div class="row g-2 align-items-center">' +
+              '<div class="col-auto">' +
+                '<span class="badge bg-primary-subtle text-primary border ds-slot-index-badge">#1</span>' +
+              '</div>' +
+              '<div class="col">' +
+                '<select class="form-select form-select-sm ds-slot-start" aria-label="Start Time" required>' +
+                  buildTimeOptionsHtml(startVal || '08:00') +
+                '</select>' +
+              '</div>' +
+              '<div class="col-auto px-0 text-muted fw-semibold">~</div>' +
+              '<div class="col">' +
+                '<select class="form-select form-select-sm ds-slot-end" aria-label="End Time" required>' +
+                  buildTimeOptionsHtml(endVal || '11:00') +
+                '</select>' +
+              '</div>' +
+              '<div class="col-auto">' +
+                '<button type="button" class="btn btn-sm btn-outline-danger btn-remove-ds-slot" title="Remove time slot">' +
+                  '<i class="fa fa-times"></i>' +
+                '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        $container.append(rowHtml);
+        refreshSlotRowIndices($container, isEditMode);
+      }
+
+      function collectAndValidateSlots($container, $errAlert) {
+        $container.find('.ds-slot-row').removeClass('border-danger');
+        const slots = [];
+        const seen = {};
+        let errorMsg = null;
+
+        $container.find('.ds-slot-row').each(function (idx) {
+          if (errorMsg) return;
+          const $row = $(this);
+          const rawId = String($row.attr('data-slot-id') || '').trim();
+          const slotId = rawId ? parseInt(rawId, 10) : null;
+          const startTime = String($row.find('.ds-slot-start').val() || '').trim();
+          const endTime = String($row.find('.ds-slot-end').val() || '').trim();
+          const startMin = parseTimeToMins(startTime);
+          const endMin = parseTimeToMins(endTime);
+
+          if (startMin === null || endMin === null || endMin <= startMin) {
+            $row.addClass('border-danger');
+            const prefix = $container.find('.ds-slot-row').length > 1 ? ('Time Slot #' + (idx + 1) + ': ') : '';
+            errorMsg = prefix + 'End time must be later than start time.';
+            return;
+          }
+
+          const key = startTime + '-' + endTime;
+          if (seen[key]) {
+            $row.addClass('border-danger');
+            errorMsg = 'Duplicate time slot (' + formatTimeOptionLabel(startTime) + ' ~ ' + formatTimeOptionLabel(endTime) + ') in your list.';
+            return;
+          }
+          seen[key] = true;
+          slots.push({ id: slotId || null, start_time: startTime, end_time: endTime });
+        });
+
+        if (errorMsg) {
+          showInlineAlert($errAlert, errorMsg);
+          return null;
+        }
+        if (slots.length === 0) {
+          showInlineAlert($errAlert, 'Please add at least one time slot.');
+          return null;
+        }
+        return slots;
+      }
+
+      function showInlineAlert($el, msg) {
+        $el.text(msg || 'An unexpected error occurred.').removeClass('d-none');
+      }
+
+      function clearInlineAlert($el) {
+        $el.text('').addClass('d-none');
+      }
+
+      function notifySuccess(msg) {
+        if (typeof toastr !== 'undefined' && toastr.success) {
+          toastr.success(msg);
+        }
+      }
+
+      function notifyError(msg) {
+        if (typeof toastr !== 'undefined' && toastr.error) {
+          toastr.error(msg);
+        }
+      }
+
+      const columns = [
+        {
+          data: null,
+          orderable: false,
+          searchable: false,
+          render: function (data, type, row, meta) {
+            return meta.settings._iDisplayStart + meta.row + 1;
+          }
+        },
+        {
+          data: 'day_name',
+          render: function (data, type, row) {
+            if (row && row.group_key) {
+              dayGroupsByKey[row.group_key] = row;
+            }
+            const count = Number(row.slot_count || (row.slots ? row.slots.length : 0));
+            const countText = count + ' ' + (count === 1 ? 'slot' : 'slots');
+            return '<div class="d-flex align-items-center flex-wrap gap-2">' +
+              '<span class="badge bg-primary-subtle text-primary border px-2 py-1"><i class="fa fa-calendar-day"></i></span>' +
+              '<span class="fw-bold text-dark">' + window.escapeHtml(data || '') + '</span>' +
+              '<span class="badge bg-secondary-subtle text-muted border rounded-pill">' + window.escapeHtml(countText) + '</span>' +
+              '</div>';
+          }
+        },
+        {
+          data: 'slots',
+          orderable: true,
+          render: function (slots) {
+            const list = Array.isArray(slots) ? slots : [];
+            if (list.length === 0) {
+              return '<span class="text-muted small">—</span>';
+            }
+            const pills = list.map(function (s) {
+              const isActive = Number(s.status) === 1;
+              const pillCls = isActive
+                ? 'badge bg-info-subtle text-info border px-2 py-1'
+                : 'badge bg-secondary-subtle text-muted border px-2 py-1 opacity-75';
+              return '<span class="' + pillCls + '">' +
+                '<i class="fa fa-clock me-1"></i>' + window.escapeHtml(s.window_label || (s.start_time + ' – ' + s.end_time)) +
+                '</span>';
+            });
+            return '<div class="d-flex flex-wrap gap-2">' + pills.join('') + '</div>';
+          }
+        },
+        {
+          data: 'store_name',
+          visible: showMultiStore,
+          render: function (data) {
+            return '<span class="badge bg-light-subtle text-dark border px-2 py-1">' + window.escapeHtml(data || 'Store') + '</span>';
+          }
+        },
+        {
+          data: 'status',
+          render: function (data, type, row) {
+            const isActive = String(data) === '1' || Number(data) === 1;
+            const total = Number(row.slot_count || 0);
+            const activeCnt = Number(row.active_count || 0);
+            if (isActive && total > 1 && activeCnt < total) {
+              return '<span class="badge-status-pill status-active">Active (' + activeCnt + '/' + total + ')</span>';
+            }
+            return isActive
+              ? '<span class="badge-status-pill status-active">Active</span>'
+              : '<span class="badge-status-pill status-inactive">Inactive</span>';
+          }
+        },
+        {
+          data: null,
+          orderable: false,
+          searchable: false,
+          className: 'text-center',
+          render: function (data, type, row) {
+            const gKey = window.escapeHtml(row.group_key || (String(row.store_id || 0) + '_' + String(row.day_of_week)));
+            const editBtn = row.canEdit ? (
+              '<button type="button" class="btn-dt-action btn-edit btn-edit-delivery-setting" ' +
+              'data-bs-toggle="modal" data-bs-target="#editDeliverySettingModal" ' +
+              'data-group-key="' + gKey + '" ' +
+              'data-store-id="' + (row.store_id || '') + '" ' +
+              'data-day="' + row.day_of_week + '" ' +
+              'data-status="' + (Number(row.status) === 1 ? '1' : '0') + '" ' +
+              'title="Edit ' + window.escapeHtml(row.day_name || '') + ' Time Slots">' +
+              '<i class="fas fa-pencil-alt"></i></button>'
+            ) : '';
+
+            const deleteBtn = row.canDelete ? (
+              '<button type="button" class="btn-dt-action btn-delete btn-delete-delivery-setting" ' +
+              'data-bs-toggle="modal" data-bs-target="#deleteDeliverySettingModal" ' +
+              'data-group-key="' + gKey + '" ' +
+              'data-store-id="' + (row.store_id || '') + '" ' +
+              'data-day="' + row.day_of_week + '" ' +
+              'data-day-name="' + window.escapeHtml(row.day_name || '') + '" ' +
+              'data-slot-count="' + Number(row.slot_count || 0) + '" ' +
+              'data-store-name="' + window.escapeHtml(row.store_name || '') + '" ' +
+              'title="Delete ' + window.escapeHtml(row.day_name || '') + ' Schedule">' +
+              '<i class="fa fa-trash"></i></button>'
+            ) : '';
+
+            if (!editBtn && !deleteBtn) {
+              return '<span class="text-muted small">—</span>';
+            }
+            return '<div class="server-dt-actions justify-content-center">' + editBtn + deleteBtn + '</div>';
+          }
+        }
+      ];
+
+      const filterSelectors = {
+        day_filter: '#dtDeliveryDay',
+        status_filter: '#dtDeliveryStatus'
+      };
+      if (showMultiStore) {
+        filterSelectors.store_filter = '#dtDeliveryStore';
+      }
+
+      window.deliverySettingsTable = window.initServerDataTable('#server_delivery_settings_table', {
+        ajaxUrl: '/tool/delivery-settings/data',
+        columns: columns,
+        searchInput: '#dtDeliverySearch',
+        pageLengthSelect: '#dtDeliveryPageLength',
+        filterSelectors: filterSelectors,
+        order: [],
+        language: {
+          emptyTable: 'No delivery schedules configured yet. Click "Add Delivery Schedule" to create one.'
+        }
+      });
+
+      // Reset Add modal to sensible defaults each time it opens
+      $('#addDeliverySettingModal').on('show.bs.modal', function () {
+        clearInlineAlert($('#add_ds_error'));
+        $('#add_ds_day').val('1');
+        $('#add_ds_status').prop('checked', true);
+        if ($('#add_ds_store_id').length) {
+          const activeFilterStore = $('#dtDeliveryStore').val();
+          if (activeFilterStore && activeFilterStore !== 'all') {
+            $('#add_ds_store_id').val(activeFilterStore);
+          } else if (defaultStoreId) {
+            $('#add_ds_store_id').val(defaultStoreId);
+          }
+        }
+        const $container = $('#add_ds_slots_container');
+        $container.empty();
+        appendSlotRow($container, '08:00', '11:00', { isEditMode: false });
+      });
+
+      $('#btn_add_ds_slot').on('click', function () {
+        clearInlineAlert($('#add_ds_error'));
+        const $container = $('#add_ds_slots_container');
+        if ($container.find('.ds-slot-row').length >= 24) {
+          showInlineAlert($('#add_ds_error'), 'Maximum of 24 time slots can be added at once.');
+          return;
+        }
+        const nextTimes = computeNextSlotTimes($container);
+        appendSlotRow($container, nextTimes.start, nextTimes.end, { isEditMode: false });
+      });
+
+      $('#btn_edit_add_ds_slot').on('click', function () {
+        clearInlineAlert($('#edit_ds_error'));
+        const $container = $('#edit_ds_slots_container');
+        if ($container.find('.ds-slot-row').length >= 24) {
+          showInlineAlert($('#edit_ds_error'), 'Maximum of 24 time slots can be saved at once.');
+          return;
+        }
+        const nextTimes = computeNextSlotTimes($container);
+        appendSlotRow($container, nextTimes.start, nextTimes.end, { isEditMode: true, slotId: '' });
+      });
+
+      $(document).on('click', '.btn-remove-ds-slot', function () {
+        if ($(this).prop('disabled')) return;
+        const $row = $(this).closest('.ds-slot-row');
+        const $container = $row.parent();
+        const isEdit = $container.attr('id') === 'edit_ds_slots_container';
+        if ($container.find('.ds-slot-row').length <= 1) return;
+        $row.remove();
+        refreshSlotRowIndices($container, isEdit);
+      });
+
+      // Add Form AJAX submission (multi-slot batch)
+      $('#add_delivery_setting_form').on('submit', function (e) {
+        e.preventDefault();
+        const $err = $('#add_ds_error');
+        clearInlineAlert($err);
+
+        const slots = collectAndValidateSlots($('#add_ds_slots_container'), $err);
+        if (!slots) return false;
+
+        const payload = {
+          day_of_week: $('#add_ds_day').val(),
+          slots: slots,
+          status: $('#add_ds_status').is(':checked') ? '1' : '0'
+        };
+        if ($('#add_ds_store_id').length) {
+          payload.store_id = $('#add_ds_store_id').val();
+        }
+
+        const $btn = $('#btn_submit_add_ds');
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: '/tool/delivery-settings/create',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify(payload),
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('addDeliverySettingModal');
+              const modalInst = bootstrap.Modal.getInstance(modalEl);
+              if (modalInst) modalInst.hide();
+              notifySuccess(res.message || 'Delivery schedule added successfully.');
+              if (window.deliverySettingsTable) {
+                window.deliverySettingsTable.ajax.reload(null, false);
+              }
+            } else {
+              showInlineAlert($err, (res && res.message) || 'Failed to add delivery schedule.');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to add delivery schedule.';
+            showInlineAlert($err, msg);
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // Dual-bind Edit Modal population (click + show.bs.modal): loads ALL slots for the selected day
+      let editDayLoadSeq = 0;
+
+      function renderSlotsIntoEditModal(slotsList) {
+        const $container = $('#edit_ds_slots_container');
+        $container.empty();
+        const items = Array.isArray(slotsList) && slotsList.length > 0
+          ? slotsList
+          : [{ id: '', start_time: '08:00', end_time: '11:00' }];
+
+        items.forEach(function (slot) {
+          appendSlotRow($container, slot.start_time || '08:00', slot.end_time || '11:00', {
+            isEditMode: true,
+            slotId: slot.id || ''
+          });
+        });
+      }
+
+      function populateEditDeliveryModal($btn) {
+        if (!$btn || !$btn.length) return;
+        clearInlineAlert($('#edit_ds_error'));
+
+        const groupKey = String($btn.attr('data-group-key') || '').trim();
+        const cachedGroup = groupKey ? dayGroupsByKey[groupKey] : null;
+
+        const storeId = String($btn.attr('data-store-id') || (cachedGroup ? cachedGroup.store_id : '')).trim();
+        const day = String($btn.attr('data-day') || (cachedGroup ? cachedGroup.day_of_week : '')).trim();
+        const status = String($btn.attr('data-status') || (cachedGroup ? cachedGroup.status : '1')).trim();
+
+        $('#edit_delivery_setting_form').attr('action', '/tool/delivery-settings/update-day');
+        $('#edit_ds_orig_store_id').val(storeId);
+        $('#edit_ds_orig_day').val(day);
+
+        if ($('#edit_ds_store_id').length && storeId) {
+          $('#edit_ds_store_id').val(storeId);
+        }
+        $('#edit_ds_day').val(day);
+        $('#edit_ds_status').prop('checked', status === '1');
+
+        if (cachedGroup && Array.isArray(cachedGroup.slots) && cachedGroup.slots.length > 0) {
+          renderSlotsIntoEditModal(cachedGroup.slots);
+        } else {
+          // Fallback: fetch live slots for this day from backend
+          const seq = ++editDayLoadSeq;
+          $('#edit_ds_slots_container').html('<div class="text-center text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span>Loading slots...</div>');
+          $.ajax({
+            url: '/tool/delivery-settings/day',
+            type: 'GET',
+            data: { store_id: storeId, day_of_week: day },
+            success: function (res) {
+              if (seq !== editDayLoadSeq) return;
+              if (res && res.success) {
+                $('#edit_ds_status').prop('checked', Number(res.status) === 1);
+                renderSlotsIntoEditModal(res.slots || []);
+              } else {
+                renderSlotsIntoEditModal([]);
+              }
+            },
+            error: function () {
+              if (seq !== editDayLoadSeq) return;
+              renderSlotsIntoEditModal([]);
+            }
+          });
+        }
+      }
+
+      $(document).on('click', '.btn-edit-delivery-setting', function () {
+        populateEditDeliveryModal($(this));
+      });
+
+      $('#editDeliverySettingModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const $btn = $(e.relatedTarget).closest('.btn-edit-delivery-setting, [data-bs-toggle="modal"], a, button');
+          populateEditDeliveryModal($btn);
+        }
+      });
+
+      // Edit Form AJAX submission with explicit destination guard (syncs all slots for the day)
+      $('#edit_delivery_setting_form').on('submit', function (e) {
+        e.preventDefault();
+        const $err = $('#edit_ds_error');
+        clearInlineAlert($err);
+
+        const actionUrl = $(this).attr('action');
+        const origDay = String($('#edit_ds_orig_day').val() || '').trim();
+        if (!actionUrl || actionUrl === '' || actionUrl.endsWith('/') || actionUrl.includes('undefined') || origDay === '') {
+          showInlineAlert($err, 'Invalid destination: please close and re-open the edit dialog.');
+          return false;
+        }
+
+        const slots = collectAndValidateSlots($('#edit_ds_slots_container'), $err);
+        if (!slots) return false;
+
+        const payload = {
+          orig_store_id: $('#edit_ds_orig_store_id').val(),
+          orig_day_of_week: origDay,
+          day_of_week: $('#edit_ds_day').val(),
+          slots: slots,
+          status: $('#edit_ds_status').is(':checked') ? '1' : '0'
+        };
+        if ($('#edit_ds_store_id').length) {
+          payload.store_id = $('#edit_ds_store_id').val();
+        }
+
+        const $btn = $('#btn_submit_edit_ds');
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: actionUrl,
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify(payload),
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('editDeliverySettingModal');
+              const modalInst = bootstrap.Modal.getInstance(modalEl);
+              if (modalInst) modalInst.hide();
+              notifySuccess(res.message || 'Delivery schedule updated successfully.');
+              if (window.deliverySettingsTable) {
+                window.deliverySettingsTable.ajax.reload(null, false);
+              }
+            } else {
+              showInlineAlert($err, (res && res.message) || 'Failed to update delivery schedule.');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to update delivery schedule.';
+            showInlineAlert($err, msg);
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // Dual-bind Delete Modal population (click + show.bs.modal)
+      function populateDeleteDeliveryModal($btn) {
+        if (!$btn || !$btn.length) return;
+        clearInlineAlert($('#delete_ds_error'));
+
+        const groupKey = String($btn.attr('data-group-key') || '').trim();
+        const cachedGroup = groupKey ? dayGroupsByKey[groupKey] : null;
+        const storeId = String($btn.attr('data-store-id') || (cachedGroup ? cachedGroup.store_id : '')).trim();
+        const day = String($btn.attr('data-day') || (cachedGroup ? cachedGroup.day_of_week : '')).trim();
+        const dayName = $btn.attr('data-day-name') || (cachedGroup ? cachedGroup.day_name : '') || 'Day';
+        const slotCount = Number($btn.attr('data-slot-count') || (cachedGroup ? cachedGroup.slot_count : 0));
+        const storeName = $btn.attr('data-store-name') || (cachedGroup ? cachedGroup.store_name : '') || '';
+
+        $('#delete_ds_store_id').val(storeId);
+        $('#delete_ds_day').val(day);
+        $('#delete_ds_label').text(dayName + ' (' + slotCount + ' time ' + (slotCount === 1 ? 'slot' : 'slots') + ')');
+
+        if (cachedGroup && Array.isArray(cachedGroup.slots) && cachedGroup.slots.length > 0) {
+          const summary = cachedGroup.slots.map(function (s) { return s.window_label; }).join(', ');
+          $('#delete_ds_slots_summary').text(summary).removeClass('d-none');
+        } else {
+          $('#delete_ds_slots_summary').text('').addClass('d-none');
+        }
+
+        if (showMultiStore && storeName) {
+          $('#delete_ds_store_label').text('Store: ' + storeName).removeClass('d-none');
+        } else {
+          $('#delete_ds_store_label').text('').addClass('d-none');
+        }
+      }
+
+      $(document).on('click', '.btn-delete-delivery-setting', function () {
+        populateDeleteDeliveryModal($(this));
+      });
+
+      $('#deleteDeliverySettingModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const $btn = $(e.relatedTarget).closest('.btn-delete-delivery-setting, [data-bs-toggle="modal"], a, button');
+          populateDeleteDeliveryModal($btn);
+        }
+      });
+
+      $('#btn_confirm_delete_ds').on('click', function () {
+        const $err = $('#delete_ds_error');
+        clearInlineAlert($err);
+
+        const storeId = String($('#delete_ds_store_id').val() || '').trim();
+        const day = String($('#delete_ds_day').val() || '').trim();
+        if (day === '' || day === 'undefined') {
+          showInlineAlert($err, 'Invalid schedule day. Please close and try again.');
+          return;
+        }
+
+        const $btn = $(this);
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: '/tool/delivery-settings/delete-day',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({ store_id: storeId, day_of_week: day }),
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('deleteDeliverySettingModal');
+              const modalInst = bootstrap.Modal.getInstance(modalEl);
+              if (modalInst) modalInst.hide();
+              notifySuccess(res.message || 'Day delivery schedule deleted successfully.');
+              if (window.deliverySettingsTable) {
+                window.deliverySettingsTable.ajax.reload(null, false);
+              }
+            } else {
+              showInlineAlert($err, (res && res.message) || 'Failed to delete delivery schedule.');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to delete delivery schedule.';
+            showInlineAlert($err, msg);
+            notifyError(msg);
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+    });
+  </script>
+</body>
+
+</html>

@@ -182,13 +182,13 @@
             <div class="server-dt-secondary-text" id="accept_req_requested_dt"></div>
           </div>
 
-          <!-- Store Pick-up Settings Selector -->
+          <!-- Store Pick-up Settings Selector (Step 1: Day -> Step 2: Single Time Slot) -->
           <div id="accept_schedules_section" class="mb-3">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
               <label class="form-label fw-semibold mb-0">
-                <i class="fas fa-truck text-primary me-1"></i>Store Pick-up Schedule <span class="text-danger">*</span>
+                <i class="fas fa-calendar-alt text-primary me-1"></i>1. Select Pick-up Day <span class="text-danger">*</span>
               </label>
-              <small class="text-muted" id="accept_schedules_hint">Choose a schedule day &amp; time window</small>
+              <small class="text-muted" id="accept_schedules_hint">Choose one day, then select one time slot</small>
             </div>
 
             <div id="accept_schedules_loading" class="border rounded-3 p-3 text-center bg-light-subtle d-none">
@@ -198,11 +198,23 @@
 
             <div id="accept_schedules_error" class="alert alert-danger py-2 px-3 small mb-2 d-none" role="alert"></div>
 
-            <div id="accept_schedules_list" class="row g-2"></div>
+            <!-- Step 1: Day Selector Cards -->
+            <div id="accept_schedules_days_list" class="row g-2"></div>
 
-            <div id="accept_schedule_prompt" class="border rounded-3 p-3 mt-2 text-center text-muted small bg-light-subtle d-none">
+            <!-- Step 2: Time Slots for Selected Day (Single Radio Selection) -->
+            <div id="accept_schedules_slots_wrapper" class="mt-3 d-none">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <label class="form-label fw-semibold mb-0">
+                  <i class="far fa-clock text-primary me-1"></i>2. Select Time Slot <span id="accept_selected_day_heading" class="text-primary"></span> <span class="text-danger">*</span>
+                </label>
+                <span class="badge bg-secondary-subtle text-muted border rounded-pill">Select 1 time slot</span>
+              </div>
+              <div id="accept_schedules_slots_list" class="row g-2"></div>
+            </div>
+
+            <div id="accept_schedule_prompt" class="border rounded-3 p-3 mt-3 text-center text-muted small bg-light-subtle d-none">
               <i class="fas fa-hand-pointer text-primary me-1"></i>
-              Select a store pick-up schedule above to calculate the pick-up date and ready target.
+              <span id="accept_schedule_prompt_text">Select a pick-up day above to view available time slots.</span>
             </div>
 
             <!-- Calculated Pick-up Date Preview Card -->
@@ -366,6 +378,9 @@
       var pickupTable = null;
       var activeStoreSchedules = [];
       var activeScheduleById = {};
+      var activeScheduleDays = [];
+      var activeDayGroupByDow = {};
+      var selectedScheduleDow = null;
       var activeScheduleLoadSeq = 0;
 
       function escHtml(str) {
@@ -533,47 +548,169 @@
         $('#btnConfirmAcceptPickup').prop('disabled', false);
       }
 
-      function renderStoreScheduleCards(schedules) {
-        activeStoreSchedules = Array.isArray(schedules) ? schedules : [];
-        activeScheduleById = {};
-        var $list = $('#accept_schedules_list');
-        $list.empty();
+      function buildScheduleDaysFallback(schedules) {
+        var map = {};
+        var list = [];
+        (schedules || []).forEach(function (slot) {
+          var dow = Number(slot.day_of_week);
+          if (!map[dow]) {
+            map[dow] = {
+              day_of_week: dow,
+              day_sort: dow === 0 ? 7 : dow,
+              day_name: slot.day_name,
+              earliest_days_ahead: slot.upcoming ? slot.upcoming.daysAhead : 7,
+              upcoming_badge: slot.upcoming ? slot.upcoming.shortDateBadge : '',
+              is_today: Boolean(slot.upcoming && slot.upcoming.isToday),
+              slot_count: 0,
+              slots: []
+            };
+            list.push(map[dow]);
+          }
+          map[dow].slots.push(slot);
+          map[dow].slot_count += 1;
+          if (slot.upcoming && slot.upcoming.daysAhead < map[dow].earliest_days_ahead) {
+            map[dow].earliest_days_ahead = slot.upcoming.daysAhead;
+            map[dow].upcoming_badge = slot.upcoming.shortDateBadge;
+            map[dow].is_today = Boolean(slot.upcoming.isToday);
+          }
+        });
+        list.sort(function (a, b) {
+          return a.earliest_days_ahead - b.earliest_days_ahead || a.day_sort - b.day_sort;
+        });
+        return list;
+      }
 
-        activeStoreSchedules.forEach(function (slot) {
-          activeScheduleById[String(slot.id)] = slot;
+      function clearSelectedTimeSlot(promptMsg) {
+        $('#accept_pickup_setting_id').val('');
+        $('#accept_pickup_week_offset').val('0');
+        $('#accept_calculated_preview').addClass('d-none');
+        $('#btnConfirmAcceptPickup').prop('disabled', true);
+        if (promptMsg) {
+          $('#accept_schedule_prompt_text').text(promptMsg);
+          $('#accept_schedule_prompt').removeClass('d-none');
+        }
+      }
+
+      function selectScheduleDay(dow) {
+        var dayGroup = activeDayGroupByDow[String(dow)];
+        if (!dayGroup) return;
+
+        selectedScheduleDow = Number(dayGroup.day_of_week);
+
+        $('.accept-day-btn')
+          .removeClass('border-primary bg-primary-subtle shadow-sm')
+          .addClass('bg-light-subtle');
+        $('.accept-day-btn[data-day-of-week="' + selectedScheduleDow + '"]')
+          .removeClass('bg-light-subtle')
+          .addClass('border-primary bg-primary-subtle shadow-sm');
+
+        $('#accept_selected_day_heading').text('— ' + dayGroup.day_name);
+        var $slotsList = $('#accept_schedules_slots_list');
+        $slotsList.empty();
+
+        var slots = Array.isArray(dayGroup.slots) ? dayGroup.slots : [];
+        slots.forEach(function (slot) {
           var badgeText = (slot.upcoming && slot.upcoming.shortDateBadge) ? slot.upcoming.shortDateBadge : '';
           var badgeCls = (slot.upcoming && slot.upcoming.isToday)
             ? 'badge bg-success text-white'
             : 'badge bg-primary-subtle text-primary border';
 
-          var cardHtml =
+          var slotHtml =
             '<div class="col-12 col-sm-6">' +
-              '<label class="d-block w-100 border rounded-3 p-3 bg-light-subtle mb-0 accept-schedule-card" data-schedule-id="' + escHtml(slot.id) + '" role="button">' +
-                '<div class="d-flex justify-content-between align-items-center gap-2 mb-1">' +
-                  '<div class="d-flex align-items-center gap-2">' +
-                    '<input class="form-check-input m-0 accept-schedule-radio" type="radio" name="accept_schedule_choice" value="' + escHtml(slot.id) + '">' +
-                    '<span class="fw-bold text-dark">' + escHtml(slot.day_name) + '</span>' +
-                  '</div>' +
-                  '<span class="' + badgeCls + '">' + escHtml(badgeText) + '</span>' +
+              '<label class="d-flex justify-content-between align-items-center gap-2 w-100 border rounded-3 px-3 py-2 bg-light-subtle mb-0 accept-schedule-card" data-schedule-id="' + escHtml(slot.id) + '" role="button">' +
+                '<div class="d-flex align-items-center gap-2">' +
+                  '<input class="form-check-input m-0 accept-schedule-radio" type="radio" name="accept_schedule_choice" value="' + escHtml(slot.id) + '">' +
+                  '<span class="fw-semibold text-dark small"><i class="far fa-clock text-primary me-1"></i>' + escHtml(slot.window_label || '') + '</span>' +
                 '</div>' +
-                '<div class="small text-muted ps-4">' +
-                  '<i class="far fa-clock text-primary me-1"></i>' + escHtml(slot.window_label || '') +
-                '</div>' +
+                '<span class="' + badgeCls + '">' + escHtml(badgeText) + '</span>' +
               '</label>' +
             '</div>';
 
-          $list.append(cardHtml);
+          $slotsList.append(slotHtml);
         });
+
+        $('#accept_schedules_slots_wrapper').removeClass('d-none');
+
+        if (slots.length === 1) {
+          var onlySlot = slots[0];
+          var $onlyRadio = $slotsList.find('.accept-schedule-radio[value="' + onlySlot.id + '"]');
+          $onlyRadio.prop('checked', true).trigger('change');
+        } else {
+          clearSelectedTimeSlot('Select one time slot for ' + dayGroup.day_name + ' above to calculate the pick-up date and ready target.');
+        }
+      }
+
+      function renderStoreScheduleDays(scheduleDays, schedules, requestedDateIso) {
+        activeStoreSchedules = Array.isArray(schedules) ? schedules : [];
+        activeScheduleById = {};
+        activeStoreSchedules.forEach(function (slot) {
+          activeScheduleById[String(slot.id)] = slot;
+        });
+
+        var daysList = (Array.isArray(scheduleDays) && scheduleDays.length > 0)
+          ? scheduleDays
+          : buildScheduleDaysFallback(activeStoreSchedules);
+        activeScheduleDays = daysList;
+        activeDayGroupByDow = {};
+        selectedScheduleDow = null;
+
+        var requestedDow = null;
+        if (requestedDateIso && /^\d{4}-\d{2}-\d{2}$/.test(String(requestedDateIso))) {
+          var parts = String(requestedDateIso).split('-');
+          var dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+          if (!isNaN(dt.getTime())) requestedDow = dt.getDay();
+        }
+
+        var $daysList = $('#accept_schedules_days_list');
+        $daysList.empty();
+        $('#accept_schedules_slots_list').empty();
+        $('#accept_schedules_slots_wrapper').addClass('d-none');
+
+        daysList.forEach(function (grp) {
+          activeDayGroupByDow[String(grp.day_of_week)] = grp;
+          var badgeCls = grp.is_today
+            ? 'badge bg-success text-white'
+            : 'badge bg-primary-subtle text-primary border';
+          var slotCountText = grp.slot_count + ' ' + (grp.slot_count === 1 ? 'slot' : 'slots');
+          var isRequestedDay = requestedDow !== null && Number(grp.day_of_week) === Number(requestedDow);
+
+          var dayHtml =
+            '<div class="col-6 col-sm-4 col-md-3">' +
+              '<button type="button" class="btn w-100 text-start border rounded-3 p-2 bg-light-subtle accept-day-btn" data-day-of-week="' + escHtml(grp.day_of_week) + '">' +
+                '<div class="d-flex justify-content-between align-items-center gap-1 mb-1">' +
+                  '<span class="fw-bold text-dark small">' + escHtml(grp.day_name) + '</span>' +
+                  '<span class="badge bg-secondary-subtle text-muted border rounded-pill">' + escHtml(slotCountText) + '</span>' +
+                '</div>' +
+                '<div class="d-flex align-items-center flex-wrap gap-1">' +
+                  '<span class="' + badgeCls + '">' + escHtml(grp.upcoming_badge || '') + '</span>' +
+                  (isRequestedDay ? '<span class="badge bg-warning-subtle text-warning border">Requested</span>' : '') +
+                '</div>' +
+              '</button>' +
+            '</div>';
+
+          $daysList.append(dayHtml);
+        });
+
+        if (daysList.length === 1) {
+          selectScheduleDay(daysList[0].day_of_week);
+        } else {
+          clearSelectedTimeSlot('Select a pick-up day above to view its available time slots.');
+        }
       }
 
       function loadStoreSchedulesForAccept(row) {
         var reqSeq = ++activeScheduleLoadSeq;
         activeStoreSchedules = [];
         activeScheduleById = {};
+        activeScheduleDays = [];
+        activeDayGroupByDow = {};
+        selectedScheduleDow = null;
 
         $('#accept_pickup_setting_id').val('');
         $('#accept_pickup_week_offset').val('0');
-        $('#accept_schedules_list').empty();
+        $('#accept_schedules_days_list').empty();
+        $('#accept_schedules_slots_list').empty();
+        $('#accept_schedules_slots_wrapper').addClass('d-none');
         $('#accept_schedules_error').addClass('d-none').text('');
         $('#accept_calculated_preview').addClass('d-none');
         $('#accept_schedule_prompt').addClass('d-none');
@@ -602,11 +739,10 @@
             $('#accept_schedules_loading').addClass('d-none');
 
             var schedules = (res && res.success && Array.isArray(res.schedules)) ? res.schedules : [];
+            var scheduleDays = (res && res.success && Array.isArray(res.scheduleDays)) ? res.scheduleDays : [];
             if (schedules.length > 0) {
               $('#accept_schedule_mode').val('schedules');
-              renderStoreScheduleCards(schedules);
-              $('#accept_schedule_prompt').removeClass('d-none');
-              $('#btnConfirmAcceptPickup').prop('disabled', true);
+              renderStoreScheduleDays(scheduleDays, schedules, row && row.pickupDateIso);
             } else {
               $('#accept_schedules_section').addClass('d-none');
               $('#accept_schedule_mode').val('manual');
@@ -634,6 +770,13 @@
           }
         });
       }
+
+      $(document).on('click', '.accept-day-btn', function () {
+        var dow = $(this).attr('data-day-of-week');
+        if (dow !== undefined && dow !== '') {
+          selectScheduleDay(dow);
+        }
+      });
 
       $(document).on('change', '.accept-schedule-radio', function () {
         var selectedId = $(this).val();
@@ -707,6 +850,9 @@
         $('#accept_pickup_week_offset').val('0');
         activeStoreSchedules = [];
         activeScheduleById = {};
+        activeScheduleDays = [];
+        activeDayGroupByDow = {};
+        selectedScheduleDow = null;
       });
 
       $('#acceptPickupRequestForm').on('submit', function (e) {
@@ -726,7 +872,7 @@
 
         if (mode === 'schedules') {
           if (!selectedSettingId) {
-            if (typeof toastr !== 'undefined') toastr.error('Please select a store pick-up schedule first.');
+            if (typeof toastr !== 'undefined') toastr.error('Please select a pick-up day and time slot first.');
             return false;
           }
         } else {
@@ -781,27 +927,43 @@
             var wa = res.whatsapp || {};
             var listHtml = '';
 
-            listHtml += '<div class="border rounded-3 p-2 d-flex justify-content-between align-items-center">' +
-              '<span><i class="fas fa-envelope text-primary me-2"></i>Email Notification' + (wa.customerEmail ? (' (' + escHtml(wa.customerEmail) + ')') : '') + '</span>' +
-              (n.emailSent
-                ? '<span class="badge bg-success-subtle">Sent</span>'
-                : '<span class="badge bg-secondary-subtle">' + (wa.customerEmail ? 'Skipped / Gateway not enabled' : 'No email on file') + '</span>') +
+            listHtml += '<div class="border rounded-3 p-2">' +
+              '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                '<span><i class="fas fa-envelope text-primary me-2"></i>Email Notification' + (wa.customerEmail ? (' (' + escHtml(wa.customerEmail) + ')') : '') + '</span>' +
+                (n.emailSent
+                  ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent</span>'
+                  : (wa.customerEmail
+                    ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Not Sent</span>'
+                    : '<span class="badge bg-secondary-subtle">No email on file</span>')) +
+              '</div>' +
+              (!n.emailSent && n.emailError && wa.customerEmail
+                ? '<div class="small text-muted mt-1">' + escHtml(n.emailError) + '</div>'
+                : '') +
               '</div>';
 
-            listHtml += '<div class="border rounded-3 p-2 d-flex justify-content-between align-items-center">' +
-              '<span><i class="fas fa-sms text-info me-2"></i>SMS Notification' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
-              (n.smsSent
-                ? '<span class="badge bg-success-subtle">Sent</span>'
-                : '<span class="badge bg-secondary-subtle">' + (wa.phone ? 'Skipped / Twilio not enabled' : 'No phone on file') + '</span>') +
+            listHtml += '<div class="border rounded-3 p-2">' +
+              '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                '<span><i class="fas fa-sms text-info me-2"></i>SMS Notification' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
+                (n.smsSent
+                  ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent</span>'
+                  : (wa.phone
+                    ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Not Sent</span>'
+                    : '<span class="badge bg-secondary-subtle">No phone on file</span>')) +
+              '</div>' +
+              (!n.smsSent && n.smsError && wa.phone
+                ? '<div class="small text-muted mt-1">' + escHtml(n.smsError) + '</div>'
+                : '') +
               '</div>';
 
-            listHtml += '<div class="border rounded-3 p-2 d-flex justify-content-between align-items-center flex-wrap gap-1">' +
-              '<span><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
-              (n.whatsappSent
-                ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent via Open-WA API</span>'
-                : (wa.phone
-                  ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Open-WA Offline &middot; Fallback Link Ready</span>'
-                  : '<span class="badge bg-secondary-subtle">No phone on file</span>')) +
+            listHtml += '<div class="border rounded-3 p-2">' +
+              '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                '<span><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
+                (n.whatsappSent
+                  ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent via Open-WA API</span>'
+                  : (wa.phone
+                    ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Open-WA Offline &middot; Fallback Link Ready</span>'
+                    : '<span class="badge bg-secondary-subtle">No phone on file</span>')) +
+              '</div>' +
               '</div>';
 
             $('#accepted_notif_status_list').html(listHtml);
