@@ -10,7 +10,28 @@ const { conn } = require("../middelwer/db");
 const { ensureStoreWhatsappColumn } = require("../middelwer/customerPortalHelper");
 
 let tableVerified = false;
+let openWaSenderColumnsVerified = false;
 const openWaSessionUuidCache = new Map();
+
+async function ensureOpenWaSenderColumns() {
+  if (openWaSenderColumnsVerified) return;
+  try {
+    const promiseConn = conn.promise();
+    for (const tbl of ["tbl_master_shop", "tbl_store"]) {
+      const [phoneCols] = await promiseConn.query(`SHOW COLUMNS FROM \`${tbl}\` LIKE 'openwa_sender_phone'`);
+      if (!phoneCols || phoneCols.length === 0) {
+        await promiseConn.query(`ALTER TABLE \`${tbl}\` ADD COLUMN \`openwa_sender_phone\` VARCHAR(30) NULL DEFAULT NULL`);
+      }
+      const [nameCols] = await promiseConn.query(`SHOW COLUMNS FROM \`${tbl}\` LIKE 'openwa_sender_name'`);
+      if (!nameCols || nameCols.length === 0) {
+        await promiseConn.query(`ALTER TABLE \`${tbl}\` ADD COLUMN \`openwa_sender_name\` VARCHAR(120) NULL DEFAULT NULL`);
+      }
+    }
+    openWaSenderColumnsVerified = true;
+  } catch (err) {
+    console.warn("[NotificationService] ensureOpenWaSenderColumns warning:", err.message);
+  }
+}
 
 async function ensureSettingsTable() {
   if (tableVerified) return;
@@ -827,30 +848,99 @@ async function saveEmailAndTwilioGateways(storeId, bodyData, req) {
     bodyData.openwa_api_key !== undefined ||
     bodyData.openwa_session_id !== undefined ||
     bodyData.openwa_country_code !== undefined ||
+    bodyData.openwa_sender_phone !== undefined ||
+    bodyData.openwa_sender_name !== undefined ||
     bodyData.openwa_status !== undefined
   ) {
-    const safeBaseUrl = String(bodyData.openwa_base_url || "").trim().replace(/\/+$/, "").replace(/'/g, "\\'");
-    const safeApiKey = String(bodyData.openwa_api_key || "").trim().replace(/'/g, "\\'");
-    const safeSession = String(bodyData.openwa_session_id || "").trim().replace(/'/g, "\\'");
-    const safeCountryCode = String(bodyData.openwa_country_code || "1").replace(/\D/g, "").slice(0, 5) || "1";
-    const safeOpenWaStatus = (bodyData.openwa_status === "0" || bodyData.openwa_status === 0 || bodyData.openwa_status === false) ? 0 : 1;
+    await ensureOpenWaSenderColumns();
+    const promiseConn = conn.promise();
+    const setClauses = [];
+    const setParams = [];
 
     if (cleanStoreId > 0) {
-      await DataUpdate(
-        "tbl_store",
-        `openwa_base_url='${safeBaseUrl}', openwa_api_key='${safeApiKey}', openwa_session_id='${safeSession}', openwa_country_code='${safeCountryCode}', openwa_status=${safeOpenWaStatus}`,
-        `id=${cleanStoreId}`,
-        req ? req.hostname : "localhost",
-        req ? req.protocol : "http"
+      // Load master server values so store saves never accidentally pin inherited global URL/API key onto tbl_store
+      const [mRows] = await promiseConn.query(
+        "SELECT openwa_base_url, openwa_api_key FROM tbl_master_shop WHERE id = 1 LIMIT 1"
       );
+      const mBase = String((mRows && mRows[0] && mRows[0].openwa_base_url) || process.env.OPENWA_BASE_URL || "").trim().replace(/\/+$/, "");
+      const mKey = String((mRows && mRows[0] && mRows[0].openwa_api_key) || process.env.OPENWA_API_KEY || "").trim();
+
+      if (bodyData.openwa_base_url !== undefined) {
+        const cleanBase = String(bodyData.openwa_base_url || "").trim().replace(/\/+$/, "");
+        setClauses.push("openwa_base_url = ?");
+        setParams.push(cleanBase && cleanBase === mBase ? "" : cleanBase);
+      }
+      if (bodyData.openwa_api_key !== undefined) {
+        const cleanKey = String(bodyData.openwa_api_key || "").trim();
+        setClauses.push("openwa_api_key = ?");
+        setParams.push(cleanKey && cleanKey === mKey ? "" : cleanKey);
+      }
+      if (bodyData.openwa_session_id !== undefined) {
+        setClauses.push("openwa_session_id = ?");
+        setParams.push(String(bodyData.openwa_session_id || "").trim());
+      }
+      if (bodyData.openwa_country_code !== undefined) {
+        const safeCC = String(bodyData.openwa_country_code || "1").replace(/\D/g, "").slice(0, 5) || "1";
+        setClauses.push("openwa_country_code = ?");
+        setParams.push(safeCC);
+      }
+      if (bodyData.openwa_sender_phone !== undefined) {
+        const rawPh = String(bodyData.openwa_sender_phone || "").trim();
+        setClauses.push("openwa_sender_phone = ?");
+        setParams.push(rawPh ? rawPh.replace(/\D/g, "").slice(0, 20) : null);
+      }
+      if (bodyData.openwa_sender_name !== undefined) {
+        const rawNm = String(bodyData.openwa_sender_name || "").trim().slice(0, 120);
+        setClauses.push("openwa_sender_name = ?");
+        setParams.push(rawNm || null);
+      }
+      if (bodyData.openwa_status !== undefined) {
+        const safeOpenWaStatus = (bodyData.openwa_status === "0" || bodyData.openwa_status === 0 || bodyData.openwa_status === false) ? 0 : 1;
+        setClauses.push("openwa_status = ?");
+        setParams.push(safeOpenWaStatus);
+      }
+
+      if (setClauses.length > 0) {
+        setParams.push(cleanStoreId);
+        await promiseConn.query(`UPDATE tbl_store SET ${setClauses.join(", ")} WHERE id = ?`, setParams);
+      }
     } else {
-      await DataUpdate(
-        "tbl_master_shop",
-        `openwa_base_url='${safeBaseUrl}', openwa_api_key='${safeApiKey}', openwa_session_id='${safeSession}', openwa_country_code='${safeCountryCode}', openwa_status=${safeOpenWaStatus}`,
-        `id=1`,
-        req ? req.hostname : "localhost",
-        req ? req.protocol : "http"
-      );
+      if (bodyData.openwa_base_url !== undefined) {
+        setClauses.push("openwa_base_url = ?");
+        setParams.push(String(bodyData.openwa_base_url || "").trim().replace(/\/+$/, ""));
+      }
+      if (bodyData.openwa_api_key !== undefined) {
+        setClauses.push("openwa_api_key = ?");
+        setParams.push(String(bodyData.openwa_api_key || "").trim());
+      }
+      if (bodyData.openwa_session_id !== undefined) {
+        setClauses.push("openwa_session_id = ?");
+        setParams.push(String(bodyData.openwa_session_id || "").trim());
+      }
+      if (bodyData.openwa_country_code !== undefined) {
+        const safeCC = String(bodyData.openwa_country_code || "1").replace(/\D/g, "").slice(0, 5) || "1";
+        setClauses.push("openwa_country_code = ?");
+        setParams.push(safeCC);
+      }
+      if (bodyData.openwa_sender_phone !== undefined) {
+        const rawPh = String(bodyData.openwa_sender_phone || "").trim();
+        setClauses.push("openwa_sender_phone = ?");
+        setParams.push(rawPh ? rawPh.replace(/\D/g, "").slice(0, 20) : null);
+      }
+      if (bodyData.openwa_sender_name !== undefined) {
+        const rawNm = String(bodyData.openwa_sender_name || "").trim().slice(0, 120);
+        setClauses.push("openwa_sender_name = ?");
+        setParams.push(rawNm || null);
+      }
+      if (bodyData.openwa_status !== undefined) {
+        const safeOpenWaStatus = (bodyData.openwa_status === "0" || bodyData.openwa_status === 0 || bodyData.openwa_status === false) ? 0 : 1;
+        setClauses.push("openwa_status = ?");
+        setParams.push(safeOpenWaStatus);
+      }
+
+      if (setClauses.length > 0) {
+        await promiseConn.query(`UPDATE tbl_master_shop SET ${setClauses.join(", ")} WHERE id = 1`, setParams);
+      }
     }
     openWaSessionUuidCache.clear();
   }
@@ -1189,10 +1279,66 @@ function formatOpenWaChatId(rawPhone, defaultCountryCode = "1") {
 }
 
 /**
+ * Normalize a sender WhatsApp phone number to international digits (8-15 digits, no '+')
+ */
+function normalizeSenderPhoneDigits(rawPhone, defaultCountryCode = "1") {
+  if (!rawPhone) return "";
+  const trimmed = String(rawPhone).trim();
+  if (!trimmed) return "";
+
+  const cleanCC = String(defaultCountryCode || "1").replace(/\D/g, "") || "1";
+  const hasPlus = trimmed.startsWith("+");
+  const hasDoubleZero = trimmed.startsWith("00");
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits || digits.length < 7) return "";
+
+  let resolvedDigits = digits;
+  if (hasPlus) {
+    resolvedDigits = digits;
+  } else if (hasDoubleZero && digits.length > 9) {
+    resolvedDigits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith("03")) {
+    resolvedDigits = `92${digits.slice(1)}`;
+  } else if (digits.length === 10) {
+    resolvedDigits = `${cleanCC}${digits}`;
+  } else if (digits.startsWith("0") && digits.length >= 10) {
+    resolvedDigits = `${cleanCC}${digits.slice(1)}`;
+  }
+
+  if (resolvedDigits.length < 8 || resolvedDigits.length > 15) return "";
+  return resolvedDigits;
+}
+
+/**
+ * Deterministic, collision-safe Open-WA session name for a store or master sender number
+ * Always matches Open-WA's [a-zA-Z0-9-]{3,50} requirement.
+ */
+function buildManagedOpenWaSessionName(storeId, phoneDigits) {
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const cleanDigits = String(phoneDigits || "").replace(/\D/g, "");
+  const prefix = cleanStoreId > 0 ? `ic-s${cleanStoreId}-` : "ic-master-";
+  return `${prefix}${cleanDigits}`.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 50);
+}
+
+/**
+ * Check whether an Open-WA session name is app-managed (and optionally owned by a specific storeId)
+ */
+function isAppManagedSessionName(sessionName, storeId = null) {
+  const clean = String(sessionName || "").trim().toLowerCase();
+  if (!clean) return false;
+  if (storeId !== null && storeId !== undefined) {
+    const cleanStoreId = parseInt(storeId, 10) || 0;
+    return cleanStoreId > 0 ? clean.startsWith(`ic-s${cleanStoreId}-`) : clean.startsWith("ic-master-");
+  }
+  return /^ic-(master|s\d+)-/.test(clean);
+}
+
+/**
  * Resolve Open-WA credentials for a store (two-tier fallback: tbl_store -> tbl_master_shop -> config.env)
  * Accepts either (storeId) OR (storeObj, masterObj)
  */
 async function resolveOpenWaConfig(storeOrId, masterObj) {
+  await ensureOpenWaSenderColumns();
   let storeObj = null;
   let effectiveMaster = masterObj || null;
 
@@ -1225,11 +1371,20 @@ async function resolveOpenWaConfig(storeOrId, masterObj) {
   const keyRes = pickVal("openwa_api_key", "OPENWA_API_KEY");
   const sessRes = pickVal("openwa_session_id", "OPENWA_SESSION_ID");
   const ccRes = pickVal("openwa_country_code", "OPENWA_DEFAULT_COUNTRY_CODE");
+  const senderPhoneRes = pickVal("openwa_sender_phone", null);
+  const senderNameRes = pickVal("openwa_sender_name", null);
 
   const baseUrl = (baseRes.value || "").replace(/\/+$/, "");
   const apiKey = keyRes.value || "";
   const sessionId = sessRes.value || "";
   const defaultCountryCode = String(ccRes.value || "1").replace(/\D/g, "") || "1";
+
+  const ownSessionId = (storeObj && storeObj.openwa_session_id) ? String(storeObj.openwa_session_id).trim() : "";
+  const ownSenderPhone = (storeObj && storeObj.openwa_sender_phone) ? String(storeObj.openwa_sender_phone).trim() : "";
+  const ownSenderName = (storeObj && storeObj.openwa_sender_name) ? String(storeObj.openwa_sender_name).trim() : "";
+  const masterSessionId = (effectiveMaster && effectiveMaster.openwa_session_id) ? String(effectiveMaster.openwa_session_id).trim() : "";
+  const masterSenderPhone = (effectiveMaster && effectiveMaster.openwa_sender_phone) ? String(effectiveMaster.openwa_sender_phone).trim() : "";
+  const masterSenderName = (effectiveMaster && effectiveMaster.openwa_sender_name) ? String(effectiveMaster.openwa_sender_name).trim() : "";
 
   const status = (storeObj && storeObj.openwa_status !== undefined && storeObj.openwa_status !== null)
     ? String(storeObj.openwa_status)
@@ -1242,8 +1397,15 @@ async function resolveOpenWaConfig(storeOrId, masterObj) {
     apiKey,
     sessionId,
     defaultCountryCode,
+    senderPhone: senderPhoneRes.value || "",
+    senderName: senderNameRes.value || "",
+    ownSessionId: storeObj ? ownSessionId : masterSessionId,
+    ownSenderPhone: storeObj ? ownSenderPhone : masterSenderPhone,
+    ownSenderName: storeObj ? ownSenderName : masterSenderName,
+    senderFromStore: Boolean(sessRes.fromStore || senderPhoneRes.fromStore),
     status,
-    hasStoreOverride: Boolean(baseRes.fromStore || keyRes.fromStore || sessRes.fromStore),
+    serverConfigured: Boolean(baseUrl && apiKey),
+    hasStoreOverride: Boolean(baseRes.fromStore || keyRes.fromStore || sessRes.fromStore || senderPhoneRes.fromStore),
     isConfigured: Boolean(baseUrl && apiKey && sessionId && status !== "0")
   };
 }
@@ -2878,6 +3040,583 @@ async function controlOpenWaSession({ storeId = 0, action = "start", baseUrl, ap
   });
 }
 
+function delayMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchOpenWaQrSafe(cfg, session) {
+  if (!session || !session.id) return null;
+  const st = String(session.status || "").toLowerCase();
+  if (!["qr_ready", "initializing", "authenticating"].includes(st)) return null;
+  try {
+    const qrRes = await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(session.id)}/qr`, { timeoutMs: 8000 });
+    return (qrRes && qrRes.qrCode) ? qrRes.qrCode : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Persist a newly connected (status === "ready") Open-WA session to tbl_store or tbl_master_shop,
+ * ensure WhatsApp channel is enabled, clean up any replaced app-managed session, and flush cache.
+ */
+async function activateConnectedOpenWaSender({ storeId = 0, session, fallbackPhone = "", countryCode = "", serverCfg = null } = {}) {
+  await ensureOpenWaSenderColumns();
+  await ensureSettingsTable();
+
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const promiseConn = conn.promise();
+  const newSessionName = String((session && (session.name || session.id)) || "").trim();
+  const actualPhone = String((session && session.phone) || fallbackPhone || "").replace(/\D/g, "").slice(0, 20);
+  const actualPushName = String((session && session.pushName) || "").trim().slice(0, 120);
+  const cleanCC = countryCode ? (String(countryCode).replace(/\D/g, "").slice(0, 5) || "") : "";
+
+  if (!newSessionName) {
+    throw new Error("Cannot activate Open-WA sender: missing session identifier.");
+  }
+
+  let prevSessionId = "";
+  if (cleanStoreId > 0) {
+    const [rows] = await promiseConn.query("SELECT openwa_session_id FROM tbl_store WHERE id = ? LIMIT 1", [cleanStoreId]);
+    prevSessionId = (rows && rows[0] && rows[0].openwa_session_id) ? String(rows[0].openwa_session_id).trim() : "";
+
+    const setParts = [
+      "openwa_session_id = ?",
+      "openwa_sender_phone = ?",
+      "openwa_sender_name = ?",
+      "openwa_status = 1",
+    ];
+    const params = [newSessionName, actualPhone || null, actualPushName || null];
+    if (cleanCC) {
+      setParts.push("openwa_country_code = ?");
+      params.push(cleanCC);
+    }
+    params.push(cleanStoreId);
+    await promiseConn.query(`UPDATE tbl_store SET ${setParts.join(", ")} WHERE id = ?`, params);
+  } else {
+    const [rows] = await promiseConn.query("SELECT openwa_session_id FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    prevSessionId = (rows && rows[0] && rows[0].openwa_session_id) ? String(rows[0].openwa_session_id).trim() : "";
+
+    const setParts = [
+      "openwa_session_id = ?",
+      "openwa_sender_phone = ?",
+      "openwa_sender_name = ?",
+      "openwa_status = 1",
+    ];
+    const params = [newSessionName, actualPhone || null, actualPushName || null];
+    if (cleanCC) {
+      setParts.push("openwa_country_code = ?");
+      params.push(cleanCC);
+    }
+    await promiseConn.query(`UPDATE tbl_master_shop SET ${setParts.join(", ")} WHERE id = 1`, params);
+  }
+
+  // Ensure whatsapp_enabled = 1 in tbl_notification_settings for this scope without clobbering existing rules
+  const [existingNotifRows] = await promiseConn.query(
+    "SELECT id, whatsapp_enabled FROM tbl_notification_settings WHERE store_id = ? LIMIT 1",
+    [cleanStoreId]
+  );
+  if (existingNotifRows && existingNotifRows.length > 0) {
+    if (Number(existingNotifRows[0].whatsapp_enabled) !== 1) {
+      await promiseConn.query(
+        "UPDATE tbl_notification_settings SET whatsapp_enabled = 1 WHERE id = ?",
+        [existingNotifRows[0].id]
+      );
+    }
+  } else {
+    const eff = await getEffectiveNotificationSettings(cleanStoreId);
+    if (!eff.whatsapp_enabled) {
+      await promiseConn.query(
+        `INSERT INTO tbl_notification_settings (store_id, email_enabled, sms_enabled, whatsapp_enabled, push_enabled, events_config, templates_config)
+         VALUES (?, ?, ?, 1, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE whatsapp_enabled = 1`,
+        [
+          cleanStoreId,
+          eff.email_enabled ? 1 : 0,
+          eff.sms_enabled ? 1 : 0,
+          eff.push_enabled ? 1 : 0,
+          JSON.stringify(eff.events || {}),
+          JSON.stringify(eff.templates || {}),
+        ]
+      );
+    }
+  }
+
+  openWaSessionUuidCache.clear();
+
+  // Best-effort cleanup of replaced app-managed session on Open-WA server
+  if (
+    serverCfg &&
+    serverCfg.baseUrl &&
+    serverCfg.apiKey &&
+    prevSessionId &&
+    prevSessionId.toLowerCase() !== newSessionName.toLowerCase() &&
+    isAppManagedSessionName(prevSessionId, cleanStoreId)
+  ) {
+    try {
+      const oldSess = await resolveOpenWaSession({ ...serverCfg, sessionId: prevSessionId }, true);
+      if (oldSess && oldSess.id && String(oldSess.id) !== String(session.id)) {
+        try {
+          await openWaRequest(serverCfg, `/api/sessions/${encodeURIComponent(oldSess.id)}/logout`, {
+            method: "POST",
+            timeoutMs: 8000,
+          });
+        } catch (_) {}
+        try {
+          await openWaRequest(serverCfg, `/api/sessions/${encodeURIComponent(oldSess.id)}`, {
+            method: "DELETE",
+            timeoutMs: 8000,
+          });
+        } catch (_) {}
+      }
+    } catch (_) {
+      // Non-fatal cleanup error
+    }
+  }
+
+  return {
+    sessionId: newSessionName,
+    senderPhone: actualPhone,
+    senderName: actualPushName,
+  };
+}
+
+/**
+ * Resolve Open-WA API server config while ensuring non-master users can never override server URL or API key.
+ */
+async function resolveEffectiveOpenWaServerCfg({ storeId = 0, baseUrl, apiKey, countryCode, isMaster = false } = {}) {
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const resolved = await resolveOpenWaConfig(cleanStoreId);
+  const allowOverride = Boolean(isMaster);
+  const effBase = (allowOverride && baseUrl !== undefined && String(baseUrl).trim() !== "")
+    ? String(baseUrl).trim().replace(/\/+$/, "")
+    : resolved.baseUrl;
+  const effKey = (allowOverride && apiKey !== undefined && String(apiKey).trim() !== "")
+    ? String(apiKey).trim()
+    : resolved.apiKey;
+  const effCC = (countryCode !== undefined && String(countryCode).trim() !== "")
+    ? (String(countryCode).replace(/\D/g, "").slice(0, 5) || resolved.defaultCountryCode)
+    : resolved.defaultCountryCode;
+
+  return {
+    resolved,
+    cfg: {
+      baseUrl: effBase,
+      apiKey: effKey,
+      defaultCountryCode: effCC,
+      status: "1",
+    },
+  };
+}
+
+/**
+ * Create/start an Open-WA session for the user's own WhatsApp number and return live QR code (or activate immediately if already ready)
+ */
+async function connectOwnWhatsAppSender({ storeId = 0, senderPhone = "", countryCode = "", baseUrl, apiKey, isMaster = false } = {}) {
+  await ensureOpenWaSenderColumns();
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const { cfg } = await resolveEffectiveOpenWaServerCfg({ storeId: cleanStoreId, baseUrl, apiKey, countryCode, isMaster });
+
+  if (!cfg.baseUrl || !cfg.apiKey) {
+    return {
+      success: false,
+      message: isMaster
+        ? "Please configure the Open-WA Server Base URL and API Key in Advanced Server Settings first."
+        : "Open-WA API Server is not configured yet by the Master Admin. Please contact your system administrator.",
+    };
+  }
+
+  const phoneDigits = normalizeSenderPhoneDigits(senderPhone, cfg.defaultCountryCode);
+  if (!phoneDigits) {
+    return {
+      success: false,
+      message: "Please enter a valid WhatsApp phone number including country code (8 to 15 digits).",
+    };
+  }
+
+  const managedName = buildManagedOpenWaSessionName(cleanStoreId, phoneDigits);
+  openWaSessionUuidCache.clear();
+
+  const allSessions = await listOpenWaSessions(cfg);
+  let session = allSessions.find(
+    (s) => String(s.name || "").toLowerCase() === managedName.toLowerCase()
+  ) || null;
+
+  if (!session) {
+    session = await openWaRequest(cfg, "/api/sessions", {
+      method: "POST",
+      body: {
+        name: managedName,
+        config: {
+          maxReconnectAttempts: 10,
+          reconnectBaseDelay: 5000,
+        },
+      },
+      timeoutMs: 12000,
+    });
+  }
+
+  if (!session || !session.id) {
+    return { success: false, message: "Open-WA server did not return a valid session ID." };
+  }
+
+  const initialStatus = String(session.status || "").toLowerCase();
+  if (initialStatus !== "ready" && (!session.engineLoaded || ["created", "disconnected", "failed"].includes(initialStatus))) {
+    await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(session.id)}/start`, {
+      method: "POST",
+      timeoutMs: 15000,
+    });
+  }
+
+  // Brief retry loop (max ~2.1s) so QR image is immediately available on first modal render whenever possible
+  let qrCode = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    session = await resolveOpenWaSession({ ...cfg, sessionId: session.id }, true);
+    const st = String(session?.status || "").toLowerCase();
+    if (st === "ready") {
+      break;
+    }
+    qrCode = await fetchOpenWaQrSafe(cfg, session);
+    if (qrCode) {
+      break;
+    }
+    if (attempt < 3) {
+      await delayMs(700);
+    }
+  }
+
+  const finalStatus = String(session?.status || "").toLowerCase();
+  if (finalStatus === "ready") {
+    const activated = await activateConnectedOpenWaSender({
+      storeId: cleanStoreId,
+      session,
+      fallbackPhone: phoneDigits,
+      countryCode: cfg.defaultCountryCode,
+      serverCfg: cfg,
+    });
+    const actualDigits = String(activated.senderPhone || "").replace(/\D/g, "");
+    return {
+      success: true,
+      connected: true,
+      activated: true,
+      session,
+      sessionName: activated.sessionId,
+      targetPhone: phoneDigits,
+      senderPhone: activated.senderPhone,
+      senderName: activated.senderName,
+      phoneMismatch: Boolean(actualDigits && phoneDigits && actualDigits !== phoneDigits),
+      qrCode: null,
+      message: `WhatsApp +${activated.senderPhone || phoneDigits} is connected and active for outgoing messages.`,
+    };
+  }
+
+  return {
+    success: true,
+    connected: false,
+    activated: false,
+    session,
+    sessionName: session?.name || managedName,
+    targetPhone: phoneDigits,
+    qrCode,
+    message: qrCode
+      ? "QR code is ready. Scan it from WhatsApp → Linked Devices on your phone."
+      : "WhatsApp session is initializing. Generating QR code...",
+  };
+}
+
+/**
+ * Poll a pending Open-WA session and auto-activate it into tbl_store / tbl_master_shop as soon as status === "ready".
+ */
+async function pollAndActivateOpenWaSender({ storeId = 0, sessionId = "", expectedPhone = "", countryCode = "", baseUrl, apiKey, isMaster = false } = {}) {
+  await ensureOpenWaSenderColumns();
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const { resolved, cfg } = await resolveEffectiveOpenWaServerCfg({ storeId: cleanStoreId, baseUrl, apiKey, countryCode, isMaster });
+
+  if (!cfg.baseUrl || !cfg.apiKey) {
+    return { success: false, message: "Open-WA API Server is not configured." };
+  }
+
+  const targetSession = String(sessionId || resolved.ownSessionId || resolved.sessionId || "").trim();
+  if (!targetSession) {
+    return { success: false, message: "No WhatsApp session specified." };
+  }
+
+  // Pre-flight ownership guard for non-master store users BEFORE any outbound Open-WA call
+  if (!isMaster && cleanStoreId > 0) {
+    const targetLower = targetSession.toLowerCase();
+    const ownLower = String(resolved.ownSessionId || "").toLowerCase();
+    const inheritedLower = String(resolved.sessionId || "").toLowerCase();
+    const isTargetUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetSession);
+    if (isAppManagedSessionName(targetSession) && !isAppManagedSessionName(targetSession, cleanStoreId)) {
+      return {
+        success: false,
+        forbidden: true,
+        message: "You are not authorized to access another store's Open-WA session.",
+      };
+    }
+    const allowedName =
+      isAppManagedSessionName(targetSession, cleanStoreId) ||
+      (ownLower && targetLower === ownLower) ||
+      (inheritedLower && targetLower === inheritedLower);
+    if (!isTargetUuid && !allowedName) {
+      return {
+        success: false,
+        forbidden: true,
+        message: "You are not authorized to access this Open-WA session.",
+      };
+    }
+  }
+
+  // Verify live session from Open-WA
+  const session = await resolveOpenWaSession({ ...cfg, sessionId: targetSession }, true);
+  if (!session || !session.id) {
+    return {
+      success: true,
+      connected: false,
+      activated: false,
+      session: null,
+      qrCode: null,
+      message: `Session '${targetSession}' was not found on the Open-WA server.`,
+    };
+  }
+
+  // Post-resolution ownership check for non-master store users (covers UUID lookups too)
+  let isOwnedStoreSession = true;
+  if (!isMaster && cleanStoreId > 0) {
+    const sessNameLower = String(session.name || "").toLowerCase();
+    const ownSessLower = String(resolved.ownSessionId || "").toLowerCase();
+    const inheritedSessLower = String(resolved.sessionId || "").toLowerCase();
+    isOwnedStoreSession =
+      isAppManagedSessionName(session.name, cleanStoreId) ||
+      Boolean(ownSessLower && (sessNameLower === ownSessLower || String(session.id || "").toLowerCase() === ownSessLower));
+    const isInheritedReadOnly = Boolean(!ownSessLower && inheritedSessLower && (sessNameLower === inheritedSessLower || String(session.id || "").toLowerCase() === inheritedSessLower));
+    if (!isOwnedStoreSession && !isInheritedReadOnly) {
+      return {
+        success: false,
+        forbidden: true,
+        message: "You are not authorized to access this Open-WA session.",
+      };
+    }
+  }
+
+  const st = String(session.status || "").toLowerCase();
+  if (st === "ready") {
+    const expectedDigits = expectedPhone ? normalizeSenderPhoneDigits(expectedPhone, cfg.defaultCountryCode) : "";
+    const shouldActivate =
+      isOwnedStoreSession && (
+        String(resolved.ownSessionId || "").toLowerCase() !== String(session.name || "").toLowerCase() ||
+        String(resolved.ownSenderPhone || "") !== String(session.phone || expectedDigits || "") ||
+        String(resolved.ownSenderName || "") !== String(session.pushName || "")
+      );
+
+    let activatedInfo = {
+      sessionId: session.name || session.id,
+      senderPhone: String(session.phone || expectedDigits || "").replace(/\D/g, ""),
+      senderName: String(session.pushName || "").trim(),
+    };
+
+    if (shouldActivate || (isOwnedStoreSession && !resolved.ownSessionId)) {
+      activatedInfo = await activateConnectedOpenWaSender({
+        storeId: cleanStoreId,
+        session,
+        fallbackPhone: expectedDigits,
+        countryCode: cfg.defaultCountryCode,
+        serverCfg: cfg,
+      });
+    }
+
+    const actualDigits = String(activatedInfo.senderPhone || "").replace(/\D/g, "");
+    return {
+      success: true,
+      connected: true,
+      activated: Boolean(isOwnedStoreSession),
+      session,
+      sessionName: activatedInfo.sessionId,
+      senderPhone: activatedInfo.senderPhone,
+      senderName: activatedInfo.senderName,
+      phoneMismatch: Boolean(actualDigits && expectedDigits && actualDigits !== expectedDigits),
+      qrCode: null,
+      message: isOwnedStoreSession
+        ? `WhatsApp +${activatedInfo.senderPhone || expectedDigits} connected and saved as the active outgoing sender.`
+        : `Inherited Global Default WhatsApp (+${activatedInfo.senderPhone || ""}) is connected.`,
+    };
+  }
+
+  const qrCode = await fetchOpenWaQrSafe(cfg, session);
+  return {
+    success: true,
+    connected: false,
+    activated: false,
+    session,
+    sessionName: session.name || targetSession,
+    qrCode,
+  };
+}
+
+/**
+ * Request an 8-character phone pairing code from Open-WA as an alternative to scanning QR
+ */
+async function requestOpenWaPairingCode({ storeId = 0, sessionId = "", senderPhone = "", countryCode = "", baseUrl, apiKey, isMaster = false } = {}) {
+  await ensureOpenWaSenderColumns();
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const { resolved, cfg } = await resolveEffectiveOpenWaServerCfg({ storeId: cleanStoreId, baseUrl, apiKey, countryCode, isMaster });
+
+  if (!cfg.baseUrl || !cfg.apiKey) {
+    return { success: false, message: "Open-WA API Server is not configured." };
+  }
+
+  const phoneDigits = normalizeSenderPhoneDigits(senderPhone, cfg.defaultCountryCode);
+  if (!phoneDigits) {
+    return { success: false, message: "Enter a valid WhatsApp number with country code (8-15 digits) to generate a pairing code." };
+  }
+
+  const targetSession = String(sessionId || buildManagedOpenWaSessionName(cleanStoreId, phoneDigits)).trim();
+
+  if (!isMaster && cleanStoreId > 0) {
+    const targetLower = targetSession.toLowerCase();
+    const ownLower = String(resolved.ownSessionId || "").toLowerCase();
+    const isTargetUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetSession);
+    if (
+      (isAppManagedSessionName(targetSession) && !isAppManagedSessionName(targetSession, cleanStoreId)) ||
+      (!isTargetUuid && !isAppManagedSessionName(targetSession, cleanStoreId) && !(ownLower && targetLower === ownLower))
+    ) {
+      return { success: false, forbidden: true, message: "You are not authorized to pair this Open-WA session." };
+    }
+  }
+
+  let session = await resolveOpenWaSession({ ...cfg, sessionId: targetSession }, true);
+  if (!session || !session.id) {
+    return { success: false, message: "Session not initialized yet. Click Connect via QR Code first." };
+  }
+
+  if (!isMaster && cleanStoreId > 0) {
+    const sessNameLower = String(session.name || "").toLowerCase();
+    const ownSessLower = String(resolved.ownSessionId || "").toLowerCase();
+    const isOwned =
+      isAppManagedSessionName(session.name, cleanStoreId) ||
+      (ownSessLower && (sessNameLower === ownSessLower || String(session.id || "").toLowerCase() === ownSessLower));
+    if (!isOwned) {
+      return { success: false, forbidden: true, message: "You are not authorized to pair this Open-WA session." };
+    }
+  }
+
+  if (!session.engineLoaded) {
+    await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(session.id)}/start`, {
+      method: "POST",
+      timeoutMs: 15000,
+    });
+    await delayMs(800);
+  }
+
+  const resp = await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(session.id)}/pairing-code`, {
+    method: "POST",
+    body: { phoneNumber: phoneDigits },
+    timeoutMs: 15000,
+  });
+
+  const code = (resp && (resp.pairingCode || resp.code)) ? String(resp.pairingCode || resp.code).trim() : "";
+  if (!code) {
+    return { success: false, message: (resp && resp.message) || "Open-WA server did not return a pairing code. Please use QR Code scan instead." };
+  }
+
+  return {
+    success: true,
+    pairingCode: code,
+    phoneNumber: phoneDigits,
+    sessionName: session.name,
+    message: "Enter this code on your phone in WhatsApp → Linked Devices → Link with phone number.",
+  };
+}
+
+/**
+ * Disconnect / unlink the store's (or master's) own WhatsApp number from Open-WA and clear DB sender override.
+ */
+async function disconnectOwnWhatsAppSender({ storeId = 0, deleteSession = true, baseUrl, apiKey, isMaster = false } = {}) {
+  await ensureOpenWaSenderColumns();
+  const cleanStoreId = parseInt(storeId, 10) || 0;
+  const { cfg } = await resolveEffectiveOpenWaServerCfg({ storeId: cleanStoreId, baseUrl, apiKey, isMaster });
+  const promiseConn = conn.promise();
+
+  let ownSessionId = "";
+  let ownSenderPhone = "";
+  if (cleanStoreId > 0) {
+    const [rows] = await promiseConn.query(
+      "SELECT openwa_session_id, openwa_sender_phone FROM tbl_store WHERE id = ? LIMIT 1",
+      [cleanStoreId]
+    );
+    if (rows && rows[0]) {
+      ownSessionId = String(rows[0].openwa_session_id || "").trim();
+      ownSenderPhone = String(rows[0].openwa_sender_phone || "").trim();
+    }
+    if (!ownSessionId && !ownSenderPhone) {
+      return {
+        success: false,
+        message: "This store does not have a custom WhatsApp number linked (it is inheriting the Global Default).",
+      };
+    }
+  } else {
+    const [rows] = await promiseConn.query(
+      "SELECT openwa_session_id, openwa_sender_phone FROM tbl_master_shop WHERE id = 1 LIMIT 1"
+    );
+    if (rows && rows[0]) {
+      ownSessionId = String(rows[0].openwa_session_id || "").trim();
+      ownSenderPhone = String(rows[0].openwa_sender_phone || "").trim();
+    }
+  }
+
+  let deletedFromServer = false;
+  if (ownSessionId && cfg.baseUrl && cfg.apiKey) {
+    try {
+      const session = await resolveOpenWaSession({ ...cfg, sessionId: ownSessionId }, true);
+      if (session && session.id) {
+        try {
+          await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(session.id)}/logout`, {
+            method: "POST",
+            timeoutMs: 12000,
+          });
+        } catch (_) {
+          // Ignore if already disconnected
+        }
+        if (deleteSession && isAppManagedSessionName(session.name, cleanStoreId)) {
+          try {
+            await openWaRequest(cfg, `/api/sessions/${encodeURIComponent(session.id)}`, {
+              method: "DELETE",
+              timeoutMs: 10000,
+            });
+            deletedFromServer = true;
+          } catch (_) {
+            // Non-fatal delete error
+          }
+        }
+      }
+    } catch (_) {
+      // Proceed to clear local DB binding even if Open-WA server is temporarily unreachable
+    }
+  }
+
+  if (cleanStoreId > 0) {
+    await promiseConn.query(
+      "UPDATE tbl_store SET openwa_session_id = '', openwa_sender_phone = NULL, openwa_sender_name = NULL WHERE id = ?",
+      [cleanStoreId]
+    );
+  } else {
+    await promiseConn.query(
+      "UPDATE tbl_master_shop SET openwa_session_id = '', openwa_sender_phone = NULL, openwa_sender_name = NULL WHERE id = 1"
+    );
+  }
+
+  openWaSessionUuidCache.clear();
+
+  return {
+    success: true,
+    disconnected: true,
+    deletedFromServer,
+    message: cleanStoreId > 0
+      ? "Store WhatsApp number disconnected. This store will now inherit the Global Default sender (or you can link a new number)."
+      : "Global WhatsApp sender disconnected. You can link a new WhatsApp number at any time.",
+  };
+}
+
 /**
  * Format structured WhatsApp Pick-up Request Acceptance confirmation message
  */
@@ -3340,11 +4079,19 @@ module.exports = {
   resolveSmtpConfig,
   resolveTwilioConfig,
   resolveOpenWaConfig,
+  normalizeSenderPhoneDigits,
+  buildManagedOpenWaSessionName,
+  isAppManagedSessionName,
+  ensureOpenWaSenderColumns,
   formatOpenWaChatId,
   listOpenWaSessions,
   resolveOpenWaSession,
   getOpenWaSessionStatusAndQr,
   controlOpenWaSession,
+  connectOwnWhatsAppSender,
+  pollAndActivateOpenWaSender,
+  requestOpenWaPairingCode,
+  disconnectOwnWhatsAppSender,
   sendOpenWaTextMessage,
   formatWhatsAppInvoiceMessage,
   formatWhatsAppPickupAcceptedMessage,

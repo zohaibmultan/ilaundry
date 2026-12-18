@@ -1095,7 +1095,7 @@ router.post("/update-credentials/:id", auth, async (req, res) => {
       }
     }
 
-    const cleanUsername = String(req.body.username || "").trim();
+    // Username is immutable via Update Credentials — only password may be updated
     const newPassword =
       req.body.new_password !== undefined && req.body.new_password !== null
         ? String(req.body.new_password)
@@ -1105,72 +1105,38 @@ router.post("/update-credentials/:id", auth, async (req, res) => {
         ? String(req.body.confirm_password)
         : "";
 
-    if (!cleanUsername) {
+    if (!newPassword) {
       return res.status(400).json({
         success: false,
-        message: "Username is required and cannot be blank.",
+        message: "New password is required.",
       });
     }
 
-    if (newPassword.length > 0) {
-      if (newPassword.length < 6) {
-        return res.status(400).json({
-          success: false,
-          message: "New password must be at least 6 characters long.",
-        });
-      }
-      if (newPassword !== confirmPassword) {
-        return res.status(400).json({
-          success: false,
-          message: "New password and confirm password do not match.",
-        });
-      }
-    }
-
-    // Check username uniqueness across active customer and admin/staff accounts
-    const dupCustomer = await mySqlQury(
-      "SELECT id FROM tbl_customer WHERE username = ? AND id != ? AND delet_flage = 0 LIMIT 1",
-      [cleanUsername, customerId]
-    );
-    if (dupCustomer && dupCustomer.length > 0) {
-      return res.status(409).json({
+    if (newPassword.length < 6) {
+      return res.status(400).json({
         success: false,
-        message: "This username is already taken by another customer.",
+        message: "New password must be at least 6 characters long.",
       });
     }
 
-    const dupAdmin = await mySqlQury(
-      "SELECT id FROM tbl_admin WHERE username = ? AND delet_flage = 0 LIMIT 1",
-      [cleanUsername]
-    );
-    if (dupAdmin && dupAdmin.length > 0) {
-      return res.status(409).json({
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({
         success: false,
-        message: "This username is already in use by an admin or staff account.",
+        message: "New password and confirm password do not match.",
       });
     }
 
-    if (newPassword.length > 0) {
-      const salt = bcrypt.genSaltSync(10);
-      const hashedPassword = bcrypt.hashSync(newPassword, salt);
-      await mySqlQury(
-        "UPDATE tbl_customer SET username = ?, password = ? WHERE id = ?",
-        [cleanUsername, hashedPassword, customerId]
-      );
-    } else {
-      await mySqlQury(
-        "UPDATE tbl_customer SET username = ? WHERE id = ?",
-        [cleanUsername, customerId]
-      );
-    }
+    const salt = bcrypt.genSaltSync(10);
+    const hashedPassword = bcrypt.hashSync(newPassword, salt);
+    await mySqlQury(
+      "UPDATE tbl_customer SET password = ? WHERE id = ?",
+      [hashedPassword, customerId]
+    );
 
     return res.status(200).json({
       success: true,
-      message:
-        newPassword.length > 0
-          ? "Customer username and password updated successfully."
-          : "Customer username updated successfully.",
-      username: cleanUsername,
+      message: "Customer password updated successfully.",
+      username: targetCustomer.username || "",
     });
   } catch (error) {
     console.error("Error updating customer credentials:", error);

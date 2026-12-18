@@ -806,36 +806,37 @@
 
           <div class="mb-3">
             <label class="form-label fw-bold" for="cred_username">
-              <%= language.Username || 'Username' %> <span class="text-danger">*</span>
+              <%= language.Username || 'Username' %>
             </label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
-              <input type="text" class="form-control" id="cred_username" name="username" placeholder="Enter login username" required autocomplete="off">
+              <input type="text" class="form-control bg-light-subtle text-muted" id="cred_username" readonly tabindex="-1" autocomplete="off">
+              <span class="input-group-text" title="Username cannot be changed"><i class="fa fa-lock text-muted"></i></span>
             </div>
+            <small class="text-muted">Username is fixed and cannot be changed.</small>
           </div>
 
           <div class="mb-3">
             <label class="form-label fw-bold" for="cred_new_password">
-              <%= language.New_Password || 'New Password' %>
-              <span class="text-muted fw-normal fs-12">(<%= language.Optional || 'Optional' %>)</span>
+              <%= language.New_Password || 'New Password' %> <span class="text-danger">*</span>
             </label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa fa-lock text-muted"></i></span>
-              <input type="password" class="form-control" id="cred_new_password" name="new_password" minlength="6" placeholder="Leave blank to keep current password" autocomplete="new-password">
+              <input type="password" class="form-control" id="cred_new_password" name="new_password" minlength="6" placeholder="Enter new password" required autocomplete="new-password">
               <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-cred-pw" data-target="cred_new_password" title="Show/Hide Password">
                 <i class="fa fa-eye"></i>
               </button>
             </div>
-            <small class="text-muted">Minimum 6 characters when changing password. Leave blank to update username only.</small>
+            <small class="text-muted">Minimum 6 characters required.</small>
           </div>
 
           <div class="mb-1">
             <label class="form-label fw-bold" for="cred_confirm_password">
-              <%= language.Confirm_Password || 'Confirm New Password' %>
+              <%= language.Confirm_Password || 'Confirm New Password' %> <span class="text-danger">*</span>
             </label>
             <div class="input-group">
               <span class="input-group-text"><i class="fa fa-check-double text-muted"></i></span>
-              <input type="password" class="form-control" id="cred_confirm_password" name="confirm_password" minlength="6" placeholder="Re-enter new password" autocomplete="new-password">
+              <input type="password" class="form-control" id="cred_confirm_password" name="confirm_password" minlength="6" placeholder="Re-enter new password" required autocomplete="new-password">
               <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-cred-pw" data-target="cred_confirm_password" title="Show/Hide Password">
                 <i class="fa fa-eye"></i>
               </button>
@@ -2095,6 +2096,10 @@
       }
     });
 
+    $('#customerCredentialsModal').on('shown.bs.modal', function() {
+      $('#cred_new_password').trigger('focus');
+    });
+
     $(document).on('click', '.btn-toggle-cred-pw', function() {
       const targetId = $(this).attr('data-target');
       const $input = $('#' + targetId);
@@ -2149,27 +2154,23 @@
         return false;
       }
 
-      const username = ($('#cred_username').val() || '').trim();
       const newPassword = $('#cred_new_password').val() || '';
       const confirmPassword = $('#cred_confirm_password').val() || '';
 
-      if (!username) {
-        $err.text('Username is required and cannot be blank.').removeClass('d-none');
-        $('#cred_username').focus();
+      if (!newPassword) {
+        $err.text('Please enter a new password.').removeClass('d-none');
+        $('#cred_new_password').focus();
         return false;
       }
-
-      if (newPassword.length > 0 || confirmPassword.length > 0) {
-        if (newPassword.length < 6) {
-          $err.text('New password must be at least 6 characters long.').removeClass('d-none');
-          $('#cred_new_password').focus();
-          return false;
-        }
-        if (newPassword !== confirmPassword) {
-          $err.text('New password and confirm password do not match.').removeClass('d-none');
-          $('#cred_confirm_password').focus();
-          return false;
-        }
+      if (newPassword.length < 6) {
+        $err.text('New password must be at least 6 characters long.').removeClass('d-none');
+        $('#cred_new_password').focus();
+        return false;
+      }
+      if (newPassword !== confirmPassword) {
+        $err.text('New password and confirm password do not match.').removeClass('d-none');
+        $('#cred_confirm_password').focus();
+        return false;
       }
 
       const originalBtnHtml = $saveBtn.html();
@@ -2179,7 +2180,6 @@
         type: 'POST',
         url: action,
         data: {
-          username: username,
           new_password: newPassword,
           confirm_password: confirmPassword
         },
@@ -2193,19 +2193,19 @@
               $('#customerCredentialsModal').modal('hide');
             }
             if (typeof toastr !== 'undefined') {
-              toastr.success(res.message || 'Customer credentials updated successfully.');
+              toastr.success(res.message || 'Customer password updated successfully.');
             }
             if (window.customerTable && typeof window.customerTable.ajax === 'object') {
               window.customerTable.ajax.reload(null, false);
             }
           } else {
-            $err.text((res && res.message) || 'Failed to update credentials.').removeClass('d-none');
+            $err.text((res && res.message) || 'Failed to update password.').removeClass('d-none');
           }
         },
         error: function(xhr) {
           const msg = (xhr.responseJSON && xhr.responseJSON.message) ?
             xhr.responseJSON.message :
-            'Unable to update credentials. Please check your input and try again.';
+            'Unable to update password. Please check your input and try again.';
           $err.text(msg).removeClass('d-none');
         },
         complete: function() {

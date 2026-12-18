@@ -21,11 +21,15 @@
         const mailCfg = (typeof smtpConfig !== 'undefined' && smtpConfig) ? smtpConfig : {};
         const smsCfg = (typeof twilioConfig !== 'undefined' && twilioConfig) ? twilioConfig : {};
         const waCfg = (typeof openwaConfig !== 'undefined' && openwaConfig) ? openwaConfig : {};
+        const isOpenWaServerReady = (typeof openwaServerReady !== 'undefined')
+            ? Boolean(openwaServerReady)
+            : Boolean(waCfg.serverConfigured || (waCfg.baseUrl && waCfg.apiKey));
+        const hasOwnStoreSender = Boolean(selectedStore > 0 && (waCfg.ownSessionId || waCfg.ownSenderPhone));
 
         // Single source of truth per channel (combines channel switch + gateway active state)
         const hasSmtpCreds = Boolean(mailCfg.host && mailCfg.username && mailCfg.password);
         const hasTwilioCreds = Boolean(smsCfg.sid && smsCfg.token && (smsCfg.fromPhone || smsCfg.phone));
-        const hasOpenWaCreds = Boolean(waCfg.baseUrl && waCfg.apiKey && waCfg.sessionId);
+        const hasOpenWaCreds = Boolean(isOpenWaServerReady && waCfg.sessionId);
 
         const isEmailOn = Number(activeNotifSettings.email_enabled) === 1 && String(mailCfg.status) !== '0';
         const isSmsOn = Number(activeNotifSettings.sms_enabled) === 1 && String(smsCfg.status) !== '0';
@@ -381,21 +385,20 @@
                                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                                 <h5 class="settings-card-title mb-0">Open-WA (WhatsApp API) Settings</h5>
                                                 <% if (selectedStore > 0) { %>
-                                                    <span class="badge <%= waCfg.hasStoreOverride ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' %>">
-                                                        <%= waCfg.hasStoreOverride ? 'Store Override' : 'Inherited Global Default' %>
+                                                    <span class="badge <%= hasOwnStoreSender ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' %>" id="openwa_scope_badge">
+                                                        <%= hasOwnStoreSender ? 'Own Store Number' : 'Inherited Global Default' %>
                                                     </span>
+                                                <% } else { %>
+                                                    <span class="badge bg-primary-subtle text-primary" id="openwa_scope_badge">Global Default Sender</span>
                                                 <% } %>
                                             </div>
-                                            <p class="settings-card-subtitle mb-0">Self-hosted Open-WA endpoint, API key, active WhatsApp session, and QR pairing</p>
+                                            <p class="settings-card-subtitle mb-0">Link your own WhatsApp number by scanning a QR code to send messages to customers and staff</p>
                                         </div>
                                     </div>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                         <span class="badge bg-secondary-subtle text-secondary" id="openwa_live_badge">
                                             <i class="fas fa-circle-notch fa-spin me-1"></i>Checking Session...
                                         </span>
-                                        <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn_open_openwa_qr_modal" onclick="openOpenWaQrModal()">
-                                            <i class="fas fa-qrcode me-1"></i> Session &amp; QR
-                                        </button>
                                         <div class="form-check form-switch m-0 ms-1">
                                             <input class="form-check-input" type="checkbox" role="switch" id="master_whatsapp_enabled" name="whatsapp_enabled" value="1"
                                                 aria-label="Enable Open-WA WhatsApp channel"
@@ -407,50 +410,63 @@
                                 </div>
 
                                 <div id="whatsapp_gateway_fields" class="<%= isWhatsappOn ? '' : 'opacity-75' %>">
-                                    <div class="row g-3">
-                                        <div class="col-12 col-md-6 col-xl-4">
-                                            <label class="form-label fw-semibold small mb-1" for="openwa_base_url">
-                                                Open-WA Server Base URL
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-server text-success"></i></span>
-                                                <input type="url" class="form-control font-monospace" id="openwa_base_url" name="openwa_base_url"
-                                                    value="<%= waCfg.baseUrl || '' %>" placeholder="http://your-openwa-host:2785" <%= !canEditSettings ? 'readonly' : '' %>>
+                                    <% if (!isOpenWaServerReady) { %>
+                                        <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>
+                                            <% if (isMasterUser) { %>
+                                                Open-WA API Server Base URL &amp; API Key are not configured yet. Enter them in <strong>Advanced Open-WA Server Settings</strong> below before connecting a WhatsApp number.
+                                            <% } else { %>
+                                                Open-WA API Server is not configured yet by the Master Admin. Please contact your system administrator to enable WhatsApp linking.
+                                            <% } %>
+                                        </div>
+                                    <% } %>
+
+                                    <!-- Active Connected Sender Summary Banner -->
+                                    <div id="openwa_connected_summary_card" class="p-3 rounded-3 border bg-light-subtle mb-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                                                <i class="fab fa-whatsapp fs-4"></i>
+                                            </div>
+                                            <div>
+                                                <div class="small text-muted fw-semibold">Active Outgoing WhatsApp Sender</div>
+                                                <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
+                                                    <span id="openwa_connected_phone_display" class="font-monospace">
+                                                        <%= waCfg.senderPhone ? ('+' + waCfg.senderPhone) : (waCfg.sessionId ? waCfg.sessionId : 'Not Linked Yet') %>
+                                                    </span>
+                                                    <span id="openwa_connected_name_display" class="badge bg-info-subtle text-info <%= waCfg.senderName ? '' : 'd-none' %>">
+                                                        <%= waCfg.senderName || '' %>
+                                                    </span>
+                                                </div>
+                                                <small class="text-muted" id="openwa_connected_session_display">
+                                                    <% if (waCfg.sessionId) { %>
+                                                        Session: <code id="openwa_connected_session_code"><%= waCfg.sessionId %></code>
+                                                        <% if (selectedStore > 0 && !hasOwnStoreSender) { %>
+                                                            &middot; Inherited from Global Default (link your own number below to override)
+                                                        <% } %>
+                                                    <% } else { %>
+                                                        Enter your WhatsApp number below and scan the QR code to start sending messages.
+                                                    <% } %>
+                                                </small>
                                             </div>
                                         </div>
-
-                                        <div class="col-12 col-md-6 col-xl-3">
-                                            <label class="form-label fw-semibold small mb-1" for="openwa_api_key">
-                                                API Key (<code>X-API-Key</code>)
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-key text-success"></i></span>
-                                                <input type="password" class="form-control font-monospace" id="openwa_api_key" name="openwa_api_key"
-                                                    value="<%= waCfg.apiKey || '' %>" placeholder="owa_k1_..." autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('openwa_api_key', this)" title="Toggle visibility">
-                                                    <i class="fas fa-eye"></i>
+                                        <div class="d-flex align-items-center flex-wrap gap-2">
+                                            <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="jumpToWhatsAppLiveTest()">
+                                                <i class="fas fa-paper-plane me-1"></i>Send Test
+                                            </button>
+                                            <% if (canEditSettings && isOpenWaServerReady) { %>
+                                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold <%= waCfg.sessionId ? '' : 'd-none' %>" id="btn_open_openwa_qr_modal" onclick="openActiveOpenWaQrModal()">
+                                                    <i class="fas fa-qrcode me-1"></i>View Status / QR
                                                 </button>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-12 col-md-6 col-xl-3">
-                                            <label class="form-label fw-semibold small mb-1" for="openwa_session_id">
-                                                Session Name or UUID
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fab fa-whatsapp text-success"></i></span>
-                                                <input type="text" class="form-control font-monospace" id="openwa_session_id" name="openwa_session_id"
-                                                    value="<%= waCfg.sessionId || '' %>" placeholder="i-cleaners" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                <button class="btn btn-outline-secondary" type="button" onclick="refreshOpenWaLiveStatus(true)" title="Load sessions from Open-WA server">
-                                                    <i class="fas fa-sync-alt"></i>
+                                                <button type="button" class="btn btn-outline-danger btn-sm fw-semibold <%= ((selectedStore > 0 && hasOwnStoreSender) || (selectedStore === 0 && waCfg.sessionId)) ? '' : 'd-none' %>" id="btn_disconnect_own_whatsapp" onclick="disconnectOwnWhatsApp()">
+                                                    <i class="fas fa-unlink me-1"></i>Disconnect
                                                 </button>
-                                            </div>
-                                            <select class="form-select form-select-sm mt-2 d-none" id="openwa_session_picker" onchange="applySelectedOpenWaSession(this.value)" <%= !canEditSettings ? 'disabled' : '' %>>
-                                                <option value="">-- Select Server Session --</option>
-                                            </select>
+                                            <% } %>
                                         </div>
+                                    </div>
 
-                                        <div class="col-12 col-md-6 col-xl-2">
+                                    <!-- Set & Connect Own WhatsApp Number -->
+                                    <div class="row g-3 align-items-start">
+                                        <div class="col-12 col-md-4 col-xl-3">
                                             <label class="form-label fw-semibold small mb-1" for="openwa_country_code">
                                                 Default Country Code
                                             </label>
@@ -467,7 +483,94 @@
                                                 </div>
                                             <% } %>
                                         </div>
+
+                                        <div class="col-12 col-md-8 col-xl-5">
+                                            <label class="form-label fw-semibold small mb-1" for="openwa_sender_phone">
+                                                Your WhatsApp Number (Outgoing Sender)
+                                            </label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle"><i class="fab fa-whatsapp text-success"></i></span>
+                                                <input type="text" class="form-control font-monospace" id="openwa_sender_phone"
+                                                    <% if (isMasterUser) { %>name="openwa_sender_phone"<% } %>
+                                                    value="<%= waCfg.ownSenderPhone || (selectedStore === 0 ? (waCfg.senderPhone || '') : '') %>"
+                                                    placeholder="e.g. +17185550199 or +923225126622"
+                                                    <%= !canEditSettings ? 'readonly' : '' %>>
+                                            </div>
+                                            <small class="text-muted">Include country code. Once scanned and connected, all outgoing WhatsApp messages for <%= selectedStore > 0 ? 'this store' : 'Global Default' %> will send from this number.</small>
+                                        </div>
+
+                                        <div class="col-12 col-xl-4">
+                                            <label class="form-label fw-semibold small mb-1 d-none d-xl-block">&nbsp;</label>
+                                            <% if (canEditSettings) { %>
+                                                <button type="button" class="btn btn-success w-100 fw-semibold" id="btn_connect_own_whatsapp"
+                                                    onclick="startConnectOwnWhatsApp()"
+                                                    <%= !isOpenWaServerReady && !isMasterUser ? 'disabled' : '' %>>
+                                                    <i class="fas fa-qrcode me-2"></i>Connect via QR Code
+                                                </button>
+                                                <small class="text-muted d-block mt-1">Creates an Open-WA session and displays a live QR code to scan with WhatsApp on your phone.</small>
+                                            <% } %>
+                                        </div>
                                     </div>
+
+                                    <% if (isMasterUser) { %>
+                                        <!-- Master Admin Only: Collapsible Advanced Server & Session Settings -->
+                                        <div class="mt-3 pt-3 border-top">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
+                                                data-bs-toggle="collapse" data-bs-target="#openwa_advanced_settings"
+                                                aria-expanded="<%= !isOpenWaServerReady ? 'true' : 'false' %>" aria-controls="openwa_advanced_settings">
+                                                <i class="fas fa-sliders-h"></i>
+                                                <span>Advanced Open-WA Server &amp; Session Settings</span>
+                                            </button>
+
+                                            <div class="collapse <%= !isOpenWaServerReady ? 'show' : '' %> mt-3" id="openwa_advanced_settings">
+                                                <div class="p-3 rounded-3 border bg-light-subtle">
+                                                    <div class="row g-3">
+                                                        <div class="col-12 col-md-6 col-xl-4">
+                                                            <label class="form-label fw-semibold small mb-1" for="openwa_base_url">
+                                                                Open-WA Server Base URL
+                                                            </label>
+                                                            <div class="input-group">
+                                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-server text-success"></i></span>
+                                                                <input type="url" class="form-control font-monospace" id="openwa_base_url" name="openwa_base_url"
+                                                                    value="<%= waCfg.baseUrl || '' %>" placeholder="https://openwa.yourdomain.com" <%= !canEditSettings ? 'readonly' : '' %>>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="col-12 col-md-6 col-xl-4">
+                                                            <label class="form-label fw-semibold small mb-1" for="openwa_api_key">
+                                                                API Key (<code>X-API-Key</code>)
+                                                            </label>
+                                                            <div class="input-group">
+                                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-key text-success"></i></span>
+                                                                <input type="password" class="form-control font-monospace" id="openwa_api_key" name="openwa_api_key"
+                                                                    value="<%= waCfg.apiKey || '' %>" placeholder="owa_k1_..." autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
+                                                                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('openwa_api_key', this)" title="Toggle visibility">
+                                                                    <i class="fas fa-eye"></i>
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="col-12 col-xl-4">
+                                                            <label class="form-label fw-semibold small mb-1" for="openwa_session_id">
+                                                                Session Name or UUID
+                                                            </label>
+                                                            <div class="input-group">
+                                                                <span class="input-group-text bg-light-subtle"><i class="fab fa-whatsapp text-success"></i></span>
+                                                                <input type="text" class="form-control font-monospace" id="openwa_session_id" name="openwa_session_id"
+                                                                    value="<%= waCfg.sessionId || '' %>" placeholder="i-cleaners" <%= !canEditSettings ? 'readonly' : '' %>>
+                                                                <button class="btn btn-outline-secondary" type="button" onclick="refreshOpenWaLiveStatus(true)" title="Load sessions from Open-WA server">
+                                                                    <i class="fas fa-sync-alt"></i>
+                                                                </button>
+                                                            </div>
+                                                            <select class="form-select form-select-sm mt-2 d-none" id="openwa_session_picker" onchange="applySelectedOpenWaSession(this.value)" <%= !canEditSettings ? 'disabled' : '' %>>
+                                                                <option value="">-- Select Server Session --</option>
+                                                            </select>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <% } %>
                                 </div>
                             </div>
                         </div>
@@ -672,16 +775,16 @@
     </div>
     <!--********** Content body end **********-->
 
-    <!-- Open-WA Session Status & QR Linking Modal -->
+    <!-- Open-WA Session Status, QR Code & Pairing Code Modal -->
     <div class="modal fade" id="openWaSessionModal" tabindex="-1" aria-labelledby="openWaSessionModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header border-bottom">
                     <div>
                         <h5 class="modal-title fw-bold mb-0" id="openWaSessionModalLabel">
-                            <i class="fab fa-whatsapp text-success me-2"></i>Open-WA Session &amp; QR Link
+                            <i class="fab fa-whatsapp text-success me-2"></i>Link Your WhatsApp Number
                         </h5>
-                        <small class="text-muted" id="openwa_modal_server_label"></small>
+                        <small class="text-muted" id="openwa_modal_server_label">Scan QR code from your mobile WhatsApp app</small>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -694,37 +797,79 @@
                         <div class="small text-muted" id="openwa_modal_session_meta">Connecting to Open-WA API...</div>
                     </div>
 
+                    <!-- Connected Celebration Banner -->
+                    <div id="openwa_modal_connected_banner" class="alert alert-success py-3 px-3 mb-3 d-none" role="alert">
+                        <div class="d-flex align-items-start gap-2">
+                            <i class="fas fa-check-circle fs-4 mt-1 flex-shrink-0"></i>
+                            <div>
+                                <div class="fw-bold" id="openwa_modal_connected_title">WhatsApp Connected &amp; Active!</div>
+                                <div class="small mt-1" id="openwa_modal_connected_desc">
+                                    Your number is saved and will now be used automatically for all outgoing WhatsApp messages.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- QR Initializing Spinner -->
+                    <div id="openwa_modal_initializing" class="text-center p-4 rounded-3 border bg-light-subtle mb-3 d-none">
+                        <div class="spinner-border text-success mb-2" role="status"></div>
+                        <div class="fw-semibold small">Starting WhatsApp session &amp; generating QR code...</div>
+                        <div class="small text-muted mt-1">This usually takes 3 to 10 seconds. Checking automatically every 3 seconds.</div>
+                    </div>
+
+                    <!-- QR Code Display -->
                     <div id="openwa_modal_qr_wrap" class="text-center p-3 rounded-3 border bg-light-subtle mb-3 d-none">
                         <div class="fw-semibold small mb-2">
-                            <i class="fas fa-qrcode text-success me-1"></i>Open WhatsApp on your phone &rarr; Linked Devices &rarr; Scan QR:
+                            <i class="fas fa-qrcode text-success me-1"></i>Scan with WhatsApp on your phone:
                         </div>
+                        <ol class="text-start small text-muted mb-3 ps-4">
+                            <li>Open <strong>WhatsApp</strong> on your mobile phone</li>
+                            <li>Tap <strong>Settings</strong> (iPhone) or <strong>Menu &#8942;</strong> (Android) &rarr; <strong>Linked Devices</strong></li>
+                            <li>Tap <strong>Link a Device</strong> and point your camera at this QR code</li>
+                        </ol>
                         <img id="openwa_modal_qr_img" src="" alt="Open-WA WhatsApp QR Code" class="img-fluid rounded border p-2 bg-white" style="max-width: 240px;">
                         <div class="small text-muted mt-2">
-                            Status refreshes automatically every 5 seconds while this window is open.
+                            <i class="fas fa-sync-alt fa-spin me-1"></i>Waiting for scan &mdash; refreshing every 3 seconds...
+                        </div>
+                    </div>
+
+                    <!-- Optional 8-Digit Pairing Code Alternative -->
+                    <div id="openwa_modal_pairing_section" class="border rounded-3 p-3 bg-light-subtle mb-3 d-none">
+                        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                            <span class="small fw-semibold"><i class="fas fa-mobile-alt text-primary me-1"></i>Can&apos;t scan QR?</span>
+                            <button type="button" class="btn btn-outline-primary btn-xs fw-semibold" id="btn_request_openwa_pairing_code" onclick="requestPairingCodeFromModal()">
+                                <i class="fas fa-key me-1"></i>Get 8-Digit Pairing Code
+                            </button>
+                        </div>
+                        <div id="openwa_pairing_code_result" class="mt-3 text-center d-none">
+                            <div class="small text-muted mb-1">Enter this code in WhatsApp &rarr; Linked Devices &rarr; <strong>Link with phone number instead</strong>:</div>
+                            <div class="fs-4 fw-bold font-monospace text-primary border rounded-3 py-2 px-3 bg-primary-subtle d-inline-block" id="openwa_pairing_code_value"></div>
                         </div>
                     </div>
 
                     <div id="openwa_modal_alert" class="alert alert-danger py-2 px-3 small d-none mb-3"></div>
 
                     <% if (canEditSettings) { %>
-                        <div class="d-flex flex-wrap gap-2 justify-content-center">
+                        <div class="d-flex flex-wrap gap-2 justify-content-center" id="openwa_modal_actions_row">
                             <button type="button" class="btn btn-outline-primary btn-sm" onclick="refreshOpenWaModal()">
                                 <i class="fas fa-sync-alt me-1"></i>Refresh Status / QR
                             </button>
-                            <button type="button" class="btn btn-success btn-sm" onclick="runOpenWaSessionAction('start')">
-                                <i class="fas fa-play me-1"></i>Start / Create Session
-                            </button>
-                            <button type="button" class="btn btn-outline-warning btn-sm" onclick="runOpenWaSessionAction('restart')">
-                                <i class="fas fa-redo me-1"></i>Restart
-                            </button>
-                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="runOpenWaSessionAction('logout')">
-                                <i class="fas fa-sign-out-alt me-1"></i>Unlink Device
+                            <% if (isMasterUser) { %>
+                                <button type="button" class="btn btn-outline-warning btn-sm" onclick="runOpenWaSessionAction('restart')">
+                                    <i class="fas fa-redo me-1"></i>Restart Session
+                                </button>
+                            <% } %>
+                            <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btn_modal_disconnect_wa" onclick="disconnectOwnWhatsApp(true)">
+                                <i class="fas fa-unlink me-1"></i>Disconnect Number
                             </button>
                         </div>
                     <% } %>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <div class="modal-footer border-top d-flex justify-content-between">
+                    <button type="button" class="btn btn-success btn-sm fw-semibold d-none" id="btn_modal_send_test_wa" onclick="closeModalAndJumpToWhatsAppTest()">
+                        <i class="fas fa-paper-plane me-1"></i>Send Test WhatsApp Message
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm ms-auto" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -732,10 +877,19 @@
 
     <%- include('templet/footer')-%>
     <%- include('templet/script')-%>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 
     <script>
         var openWaQrPollTimer = null;
+        var openWaIsMaster = <%= isMasterUser ? 'true' : 'false' %>;
+        var openWaServerReadyFlag = <%= isOpenWaServerReady ? 'true' : 'false' %>;
+        var openWaSelectedStoreId = <%= selectedStore %>;
+        var openWaActiveSessionName = <%- JSON.stringify(waCfg.sessionId || '') %>;
+        var openWaOwnSessionName = <%- JSON.stringify(waCfg.ownSessionId || '') %>;
+        var openWaModalContext = {
+            mode: 'inspect',
+            sessionName: '',
+            expectedPhone: ''
+        };
 
         function switchNotificationStore(storeId) {
             window.location.href = '/tool/notificationsetting?store_id=' + encodeURIComponent(storeId);
@@ -793,11 +947,13 @@
                     navPillEl.innerHTML = '<i class="fas fa-comment-sms me-1"></i>SMS: ' + (!isOn ? 'Off' : (hasSmsCreds ? 'Active' : 'Setup'));
                 }
             } else if (channel === 'whatsapp' && navPillEl) {
-                var hasWaCreds = Boolean(
-                    (document.getElementById('openwa_base_url')?.value || '').trim() &&
-                    (document.getElementById('openwa_api_key')?.value || '').trim() &&
-                    (document.getElementById('openwa_session_id')?.value || '').trim()
-                );
+                var sessVal = document.getElementById('openwa_session_id')
+                    ? (document.getElementById('openwa_session_id').value || '').trim()
+                    : openWaActiveSessionName;
+                var serverReadyNow = openWaIsMaster
+                    ? Boolean((document.getElementById('openwa_base_url')?.value || '').trim() && (document.getElementById('openwa_api_key')?.value || '').trim())
+                    : openWaServerReadyFlag;
+                var hasWaCreds = Boolean(serverReadyNow && sessVal);
                 navPillEl.className = 'badge border px-2 py-1 ' + (!isOn ? 'bg-secondary-subtle text-secondary' : (hasWaCreds ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'));
                 navPillEl.innerHTML = '<i class="fab fa-whatsapp me-1"></i>WhatsApp: ' + (!isOn ? 'Off' : (hasWaCreds ? 'Active' : 'Setup'));
             }
@@ -821,6 +977,7 @@
             var sessInput = document.getElementById('openwa_session_id');
             if (sessInput && !sessInput.readOnly) {
                 sessInput.value = val;
+                openWaActiveSessionName = val;
                 refreshOpenWaLiveStatus(false);
             }
         }
@@ -903,22 +1060,136 @@
             var baseEl = document.getElementById('openwa_base_url');
             var keyEl = document.getElementById('openwa_api_key');
             var sessEl = document.getElementById('openwa_session_id');
-            return {
-                store_id: '<%= selectedStore %>',
-                base_url: baseEl ? baseEl.value.trim() : '',
-                api_key: keyEl ? keyEl.value.trim() : '',
-                session_id: sessEl ? sessEl.value.trim() : ''
+            var ccEl = document.getElementById('openwa_country_code');
+            var phoneEl = document.getElementById('openwa_sender_phone');
+            var p = {
+                store_id: String(openWaSelectedStoreId),
+                country_code: ccEl ? ccEl.value.trim() : '1',
+                sender_phone: phoneEl ? phoneEl.value.trim() : ''
             };
+            if (openWaIsMaster) {
+                p.base_url = baseEl ? baseEl.value.trim() : '';
+                p.api_key = keyEl ? keyEl.value.trim() : '';
+                p.session_id = sessEl ? sessEl.value.trim() : openWaActiveSessionName;
+            } else {
+                p.session_id = openWaActiveSessionName;
+            }
+            return p;
+        }
+
+        function updateConnectedSenderSummary(opts) {
+            var phone = (opts && opts.senderPhone) ? String(opts.senderPhone).replace(/\D/g, '') : '';
+            var pushName = (opts && opts.senderName) ? String(opts.senderName).trim() : '';
+            var sessionName = (opts && opts.sessionName) ? String(opts.sessionName).trim() : '';
+            var isOwn = Boolean(opts && opts.isOwn);
+
+            if (sessionName) {
+                openWaActiveSessionName = sessionName;
+                if (isOwn) openWaOwnSessionName = sessionName;
+                var sessInput = document.getElementById('openwa_session_id');
+                if (sessInput) sessInput.value = sessionName;
+            }
+
+            var phoneEl = document.getElementById('openwa_connected_phone_display');
+            if (phoneEl) {
+                phoneEl.textContent = phone ? ('+' + phone) : (sessionName || 'Not Linked Yet');
+            }
+            var nameEl = document.getElementById('openwa_connected_name_display');
+            if (nameEl) {
+                if (pushName) {
+                    nameEl.textContent = pushName;
+                    nameEl.classList.remove('d-none');
+                } else {
+                    nameEl.textContent = '';
+                    nameEl.classList.add('d-none');
+                }
+            }
+            var sessMetaEl = document.getElementById('openwa_connected_session_display');
+            if (sessMetaEl) {
+                var esc = function (v) {
+                    return typeof window.escapeHtml === 'function'
+                        ? window.escapeHtml(v)
+                        : String(v || '').replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
+                };
+                if (sessionName) {
+                    var extra = (openWaSelectedStoreId > 0 && !isOwn)
+                        ? ' · Inherited from Global Default (link your own number below to override)'
+                        : ' · Active for all outgoing WhatsApp messages';
+                    sessMetaEl.innerHTML = 'Session: <code>' + esc(sessionName) + '</code>' + esc(extra);
+                } else {
+                    sessMetaEl.textContent = 'Enter your WhatsApp number below and scan the QR code to start sending messages.';
+                }
+            }
+
+            var scopeBadge = document.getElementById('openwa_scope_badge');
+            if (scopeBadge && openWaSelectedStoreId > 0) {
+                scopeBadge.className = isOwn ? 'badge bg-primary-subtle text-primary' : 'badge bg-secondary-subtle text-secondary';
+                scopeBadge.textContent = isOwn ? 'Own Store Number' : 'Inherited Global Default';
+            }
+
+            var senderInput = document.getElementById('openwa_sender_phone');
+            if (senderInput && phone && isOwn) {
+                senderInput.value = '+' + phone;
+            }
+
+            var viewQrBtn = document.getElementById('btn_open_openwa_qr_modal');
+            if (viewQrBtn) viewQrBtn.classList.toggle('d-none', !sessionName);
+
+            var discBtn = document.getElementById('btn_disconnect_own_whatsapp');
+            if (discBtn) {
+                var canDisconnect = Boolean((openWaSelectedStoreId > 0 && isOwn) || (openWaSelectedStoreId === 0 && sessionName));
+                discBtn.classList.toggle('d-none', !canDisconnect);
+            }
+
+            if (opts && opts.activated) {
+                var masterSw = document.getElementById('master_whatsapp_enabled');
+                if (masterSw && !masterSw.disabled) {
+                    masterSw.checked = true;
+                }
+                syncChannelCardState('whatsapp');
+            }
+        }
+
+        function jumpToWhatsAppLiveTest() {
+            var chEl = document.getElementById('test_notif_channel');
+            if (chEl) {
+                chEl.value = 'whatsapp';
+                updateTestRecipientPlaceholder();
+            }
+            var sec = document.getElementById('section_live_test');
+            if (sec && sec.scrollIntoView) {
+                sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            var recEl = document.getElementById('test_notif_recipient');
+            if (recEl) setTimeout(function () { recEl.focus(); }, 350);
+        }
+
+        function closeModalAndJumpToWhatsAppTest() {
+            var modalEl = document.getElementById('openWaSessionModal');
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            }
+            setTimeout(jumpToWhatsAppLiveTest, 250);
         }
 
         async function refreshOpenWaLiveStatus(showPicker) {
             try {
                 var p = getOpenWaFormParams();
-                if (!p.base_url || !p.api_key) {
+                if (openWaIsMaster && (!p.base_url || !p.api_key)) {
                     updateOpenWaLiveBadge(null, 'Not configured');
                     return null;
                 }
-                var qs = new URLSearchParams(p);
+                if (!openWaIsMaster && !openWaServerReadyFlag) {
+                    updateOpenWaLiveBadge(null, 'Open-WA server not configured');
+                    return null;
+                }
+                var qsParams = { store_id: p.store_id };
+                if (openWaIsMaster) {
+                    qsParams.base_url = p.base_url;
+                    qsParams.api_key = p.api_key;
+                    qsParams.session_id = p.session_id;
+                }
+                var qs = new URLSearchParams(qsParams);
                 var resp = await fetch('/tool/notificationsetting/openwa-session?' + qs.toString());
                 var data = await resp.json();
                 if (!data || !data.success) {
@@ -927,9 +1198,18 @@
                 }
 
                 updateOpenWaLiveBadge(data.session, null);
+                if (data.session && String(data.session.status || '').toLowerCase() === 'ready') {
+                    updateConnectedSenderSummary({
+                        senderPhone: data.session.phone || '',
+                        senderName: data.session.pushName || '',
+                        sessionName: data.session.name || openWaActiveSessionName,
+                        isOwn: Boolean(openWaSelectedStoreId === 0 || openWaOwnSessionName),
+                        activated: false
+                    });
+                }
 
                 var picker = document.getElementById('openwa_session_picker');
-                if (picker && Array.isArray(data.sessions) && data.sessions.length > 0) {
+                if (picker && openWaIsMaster && Array.isArray(data.sessions) && data.sessions.length > 0) {
                     var currentVal = (document.getElementById('openwa_session_id')?.value || '').trim().toLowerCase();
                     var opts = '<option value="">-- Switch Session (' + data.sessions.length + ' found on server) --</option>';
                     data.sessions.forEach(function (s) {
@@ -950,24 +1230,42 @@
             }
         }
 
+        function stopOpenWaModalPolling() {
+            if (openWaQrPollTimer) {
+                clearInterval(openWaQrPollTimer);
+                openWaQrPollTimer = null;
+            }
+        }
+
         function renderOpenWaModalData(data) {
             var sessNameEl = document.getElementById('openwa_modal_session_name');
             var badgeEl = document.getElementById('openwa_modal_state_badge');
             var metaEl = document.getElementById('openwa_modal_session_meta');
             var qrWrap = document.getElementById('openwa_modal_qr_wrap');
             var qrImg = document.getElementById('openwa_modal_qr_img');
+            var initWrap = document.getElementById('openwa_modal_initializing');
+            var connBanner = document.getElementById('openwa_modal_connected_banner');
+            var connTitle = document.getElementById('openwa_modal_connected_title');
+            var connDesc = document.getElementById('openwa_modal_connected_desc');
+            var pairingSec = document.getElementById('openwa_modal_pairing_section');
             var alertEl = document.getElementById('openwa_modal_alert');
+            var btnTest = document.getElementById('btn_modal_send_test_wa');
+            var btnDisc = document.getElementById('btn_modal_disconnect_wa');
 
             if (alertEl) alertEl.classList.add('d-none');
+            if (initWrap) initWrap.classList.add('d-none');
+            if (connBanner) connBanner.classList.add('d-none');
+            if (btnTest) btnTest.classList.add('d-none');
 
             if (!data || !data.success) {
-                if (sessNameEl) sessNameEl.textContent = getOpenWaFormParams().session_id || 'Open-WA';
+                if (sessNameEl) sessNameEl.textContent = openWaModalContext.sessionName || openWaActiveSessionName || 'Open-WA';
                 if (badgeEl) {
                     badgeEl.className = 'badge bg-danger-subtle text-danger';
                     badgeEl.textContent = 'ERROR';
                 }
-                if (metaEl) metaEl.textContent = 'Unable to inspect Open-WA session.';
+                if (metaEl) metaEl.textContent = 'Unable to connect to Open-WA session.';
                 if (qrWrap) qrWrap.classList.add('d-none');
+                if (pairingSec) pairingSec.classList.add('d-none');
                 if (alertEl) {
                     alertEl.textContent = (data && data.message) || 'Open-WA connection error.';
                     alertEl.classList.remove('d-none');
@@ -975,20 +1273,27 @@
                 return;
             }
 
-            updateOpenWaLiveBadge(data.session, null);
             var s = data.session;
+            if (s && s.name) {
+                openWaModalContext.sessionName = s.name;
+            }
+            updateOpenWaLiveBadge(s, null);
+
             if (!s) {
-                if (sessNameEl) sessNameEl.textContent = getOpenWaFormParams().session_id || 'Not Found';
+                if (sessNameEl) sessNameEl.textContent = openWaModalContext.sessionName || 'Not Created';
                 if (badgeEl) {
                     badgeEl.className = 'badge bg-warning-subtle text-warning';
                     badgeEl.textContent = 'NOT CREATED';
                 }
-                if (metaEl) metaEl.textContent = 'Click "Start / Create Session" below to initialize this WhatsApp session on your Open-WA server.';
+                if (metaEl) metaEl.textContent = 'Enter your WhatsApp number on the settings card and click "Connect via QR Code" to initialize.';
                 if (qrWrap) qrWrap.classList.add('d-none');
+                if (pairingSec) pairingSec.classList.add('d-none');
                 return;
             }
 
-            if (sessNameEl) sessNameEl.textContent = s.name + ' (' + s.id + ')';
+            if (sessNameEl) {
+                sessNameEl.textContent = s.phone ? ('+' + s.phone + ' (' + s.name + ')') : s.name;
+            }
             var st = String(s.status || '').toLowerCase();
             if (badgeEl) {
                 if (st === 'ready') {
@@ -1010,30 +1315,305 @@
             if (s.lastError) metaParts.push('Last Error: ' + s.lastError);
             if (metaEl) metaEl.textContent = metaParts.join(' · ');
 
-            if (data.qrCode && st !== 'ready') {
+            if (st === 'ready') {
+                stopOpenWaModalPolling();
+                if (qrWrap) qrWrap.classList.add('d-none');
+                if (pairingSec) pairingSec.classList.add('d-none');
+                if (btnTest) btnTest.classList.remove('d-none');
+
+                var connectedPhone = data.senderPhone || s.phone || openWaModalContext.expectedPhone || '';
+                var connectedName = data.senderName || s.pushName || '';
+                var isOwnScope = Boolean(openWaModalContext.mode === 'connect' || openWaSelectedStoreId === 0 || openWaOwnSessionName);
+
+                if (connBanner) {
+                    if (connTitle) {
+                        connTitle.textContent = 'WhatsApp Connected & Active' + (connectedPhone ? (' (+' + connectedPhone + ')') : '!');
+                    }
+                    if (connDesc) {
+                        var msg = (connectedName ? ('Account "' + connectedName + '" is ') : 'Your WhatsApp number is ') +
+                            'saved and active. All outgoing WhatsApp messages for ' +
+                            (openWaSelectedStoreId > 0 ? 'this store' : 'Global Default') +
+                            ' will now be sent from this number.';
+                        if (data.phoneMismatch && openWaModalContext.expectedPhone) {
+                            msg += ' (Note: QR was scanned from +' + connectedPhone + ', so the saved sender number was updated automatically to match your mobile.)';
+                        }
+                        connDesc.textContent = msg;
+                    }
+                    connBanner.classList.remove('d-none');
+                }
+
+                if (btnDisc) {
+                    btnDisc.classList.toggle('d-none', !isOwnScope);
+                }
+
+                updateConnectedSenderSummary({
+                    senderPhone: connectedPhone,
+                    senderName: connectedName,
+                    sessionName: data.sessionName || s.name || s.id,
+                    isOwn: isOwnScope,
+                    activated: Boolean(data.activated)
+                });
+
+                if (data.activated && typeof toastr !== 'undefined') {
+                    toastr.success('WhatsApp +' + connectedPhone + ' connected & activated!');
+                }
+                return;
+            }
+
+            if (btnDisc) btnDisc.classList.add('d-none');
+
+            if (data.qrCode) {
                 if (qrImg) qrImg.src = data.qrCode;
                 if (qrWrap) qrWrap.classList.remove('d-none');
+                if (pairingSec && openWaModalContext.expectedPhone) {
+                    pairingSec.classList.remove('d-none');
+                }
             } else {
                 if (qrWrap) qrWrap.classList.add('d-none');
+                if (initWrap) initWrap.classList.remove('d-none');
+                if (pairingSec && openWaModalContext.expectedPhone && ['qr_ready', 'initializing', 'authenticating'].includes(st)) {
+                    pairingSec.classList.remove('d-none');
+                } else if (pairingSec) {
+                    pairingSec.classList.add('d-none');
+                }
+            }
+        }
+
+        async function startConnectOwnWhatsApp() {
+            var p = getOpenWaFormParams();
+            if (!p.sender_phone) {
+                if (typeof toastr !== 'undefined') toastr.warning('Please enter your WhatsApp phone number first.');
+                var phInput = document.getElementById('openwa_sender_phone');
+                if (phInput) phInput.focus();
+                return;
+            }
+            if (openWaIsMaster && (!p.base_url || !p.api_key)) {
+                if (typeof toastr !== 'undefined') toastr.warning('Configure Open-WA Server Base URL & API Key in Advanced Server Settings first.');
+                var advEl = document.getElementById('openwa_advanced_settings');
+                if (advEl && typeof bootstrap !== 'undefined') {
+                    bootstrap.Collapse.getOrCreateInstance(advEl).show();
+                }
+                return;
+            }
+
+            openWaModalContext = {
+                mode: 'connect',
+                sessionName: '',
+                expectedPhone: p.sender_phone
+            };
+
+            var modalEl = document.getElementById('openWaSessionModal');
+            var serverLabel = document.getElementById('openwa_modal_server_label');
+            if (serverLabel) serverLabel.textContent = 'Connecting number: ' + p.sender_phone;
+            var pairingRes = document.getElementById('openwa_pairing_code_result');
+            if (pairingRes) pairingRes.classList.add('d-none');
+            var initWrap = document.getElementById('openwa_modal_initializing');
+            if (initWrap) initWrap.classList.remove('d-none');
+            var qrWrap = document.getElementById('openwa_modal_qr_wrap');
+            if (qrWrap) qrWrap.classList.add('d-none');
+            var connBanner = document.getElementById('openwa_modal_connected_banner');
+            if (connBanner) connBanner.classList.add('d-none');
+            var alertEl = document.getElementById('openwa_modal_alert');
+            if (alertEl) alertEl.classList.add('d-none');
+
+            var sessNameEl = document.getElementById('openwa_modal_session_name');
+            if (sessNameEl) sessNameEl.textContent = p.sender_phone;
+            var badgeEl = document.getElementById('openwa_modal_state_badge');
+            if (badgeEl) {
+                badgeEl.className = 'badge bg-info-subtle text-info';
+                badgeEl.textContent = 'INITIALIZING';
+            }
+            var metaEl = document.getElementById('openwa_modal_session_meta');
+            if (metaEl) metaEl.textContent = 'Creating & starting your WhatsApp session on Open-WA...';
+
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+
+            var btn = document.getElementById('btn_connect_own_whatsapp');
+            if (btn) btn.disabled = true;
+
+            try {
+                var bodyPayload = {
+                    store_id: p.store_id,
+                    sender_phone: p.sender_phone,
+                    country_code: p.country_code
+                };
+                if (openWaIsMaster) {
+                    bodyPayload.base_url = p.base_url;
+                    bodyPayload.api_key = p.api_key;
+                }
+                var resp = await fetch('/tool/notificationsetting/openwa-sender/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(bodyPayload)
+                });
+                var data = await resp.json();
+                if (data && data.sessionName) {
+                    openWaModalContext.sessionName = data.sessionName;
+                }
+                if (data && data.targetPhone) {
+                    openWaModalContext.expectedPhone = data.targetPhone;
+                }
+                renderOpenWaModalData(data);
+
+                stopOpenWaModalPolling();
+                if (data && data.success && !data.connected) {
+                    openWaQrPollTimer = setInterval(refreshOpenWaModal, 3000);
+                }
+            } catch (err) {
+                renderOpenWaModalData({ success: false, message: err.message || 'Failed to start WhatsApp QR session.' });
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
         async function refreshOpenWaModal() {
             var p = getOpenWaFormParams();
-            var serverLabel = document.getElementById('openwa_modal_server_label');
-            if (serverLabel) serverLabel.textContent = p.base_url || '';
-            var data = await refreshOpenWaLiveStatus(false);
-            renderOpenWaModalData(data);
+            var targetSess = openWaModalContext.sessionName || p.session_id;
+            if (!targetSess) {
+                return;
+            }
+            try {
+                var qsParams = {
+                    store_id: p.store_id,
+                    session_id: targetSess,
+                    expected_phone: openWaModalContext.expectedPhone || p.sender_phone || '',
+                    country_code: p.country_code || '1'
+                };
+                if (openWaIsMaster) {
+                    qsParams.base_url = p.base_url;
+                    qsParams.api_key = p.api_key;
+                }
+                var resp = await fetch('/tool/notificationsetting/openwa-sender/status?' + new URLSearchParams(qsParams).toString());
+                var data = await resp.json();
+                renderOpenWaModalData(data);
+            } catch (err) {
+                renderOpenWaModalData({ success: false, message: err.message || 'Failed to refresh WhatsApp status.' });
+            }
         }
 
-        async function openOpenWaQrModal() {
+        async function openActiveOpenWaQrModal() {
+            var p = getOpenWaFormParams();
+            openWaModalContext = {
+                mode: 'inspect',
+                sessionName: openWaOwnSessionName || p.session_id || openWaActiveSessionName,
+                expectedPhone: p.sender_phone || ''
+            };
+            var serverLabel = document.getElementById('openwa_modal_server_label');
+            if (serverLabel) {
+                serverLabel.textContent = openWaModalContext.sessionName
+                    ? ('Session: ' + openWaModalContext.sessionName)
+                    : 'Inspecting Open-WA session';
+            }
+            var pairingRes = document.getElementById('openwa_pairing_code_result');
+            if (pairingRes) pairingRes.classList.add('d-none');
+
             var modalEl = document.getElementById('openWaSessionModal');
             if (modalEl && typeof bootstrap !== 'undefined') {
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
             }
             await refreshOpenWaModal();
-            clearInterval(openWaQrPollTimer);
-            openWaQrPollTimer = setInterval(refreshOpenWaModal, 5000);
+            stopOpenWaModalPolling();
+            var badgeTxt = document.getElementById('openwa_modal_state_badge')?.textContent || '';
+            if (badgeTxt.indexOf('CONNECTED') === -1) {
+                openWaQrPollTimer = setInterval(refreshOpenWaModal, 3000);
+            }
+        }
+
+        async function requestPairingCodeFromModal() {
+            var btn = document.getElementById('btn_request_openwa_pairing_code');
+            var alertEl = document.getElementById('openwa_modal_alert');
+            var resWrap = document.getElementById('openwa_pairing_code_result');
+            var codeEl = document.getElementById('openwa_pairing_code_value');
+            var p = getOpenWaFormParams();
+            if (alertEl) alertEl.classList.add('d-none');
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Generating...';
+            }
+            try {
+                var bodyPayload = {
+                    store_id: p.store_id,
+                    session_id: openWaModalContext.sessionName || p.session_id,
+                    sender_phone: openWaModalContext.expectedPhone || p.sender_phone,
+                    country_code: p.country_code
+                };
+                if (openWaIsMaster) {
+                    bodyPayload.base_url = p.base_url;
+                    bodyPayload.api_key = p.api_key;
+                }
+                var resp = await fetch('/tool/notificationsetting/openwa-sender/pairing-code', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(bodyPayload)
+                });
+                var data = await resp.json();
+                if (data && data.success && data.pairingCode) {
+                    var raw = String(data.pairingCode).replace(/\s+/g, '');
+                    var formatted = raw.length === 8 ? (raw.slice(0, 4) + '-' + raw.slice(4)) : raw;
+                    if (codeEl) codeEl.textContent = formatted;
+                    if (resWrap) resWrap.classList.remove('d-none');
+                } else {
+                    if (alertEl) {
+                        alertEl.textContent = (data && data.message) || 'Could not generate pairing code. Please scan the QR code above.';
+                        alertEl.classList.remove('d-none');
+                    }
+                }
+            } catch (err) {
+                if (alertEl) {
+                    alertEl.textContent = err.message || 'Pairing code request failed.';
+                    alertEl.classList.remove('d-none');
+                }
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="fas fa-key me-1"></i>Get 8-Digit Pairing Code';
+                }
+            }
+        }
+
+        async function disconnectOwnWhatsApp(fromModal) {
+            var confirmMsg = openWaSelectedStoreId > 0
+                ? 'Disconnect this store\'s WhatsApp number? It will unlink the device from Open-WA and revert to the Global Default sender.'
+                : 'Disconnect the Global Default WhatsApp number and unlink the device from Open-WA?';
+            if (!confirm(confirmMsg)) return;
+
+            var p = getOpenWaFormParams();
+            try {
+                var bodyPayload = { store_id: p.store_id, delete_session: true };
+                if (openWaIsMaster) {
+                    bodyPayload.base_url = p.base_url;
+                    bodyPayload.api_key = p.api_key;
+                }
+                var resp = await fetch('/tool/notificationsetting/openwa-sender/disconnect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(bodyPayload)
+                });
+                var data = await resp.json();
+                if (data && data.success) {
+                    stopOpenWaModalPolling();
+                    if (fromModal) {
+                        var modalEl = document.getElementById('openWaSessionModal');
+                        if (modalEl && typeof bootstrap !== 'undefined') {
+                            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        }
+                    }
+                    if (typeof toastr !== 'undefined') {
+                        toastr.success(data.message || 'WhatsApp number disconnected.');
+                    }
+                    window.location.reload();
+                } else {
+                    if (typeof toastr !== 'undefined') {
+                        toastr.error((data && data.message) || 'Failed to disconnect WhatsApp number.');
+                    }
+                }
+            } catch (err) {
+                if (typeof toastr !== 'undefined') {
+                    toastr.error(err.message || 'Error disconnecting WhatsApp number.');
+                }
+            }
         }
 
         async function runOpenWaSessionAction(action) {
@@ -1046,16 +1626,19 @@
             if (metaEl) metaEl.textContent = 'Executing "' + action + '" on Open-WA server...';
             try {
                 var p = getOpenWaFormParams();
+                var bodyPayload = {
+                    store_id: p.store_id,
+                    action: action,
+                    session_id: openWaModalContext.sessionName || p.session_id
+                };
+                if (openWaIsMaster) {
+                    bodyPayload.base_url = p.base_url;
+                    bodyPayload.api_key = p.api_key;
+                }
                 var resp = await fetch('/tool/notificationsetting/openwa-session/action', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        store_id: p.store_id,
-                        action: action,
-                        base_url: p.base_url,
-                        api_key: p.api_key,
-                        session_id: p.session_id
-                    })
+                    body: JSON.stringify(bodyPayload)
                 });
                 var data = await resp.json();
                 renderOpenWaModalData(data);

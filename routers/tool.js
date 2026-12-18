@@ -53,6 +53,10 @@ const {
   resolveOpenWaConfig,
   getOpenWaSessionStatusAndQr,
   controlOpenWaSession,
+  connectOwnWhatsAppSender,
+  pollAndActivateOpenWaSender,
+  requestOpenWaPairingCode,
+  disconnectOwnWhatsAppSender,
 } = require("../services/notificationService");
 
 function normalizePermValue(val) {
@@ -3982,6 +3986,15 @@ router.get("/notificationsetting", auth, async (req, res) => {
       String(twilioCfg.status) === "1"
     );
     const openwaConfigured = Boolean(openwaCfg && openwaCfg.isConfigured);
+    const openwaServerReady = Boolean(openwaCfg && openwaCfg.serverConfigured);
+    // Never leak Master's Open-WA API key or internal server URL to non-master store staff views
+    const safeOpenWaConfig = isMaster
+      ? (openwaCfg || {})
+      : {
+          ...(openwaCfg || {}),
+          baseUrl: "",
+          apiKey: "",
+        };
     const pushConfigured = Boolean(
       accessdata &&
       accessdata.masterstore &&
@@ -3999,7 +4012,8 @@ router.get("/notificationsetting", auth, async (req, res) => {
       notificationEvents: NOTIFICATION_EVENTS,
       smtpConfig: smtpCfg || {},
       twilioConfig: twilioCfg || {},
-      openwaConfig: openwaCfg || {},
+      openwaConfig: safeOpenWaConfig,
+      openwaServerReady,
       smtpConfigured,
       twilioConfigured,
       openwaConfigured,
@@ -4076,6 +4090,15 @@ router.post("/notificationsetting", auth, async (req, res) => {
       openwa_status: isSwitchOn(req.body.whatsapp_enabled) ? "1" : "0",
     };
 
+    // Non-master store users inherit Master's Open-WA server and manage their sender via QR pairing only
+    if (!isMaster) {
+      delete normalizedBody.openwa_base_url;
+      delete normalizedBody.openwa_api_key;
+      delete normalizedBody.openwa_session_id;
+      delete normalizedBody.openwa_sender_phone;
+      delete normalizedBody.openwa_sender_name;
+    }
+
     await saveEmailAndTwilioGateways(targetStoreId, normalizedBody, req);
     const saved = await saveNotificationSettings(targetStoreId, normalizedBody, req);
     if (!saved) {
@@ -4092,53 +4115,108 @@ router.post("/notificationsetting", auth, async (req, res) => {
   }
 });
 
-router.get("/notificationsetting/openwa-session", auth, async (req, res) => {
-  try {
-    const { id, roll, store, loginas } = req.user;
-    if (loginas == 0) {
-      return res.status(403).json({ success: false, message: "Not authorized" });
-    }
-    const accessdata = await access(req.user);
-    const rolldetail = await DataFind(`
-      SELECT sr.*, r.rollType
-      FROM tbl_staff_roll sr
-      JOIN tbl_roll r ON sr.main_roll_id = r.id
-      WHERE sr.id = ${roll}
-    `);
-    const isMaster = rolldetail.length > 0 && rolldetail[0].rollType === "master";
-    const hasReadAccess =
-      isMaster ||
-      accessdata.mutibranch === false ||
-      (accessdata.roll?.notification_setting?.includes("read")) ||
-      (rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("read")) ||
-      (rolldetail.length > 0 &&
+async function resolveOpenWaNotifScope(req, requestedStoreRaw) {
+  const { id, roll, store, loginas } = req.user || {};
+  if (!req.user || String(loginas) === "0") {
+    return { authorized: false, status: 403, message: "Not authorized" };
+  }
+  const accessdata = await access(req.user);
+  const rolldetail = await DataFind(`
+    SELECT sr.*, r.rollType
+    FROM tbl_staff_roll sr
+    JOIN tbl_roll r ON sr.main_roll_id = r.id
+    WHERE sr.id = ${parseInt(roll, 10) || 0}
+  `);
+  const isMaster =
+    accessdata.logas === "master" ||
+    (rolldetail.length > 0 && String(rolldetail[0].rollType || "").toLowerCase() === "master");
+
+  const hasReadAccess =
+    isMaster ||
+    accessdata.mutibranch === false ||
+    Boolean(accessdata.roll?.notification_setting?.includes("read")) ||
+    Boolean(rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("read")) ||
+    Boolean(
+      rolldetail.length > 0 &&
         ((rolldetail[0].mail && rolldetail[0].mail.includes("read")) ||
           (rolldetail[0].sms && rolldetail[0].sms.includes("read")) ||
           (rolldetail[0].master && rolldetail[0].master.includes("read")) ||
-          (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("read"))));
+          (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("read")))
+    );
 
-    if (!hasReadAccess) {
+  const hasEditAccess =
+    isMaster ||
+    Boolean(accessdata.roll?.notification_setting?.includes("edit")) ||
+    Boolean(rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("edit")) ||
+    Boolean(
+      rolldetail.length > 0 &&
+        ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
+          (rolldetail[0].sms && rolldetail[0].sms.includes("edit")))
+    ) ||
+    Boolean(
+      accessdata.mutibranch === false &&
+        rolldetail.length > 0 &&
+        ((rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
+          (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("edit")))
+    );
+
+  let assignedStoreId = parseInt(store, 10) || 0;
+  if (!isMaster && assignedStoreId <= 0 && id) {
+    const adminData = await DataFind(`SELECT store_ID FROM tbl_admin WHERE id = ${parseInt(id, 10) || 0}`);
+    if (adminData.length > 0 && adminData[0].store_ID) {
+      assignedStoreId = parseInt(adminData[0].store_ID, 10) || 0;
+    }
+  }
+
+  let targetStoreId = 0;
+  if (isMaster) {
+    targetStoreId = parseInt(requestedStoreRaw, 10) || 0;
+  } else {
+    const reqNum = requestedStoreRaw !== undefined && requestedStoreRaw !== null && String(requestedStoreRaw).trim() !== ""
+      ? parseInt(requestedStoreRaw, 10)
+      : NaN;
+    if (!isNaN(reqNum) && assignedStoreId > 0 && reqNum !== assignedStoreId) {
+      return {
+        authorized: false,
+        status: 403,
+        message: "You are not authorized to manage WhatsApp settings for another store.",
+      };
+    }
+    targetStoreId = assignedStoreId;
+  }
+
+  return {
+    authorized: true,
+    isMaster,
+    hasReadAccess,
+    hasEditAccess,
+    targetStoreId,
+    assignedStoreId,
+  };
+}
+
+router.get("/notificationsetting/openwa-session", auth, async (req, res) => {
+  try {
+    const scope = await resolveOpenWaNotifScope(req, req.query.store_id);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.hasReadAccess) {
       return res.status(403).json({ success: false, message: "You are not authorized to inspect Open-WA sessions." });
     }
 
-    let targetStoreId = parseInt(req.query.store_id, 10) || 0;
-    if (!isMaster) {
-      let assignedStore = store;
-      if (!assignedStore || assignedStore === " " || assignedStore === "" || assignedStore == 0) {
-        const adminData = await DataFind(`SELECT store_ID FROM tbl_admin WHERE id = ${id}`);
-        if (adminData.length > 0 && adminData[0].store_ID) assignedStore = adminData[0].store_ID;
-      }
-      targetStoreId = parseInt(assignedStore, 10) || 0;
-    }
-
     const result = await getOpenWaSessionStatusAndQr({
-      storeId: targetStoreId,
-      baseUrl: req.query.base_url,
-      apiKey: req.query.api_key,
-      sessionId: req.query.session_id,
-      autoStart: req.query.auto_start === "1" || req.query.auto_start === "true",
-      createIfMissing: req.query.create === "1" || req.query.create === "true",
+      storeId: scope.targetStoreId,
+      baseUrl: scope.isMaster ? req.query.base_url : undefined,
+      apiKey: scope.isMaster ? req.query.api_key : undefined,
+      sessionId: scope.isMaster ? req.query.session_id : undefined,
+      autoStart: scope.isMaster && (req.query.auto_start === "1" || req.query.auto_start === "true"),
+      createIfMissing: scope.isMaster && (req.query.create === "1" || req.query.create === "true"),
     });
+
+    if (!scope.isMaster && result && result.sessions) {
+      result.sessions = [];
+    }
 
     return res.status(result.success ? 200 : 400).json(result);
   } catch (error) {
@@ -4153,46 +4231,34 @@ router.post("/notificationsetting/openwa-session/action", auth, async (req, res)
       return res.status(403).json({ success: false, message: "For demo purpose we disabled crud operations!!" });
     }
 
-    const { id, roll, store, loginas } = req.user;
-    if (loginas == 0) {
-      return res.status(403).json({ success: false, message: "Not authorized" });
+    const scope = await resolveOpenWaNotifScope(req, req.body.store_id);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
     }
-    const accessdata = await access(req.user);
-    const rolldetail = await DataFind(`
-      SELECT sr.*, r.rollType
-      FROM tbl_staff_roll sr
-      JOIN tbl_roll r ON sr.main_roll_id = r.id
-      WHERE sr.id = ${roll}
-    `);
-    const isMaster = rolldetail.length > 0 && rolldetail[0].rollType === "master";
-    const hasEditPermission =
-      isMaster ||
-      (accessdata.roll?.notification_setting?.includes("edit")) ||
-      (rolldetail.length > 0 && rolldetail[0].notification_setting && rolldetail[0].notification_setting.includes("edit")) ||
-      (rolldetail.length > 0 &&
-        ((rolldetail[0].mail && rolldetail[0].mail.includes("edit")) ||
-          (rolldetail[0].sms && rolldetail[0].sms.includes("edit")))) ||
-      (accessdata.mutibranch === false &&
-        (rolldetail.length > 0 &&
-          ((rolldetail[0].master && rolldetail[0].master.includes("edit")) ||
-            (rolldetail[0].master_setting && rolldetail[0].master_setting.includes("edit")))));
-
-    if (!hasEditPermission) {
+    if (!scope.hasEditAccess) {
       return res.status(403).json({ success: false, message: "Administrative edit privileges are required to control Open-WA sessions." });
     }
 
-    let targetStoreId = parseInt(req.body.store_id, 10) || 0;
-    if (!isMaster) {
-      let assignedStore = store;
-      if (!assignedStore || assignedStore === " " || assignedStore === "" || assignedStore == 0) {
-        const adminData = await DataFind(`SELECT store_ID FROM tbl_admin WHERE id = ${id}`);
-        if (adminData.length > 0 && adminData[0].store_ID) assignedStore = adminData[0].store_ID;
+    if (!scope.isMaster) {
+      // Non-master users may only control their own store's session (never Master's inherited session)
+      const currentCfg = await resolveOpenWaConfig(scope.targetStoreId);
+      if (!currentCfg.ownSessionId) {
+        return res.status(403).json({
+          success: false,
+          message: "Connect your own store WhatsApp number first before controlling its session.",
+        });
       }
-      targetStoreId = parseInt(assignedStore, 10) || 0;
+      const result = await controlOpenWaSession({
+        storeId: scope.targetStoreId,
+        action: req.body.action || "start",
+        sessionId: currentCfg.ownSessionId,
+      });
+      if (result && result.sessions) result.sessions = [];
+      return res.status(result.success ? 200 : 400).json(result);
     }
 
     const result = await controlOpenWaSession({
-      storeId: targetStoreId,
+      storeId: scope.targetStoreId,
       action: req.body.action || "start",
       baseUrl: req.body.base_url,
       apiKey: req.body.api_key,
@@ -4203,6 +4269,129 @@ router.post("/notificationsetting/openwa-session/action", auth, async (req, res)
   } catch (error) {
     console.error("Error controlling Open-WA session:", error);
     return res.status(500).json({ success: false, message: error.message || "Failed to execute Open-WA session action." });
+  }
+});
+
+router.post("/notificationsetting/openwa-sender/connect", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "For demo purpose we disabled crud operations!!" });
+    }
+
+    const scope = await resolveOpenWaNotifScope(req, req.body.store_id);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.hasEditAccess) {
+      return res.status(403).json({ success: false, message: "You do not have permission to connect a WhatsApp sender number." });
+    }
+
+    const result = await connectOwnWhatsAppSender({
+      storeId: scope.targetStoreId,
+      senderPhone: req.body.sender_phone,
+      countryCode: req.body.country_code,
+      baseUrl: scope.isMaster ? req.body.base_url : undefined,
+      apiKey: scope.isMaster ? req.body.api_key : undefined,
+      isMaster: scope.isMaster,
+    });
+
+    return res.status(result.success ? 200 : 400).json(result);
+  } catch (error) {
+    console.error("Error connecting Open-WA sender number:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to start WhatsApp QR session." });
+  }
+});
+
+router.get("/notificationsetting/openwa-sender/status", auth, async (req, res) => {
+  try {
+    const scope = await resolveOpenWaNotifScope(req, req.query.store_id);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.hasReadAccess) {
+      return res.status(403).json({ success: false, message: "You do not have permission to inspect WhatsApp sender status." });
+    }
+
+    const result = await pollAndActivateOpenWaSender({
+      storeId: scope.targetStoreId,
+      sessionId: req.query.session_id,
+      expectedPhone: req.query.expected_phone,
+      countryCode: req.query.country_code,
+      baseUrl: scope.isMaster ? req.query.base_url : undefined,
+      apiKey: scope.isMaster ? req.query.api_key : undefined,
+      isMaster: scope.isMaster,
+    });
+
+    if (result && result.forbidden) {
+      return res.status(403).json({ success: false, message: result.message });
+    }
+    return res.status(result.success ? 200 : 400).json(result);
+  } catch (error) {
+    console.error("Error polling Open-WA sender status:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to check WhatsApp connection status." });
+  }
+});
+
+router.post("/notificationsetting/openwa-sender/pairing-code", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "For demo purpose we disabled crud operations!!" });
+    }
+
+    const scope = await resolveOpenWaNotifScope(req, req.body.store_id);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.hasEditAccess) {
+      return res.status(403).json({ success: false, message: "You do not have permission to generate a WhatsApp pairing code." });
+    }
+
+    const result = await requestOpenWaPairingCode({
+      storeId: scope.targetStoreId,
+      sessionId: req.body.session_id,
+      senderPhone: req.body.sender_phone,
+      countryCode: req.body.country_code,
+      baseUrl: scope.isMaster ? req.body.base_url : undefined,
+      apiKey: scope.isMaster ? req.body.api_key : undefined,
+      isMaster: scope.isMaster,
+    });
+
+    if (result && result.forbidden) {
+      return res.status(403).json({ success: false, message: result.message });
+    }
+    return res.status(result.success ? 200 : 400).json(result);
+  } catch (error) {
+    console.error("Error requesting Open-WA pairing code:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to generate WhatsApp pairing code." });
+  }
+});
+
+router.post("/notificationsetting/openwa-sender/disconnect", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "For demo purpose we disabled crud operations!!" });
+    }
+
+    const scope = await resolveOpenWaNotifScope(req, req.body.store_id);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.hasEditAccess) {
+      return res.status(403).json({ success: false, message: "You do not have permission to disconnect a WhatsApp sender." });
+    }
+
+    const result = await disconnectOwnWhatsAppSender({
+      storeId: scope.targetStoreId,
+      deleteSession: req.body.delete_session !== false && req.body.delete_session !== "0",
+      baseUrl: scope.isMaster ? req.body.base_url : undefined,
+      apiKey: scope.isMaster ? req.body.api_key : undefined,
+      isMaster: scope.isMaster,
+    });
+
+    return res.status(result.success ? 200 : 400).json(result);
+  } catch (error) {
+    console.error("Error disconnecting Open-WA sender:", error);
+    return res.status(500).json({ success: false, message: error.message || "Failed to disconnect WhatsApp sender." });
   }
 });
 
