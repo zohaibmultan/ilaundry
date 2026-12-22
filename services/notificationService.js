@@ -5122,6 +5122,332 @@ async function notifyAssignedDeliveryMan({
   return result;
 }
 
+/**
+ * Formats a structured UTF-8 WhatsApp dispatch alert for an assigned Pick-up Driver,
+ * including customer name (Last, First), phone, confirmed pick-up window,
+ * pick-up address, notes, and a clickable Google Maps Directions URL.
+ */
+function formatDriverPickupAssignedWhatsAppMessage({
+  order,
+  driver,
+  customer,
+  store,
+  master,
+  pickupAddress = "",
+  pickupDateDisplay = "",
+  mode = "manual",
+  matchedZipcode = "",
+} = {}) {
+  const storeName =
+    (store && store.name) ||
+    (master && master.app_name) ||
+    "Green Process";
+  const orderCode = String((order && (order.order_id || order.id)) || "").trim();
+  const driverName = (driver && driver.full_name) ? String(driver.full_name).trim() : "Driver";
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const cleanAddr =
+    String(pickupAddress || (order && order.pickup_address) || "").trim() ||
+    [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+  const mapsUrl = buildGoogleMapsDirectionsUrl(cleanAddr);
+  const assignTag =
+    mode === "auto_zip"
+      ? `Auto-Assigned (ZIP ${matchedZipcode || customer?.zipcode || "Match"})`
+      : "Assigned by Dispatch";
+
+  const lines = [
+    `*${storeName}*`,
+    `📦 *PICK-UP ASSIGNED TO YOU*`,
+    `--------------------------------`,
+    `Hello ${driverName},`,
+    `A customer garment pick-up has been assigned to your route (${assignTag}).`,
+    ``,
+    `🧾 *Order #:* #${orderCode}`,
+    `👤 *Customer:* ${custName}`,
+  ];
+  if (custPhone) lines.push(`📞 *Customer Phone:* ${custPhone}`);
+  if (pickupDateDisplay) lines.push(`📅 *Pick-up Window:* ${pickupDateDisplay}`);
+  if (cleanAddr) lines.push(`📍 *Pick-up Address:* ${cleanAddr}`);
+  if (mapsUrl) lines.push(`🗺️ *Directions:* ${mapsUrl}`);
+  if (order && order.note && String(order.note).trim()) {
+    lines.push(`📝 *Notes:* ${String(order.note).trim()}`);
+  }
+  lines.push(`--------------------------------`);
+  lines.push(`Please log in to view your assigned pick-ups and mark picked up once collected.`);
+
+  return lines.join("\n");
+}
+
+/**
+ * Builds an HTML email dispatch alert for an assigned Pick-up Driver with a green
+ * Google Maps Directions CTA button when an address is present.
+ */
+function buildDriverPickupAssignedEmailHtml({
+  storeName = "Green Process",
+  driverName = "Driver",
+  orderCode = "",
+  customerName = "Customer",
+  customerPhone = "",
+  pickupDateDisplay = "",
+  pickupAddress = "",
+  assignTag = "Assigned by Dispatch",
+  note = "",
+} = {}) {
+  const esc = (v) =>
+    String(v === undefined || v === null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  const mapsUrl = buildGoogleMapsDirectionsUrl(pickupAddress);
+  const mapsCta = mapsUrl
+    ? `<div style="margin-top:8px;"><a href="${esc(mapsUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:7px 14px;background:#0f766e;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:600;">Get Directions (Google Maps) &rarr;</a></div>`
+    : "";
+
+  const row = (label, valueHtml) =>
+    `<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;font-weight:600;width:36%;vertical-align:top;">${esc(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;">${valueHtml}</td></tr>`;
+
+  return `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:20px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+    <div style="background:#b45309;color:#ffffff;padding:18px 22px;">
+      <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.85;">${esc(storeName)}</div>
+      <h2 style="margin:6px 0 0;font-size:19px;">Pick-up Assigned: Order #${esc(orderCode)}</h2>
+    </div>
+    <div style="padding:20px 22px;font-size:14px;line-height:1.5;">
+      <p style="margin-top:0;">Hello <strong>${esc(driverName)}</strong>,</p>
+      <p>A customer garment pick-up has been assigned to your route (<strong>${esc(assignTag)}</strong>).</p>
+      <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin:14px 0;">
+        ${row("Order #", `<strong>#${esc(orderCode)}</strong>`)}
+        ${row("Customer", esc(customerName))}
+        ${customerPhone ? row("Customer Phone", `<a href="tel:${esc(customerPhone)}" style="color:#082050;text-decoration:none;">${esc(customerPhone)}</a>`) : ""}
+        ${pickupDateDisplay ? row("Pick-up Window", `<strong>${esc(pickupDateDisplay)}</strong>`) : ""}
+        ${pickupAddress ? row("Pick-up Address", `${esc(pickupAddress)}${mapsCta}`) : ""}
+        ${note ? row("Notes", esc(note)) : ""}
+      </table>
+      <p style="margin-bottom:0;color:#64748b;font-size:12px;">Sent automatically by ${esc(storeName)} Dispatch.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Non-blocking dispatch notification to an assigned Pick-up Driver via Open-WA WhatsApp
+ * (`whatsapp_number || mobile_number`) and SMTP Email (`driver.email`).
+ */
+async function notifyAssignedPickupDriver({
+  storeId,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  driver = null,
+  customer = null,
+  pickupAddress = "",
+  pickupDateDisplay = "",
+  mode = "manual",
+  matchedZipcode = "",
+  triggeredBy = "System",
+  sourcePage = "pickup_assignments",
+} = {}) {
+  const result = {
+    whatsappSent: false,
+    whatsappSkipped: false,
+    whatsappError: null,
+    whatsappMessageId: null,
+    waUrl: "",
+    waText: "",
+    emailSent: false,
+    emailSkipped: false,
+    emailError: null,
+  };
+
+  if (!driver || !order) {
+    result.whatsappSkipped = true;
+    result.emailSkipped = true;
+    return result;
+  }
+
+  let fullStore = storeObj;
+  const effectiveStoreId = Number(storeId || (fullStore && fullStore.id) || order.store_id || 0);
+  if (!fullStore && effectiveStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effectiveStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  let master = masterObj;
+  if (!master) {
+    const mRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    master = mRows && mRows[0] ? mRows[0] : {};
+  }
+
+  const storeName =
+    (fullStore && fullStore.name) ||
+    (master && master.app_name) ||
+    "Green Process";
+  const orderCode = String(order.order_id || order.id || "").trim();
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const cleanAddr =
+    String(pickupAddress || order.pickup_address || "").trim() ||
+    [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+  const assignTag =
+    mode === "auto_zip"
+      ? `Auto-Assigned (ZIP ${matchedZipcode || customer?.zipcode || "Match"})`
+      : "Assigned by Dispatch";
+
+  const waText = formatDriverPickupAssignedWhatsAppMessage({
+    order,
+    driver,
+    customer,
+    store: fullStore,
+    master,
+    pickupAddress: cleanAddr,
+    pickupDateDisplay,
+    mode,
+    matchedZipcode,
+  });
+  result.waText = waText;
+
+  const driverWaPhone = String(driver.whatsapp_number || driver.mobile_number || "").trim();
+  const openwaCfg = await resolveOpenWaConfig(fullStore || effectiveStoreId, master);
+  const driverWaDigits = formatWhatsAppNumber(driverWaPhone, openwaCfg.defaultCountryCode);
+  result.waUrl = driverWaDigits ? buildWhatsAppSendUrl(driverWaDigits, waText) : "";
+
+  const emailSubject = `Pick-up Assigned: Order #${orderCode} (${custName})`;
+  const emailHtml = buildDriverPickupAssignedEmailHtml({
+    storeName,
+    driverName: driver.full_name || "Driver",
+    orderCode,
+    customerName: custName,
+    customerPhone: custPhone,
+    pickupDateDisplay,
+    pickupAddress: cleanAddr,
+    assignTag,
+    note: order.note || "",
+  });
+
+  const sendWaTask = async () => {
+    if (!driverWaPhone) {
+      result.whatsappSkipped = true;
+      return;
+    }
+    try {
+      const waRes = await sendOpenWaTextMessage({
+        storeId: effectiveStoreId,
+        storeObj: fullStore,
+        masterObj: master,
+        recipientPhone: driverWaPhone,
+        text: waText,
+      });
+      if (waRes && waRes.success) {
+        result.whatsappSent = true;
+        result.whatsappMessageId = waRes.messageId || null;
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId: order.id,
+          orderCode,
+          customerId: customer ? customer.id : null,
+          customerName: driver.full_name || custName,
+          eventKey: "driver_pickup_assigned",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: driverWaPhone,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "sent",
+          provider: "openwa",
+          providerMessageId: waRes.messageId || null,
+          triggeredBy,
+          sourcePage,
+        });
+      } else {
+        result.whatsappError = (waRes && waRes.message) || "Open-WA unavailable for driver alert.";
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId: order.id,
+          orderCode,
+          customerId: customer ? customer.id : null,
+          customerName: driver.full_name || custName,
+          eventKey: "driver_pickup_assigned",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: driverWaPhone,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "failed",
+          provider: "openwa",
+          errorMessage: result.whatsappError,
+          triggeredBy,
+          sourcePage,
+        });
+      }
+    } catch (err) {
+      result.whatsappError = err.message || "Unexpected error sending pickup driver WhatsApp alert.";
+      console.error("[NotificationService] Pickup driver WhatsApp dispatch error:", result.whatsappError);
+    }
+  };
+
+  const sendEmailTask = async () => {
+    const driverEmail = driver.email ? String(driver.email).trim() : "";
+    if (!driverEmail) {
+      result.emailSkipped = true;
+      return;
+    }
+    try {
+      const smtp = await resolveSmtpConfig(effectiveStoreId);
+      if (!smtp || !smtp.host || !smtp.port || !smtp.username || !smtp.password || !smtp.frommail || String(smtp.status) === "0") {
+        result.emailError = (smtp && String(smtp.status) === "0")
+          ? "SMTP mail server is paused."
+          : "SMTP mail server is not configured.";
+        return;
+      }
+      const port = Number(smtp.port) || 465;
+      const transporter = nodemailer.createTransport({
+        host: smtp.host,
+        port,
+        secure: port === 465,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: { user: smtp.username, pass: smtp.password },
+        tls: { rejectUnauthorized: false },
+      });
+      await transporter.sendMail({
+        from: `"${storeName.replace(/"/g, "'")}" <${smtp.frommail}>`,
+        to: driverEmail,
+        subject: emailSubject,
+        text: waText,
+        html: emailHtml,
+      });
+      result.emailSent = true;
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId: order.id,
+        orderCode,
+        customerId: customer ? customer.id : null,
+        customerName: driver.full_name || custName,
+        eventKey: "driver_pickup_assigned",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: driverEmail,
+        subject: emailSubject,
+        messagePreview: waText,
+        status: "sent",
+        provider: "smtp",
+        triggeredBy,
+        sourcePage,
+      });
+    } catch (err) {
+      result.emailError = err.message || "Failed to send pickup driver assignment email.";
+      console.error("[NotificationService] Pickup driver email dispatch error:", result.emailError);
+    }
+  };
+
+  await Promise.allSettled([sendWaTask(), sendEmailTask()]);
+  return result;
+}
+
 module.exports = {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
@@ -5162,12 +5488,15 @@ module.exports = {
   buildStoreDeliveryRequestEmailHtml,
   formatDriverDeliveryAssignedWhatsAppMessage,
   buildDriverDeliveryAssignedEmailHtml,
+  formatDriverPickupAssignedWhatsAppMessage,
+  buildDriverPickupAssignedEmailHtml,
   formatOrderPickupDisplay,
   formatOrderDeliveryDisplay,
   formatCustomerDisplayName,
   notifyStoreOfNewPickupRequest,
   notifyStoreOfNewDeliveryRequest,
   notifyAssignedDeliveryMan,
+  notifyAssignedPickupDriver,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
   buildGoogleMapsDirectionsUrl,

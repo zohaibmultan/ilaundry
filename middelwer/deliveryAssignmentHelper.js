@@ -34,6 +34,18 @@ async function ensureDeliveryAssignmentSchema() {
     if (!orderColSet.has("delivery_assignment_mode")) {
       await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN delivery_assignment_mode VARCHAR(20) NULL DEFAULT NULL");
     }
+    if (!orderColSet.has("pickup_man_id")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_man_id INT NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_assigned_at")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_assigned_at DATETIME NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_assigned_by")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_assigned_by INT NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_assignment_mode")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_assignment_mode VARCHAR(20) NULL DEFAULT NULL");
+    }
 
     const [orderIdx] = await promiseConn.query(
       "SHOW INDEX FROM tbl_order WHERE Key_name = 'idx_order_delivery_man'"
@@ -41,6 +53,15 @@ async function ensureDeliveryAssignmentSchema() {
     if (!orderIdx || orderIdx.length === 0) {
       await promiseConn.query(
         "ALTER TABLE tbl_order ADD INDEX idx_order_delivery_man (store_id, delivery_man_id, is_delivered, delivery_date)"
+      );
+    }
+
+    const [pickupIdx] = await promiseConn.query(
+      "SHOW INDEX FROM tbl_order WHERE Key_name = 'idx_order_pickup_man'"
+    );
+    if (!pickupIdx || pickupIdx.length === 0) {
+      await promiseConn.query(
+        "ALTER TABLE tbl_order ADD INDEX idx_order_pickup_man (store_id, pickup_man_id, is_picked_up, pickup_date)"
       );
     }
 
@@ -201,10 +222,10 @@ async function queryRunner(txConn, sql, params = []) {
 }
 
 /**
- * Loads active drivers for a store along with their pending delivery counts
- * (both for the specific deliveryDateIso if provided, and total open deliveries).
+ * Loads active drivers for a store along with their pending pickup & delivery counts
+ * (both for the specific targetDateIso/deliveryDateIso if provided, and total open route tasks).
  */
-async function loadActiveStoreDriversWithLoad({ storeId, deliveryDateIso = "", txConn = null }) {
+async function loadActiveStoreDriversWithLoad({ storeId, deliveryDateIso = "", targetDateIso = "", txConn = null }) {
   const cleanStoreId = parseInt(storeId, 10) || 0;
   if (cleanStoreId <= 0) return [];
 
@@ -224,38 +245,66 @@ async function loadActiveStoreDriversWithLoad({ storeId, deliveryDateIso = "", t
   const driverIds = drivers.map((d) => Number(d.id));
   const placeholders = driverIds.map(() => "?").join(",");
 
-  const cleanDateIso = formatSqlDateIso(deliveryDateIso);
-  const loadRows = await queryRunner(
-    txConn,
-    `SELECT delivery_man_id,
-            COUNT(*) AS open_total,
-            SUM(CASE WHEN ? != '' AND DATE(delivery_date) = ? THEN 1 ELSE 0 END) AS open_on_date
-     FROM tbl_order
-     WHERE store_id = ?
-       AND delivery_man_id IN (${placeholders})
-       AND COALESCE(is_delivered, '0') != '1'
-       AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9)
-     GROUP BY delivery_man_id`,
-    [cleanDateIso || "", cleanDateIso || "", cleanStoreId, ...driverIds]
-  );
+  const cleanDateIso = formatSqlDateIso(targetDateIso || deliveryDateIso);
+  const [delivLoadRows, pickupLoadRows] = await Promise.all([
+    queryRunner(
+      txConn,
+      `SELECT delivery_man_id AS drv_id,
+              COUNT(*) AS open_total,
+              SUM(CASE WHEN ? != '' AND DATE(delivery_date) = ? THEN 1 ELSE 0 END) AS open_on_date
+       FROM tbl_order
+       WHERE store_id = ?
+         AND delivery_man_id IN (${placeholders})
+         AND COALESCE(is_delivered, '0') != '1'
+         AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9)
+       GROUP BY delivery_man_id`,
+      [cleanDateIso || "", cleanDateIso || "", cleanStoreId, ...driverIds]
+    ),
+    queryRunner(
+      txConn,
+      `SELECT pickup_man_id AS drv_id,
+              COUNT(*) AS open_total,
+              SUM(CASE WHEN ? != '' AND DATE(pickup_date) = ? THEN 1 ELSE 0 END) AS open_on_date
+       FROM tbl_order
+       WHERE store_id = ?
+         AND pickup_man_id IN (${placeholders})
+         AND COALESCE(is_picked_up, '0') != '1'
+         AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9)
+       GROUP BY pickup_man_id`,
+      [cleanDateIso || "", cleanDateIso || "", cleanStoreId, ...driverIds]
+    ),
+  ]);
 
-  const loadMap = new Map();
-  (loadRows || []).forEach((r) => {
-    loadMap.set(Number(r.delivery_man_id), {
+  const delivMap = new Map();
+  (delivLoadRows || []).forEach((r) => {
+    delivMap.set(Number(r.drv_id), {
+      openTotal: Number(r.open_total || 0),
+      openOnDate: Number(r.open_on_date || 0),
+    });
+  });
+
+  const pickupMap = new Map();
+  (pickupLoadRows || []).forEach((r) => {
+    pickupMap.set(Number(r.drv_id), {
       openTotal: Number(r.open_total || 0),
       openOnDate: Number(r.open_on_date || 0),
     });
   });
 
   return drivers.map((d) => {
-    const loads = loadMap.get(Number(d.id)) || { openTotal: 0, openOnDate: 0 };
+    const dl = delivMap.get(Number(d.id)) || { openTotal: 0, openOnDate: 0 };
+    const pl = pickupMap.get(Number(d.id)) || { openTotal: 0, openOnDate: 0 };
     return {
       ...d,
       id: Number(d.id),
       store_id: Number(d.store_id),
       admin_id: d.admin_id ? Number(d.admin_id) : null,
-      openDeliveryCount: loads.openTotal,
-      dateDeliveryCount: loads.openOnDate,
+      openDeliveryCount: dl.openTotal,
+      dateDeliveryCount: dl.openOnDate,
+      openPickupCount: pl.openTotal,
+      datePickupCount: pl.openOnDate,
+      openTotalCount: dl.openTotal + pl.openTotal,
+      dateTotalCount: dl.openOnDate + pl.openOnDate,
       availabilityMeta: getAvailabilityMeta(d.availability_status),
       serviceZipList: parseDriverServiceZipcodes(d.service_zipcodes),
       profilePhotoUrl: d.profile_photo ? `/uploads/${d.profile_photo}` : "",
@@ -264,16 +313,18 @@ async function loadActiveStoreDriversWithLoad({ storeId, deliveryDateIso = "", t
 }
 
 /**
- * Finds the best active delivery man for a store matching the customer's zip code.
+ * Finds the best active driver for a store matching the customer's zip code (for either 'pickup' or 'delivery').
  * Ranking:
  *   1. Availability: 'available' before 'on_route' (skips 'off_duty' & 'on_leave')
  *   2. Match tier: primary `zipcode` match before `service_zipcodes` match
- *   3. Fewest open deliveries on the confirmed delivery date (fallback: fewest open deliveries overall)
+ *   3. Fewest combined open route stops on the target date (fallback: fewest open stops overall)
  *   4. Lowest driver ID (deterministic)
  */
-async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = "", txConn = null }) {
+async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = "", targetDateIso = "", leg = "delivery", txConn = null }) {
   const cleanZip = String(zipcode || "").trim();
   const cleanStoreId = parseInt(storeId, 10) || 0;
+  const effectiveDateIso = targetDateIso || deliveryDateIso || "";
+  const legLabel = leg === "pickup" ? "pick-up" : "delivery";
 
   if (cleanStoreId <= 0) {
     return {
@@ -292,13 +343,13 @@ async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = ""
       matchType: null,
       matchedZipcode: null,
       candidates: [],
-      reason: "Customer delivery address has no zip code on file.",
+      reason: `Customer ${legLabel} address has no zip code on file.`,
     };
   }
 
   const allActive = await loadActiveStoreDriversWithLoad({
     storeId: cleanStoreId,
-    deliveryDateIso,
+    targetDateIso: effectiveDateIso,
     txConn,
   });
 
@@ -309,7 +360,7 @@ async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = ""
       matchType: null,
       matchedZipcode: cleanZip,
       candidates: [],
-      reason: "No active delivery men are registered for this store.",
+      reason: "No active drivers are registered for this store.",
     };
   }
 
@@ -338,7 +389,7 @@ async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = ""
     const reason =
       matchedAnyAvailability.length > 0
         ? `Found ${matchedAnyAvailability.length} driver(s) covering ZIP ${cleanZip}, but none are currently Available or On Route.`
-        : `No active delivery man matches ZIP code ${cleanZip}.`;
+        : `No active driver matches ZIP code ${cleanZip}.`;
     return {
       matched: false,
       driver: null,
@@ -352,10 +403,10 @@ async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = ""
   eligibleCandidates.sort((a, b) => {
     if (a.availRank !== b.availRank) return a.availRank - b.availRank;
     if (a.matchRank !== b.matchRank) return a.matchRank - b.matchRank;
-    const loadA = deliveryDateIso ? a.dateDeliveryCount : a.openDeliveryCount;
-    const loadB = deliveryDateIso ? b.dateDeliveryCount : b.openDeliveryCount;
+    const loadA = effectiveDateIso ? a.dateTotalCount : a.openTotalCount;
+    const loadB = effectiveDateIso ? b.dateTotalCount : b.openTotalCount;
     if (loadA !== loadB) return loadA - loadB;
-    if (a.openDeliveryCount !== b.openDeliveryCount) return a.openDeliveryCount - b.openDeliveryCount;
+    if (a.openTotalCount !== b.openTotalCount) return a.openTotalCount - b.openTotalCount;
     return a.id - b.id;
   });
 
@@ -374,8 +425,9 @@ async function findBestDeliveryManByZip({ storeId, zipcode, deliveryDateIso = ""
  * Returns all active drivers for a store annotated with zip-code match metadata,
  * separated into `zipMatches` (recommended) and `otherDrivers`.
  */
-async function getStoreDriversWithMatchMeta({ storeId, customerZip = "", deliveryDateIso = "", txConn = null }) {
-  const allActive = await loadActiveStoreDriversWithLoad({ storeId, deliveryDateIso, txConn });
+async function getStoreDriversWithMatchMeta({ storeId, customerZip = "", deliveryDateIso = "", targetDateIso = "", txConn = null }) {
+  const effectiveDateIso = targetDateIso || deliveryDateIso || "";
+  const allActive = await loadActiveStoreDriversWithLoad({ storeId, targetDateIso: effectiveDateIso, txConn });
   const zipMatches = [];
   const otherDrivers = [];
 
@@ -401,6 +453,10 @@ async function getStoreDriversWithMatchMeta({ storeId, customerZip = "", deliver
       profilePhotoUrl: drv.profilePhotoUrl,
       openDeliveryCount: drv.openDeliveryCount,
       dateDeliveryCount: drv.dateDeliveryCount,
+      openPickupCount: drv.openPickupCount,
+      datePickupCount: drv.datePickupCount,
+      openTotalCount: drv.openTotalCount,
+      dateTotalCount: drv.dateTotalCount,
       isZipMatch: evalRes.matched,
       matchType: evalRes.matchType,
       isAutoEligible: evalRes.matched && isAutoAssignableAvailability(drv.availability_status),
@@ -417,7 +473,7 @@ async function getStoreDriversWithMatchMeta({ storeId, customerZip = "", deliver
     if (avDiff !== 0) return avDiff;
     const mDiff = (a.matchType === "primary" ? 0 : 1) - (b.matchType === "primary" ? 0 : 1);
     if (mDiff !== 0) return mDiff;
-    const loadDiff = (deliveryDateIso ? a.dateDeliveryCount : a.openDeliveryCount) - (deliveryDateIso ? b.dateDeliveryCount : b.openDeliveryCount);
+    const loadDiff = (effectiveDateIso ? a.dateTotalCount : a.openTotalCount) - (effectiveDateIso ? b.dateTotalCount : b.openTotalCount);
     if (loadDiff !== 0) return loadDiff;
     return a.id - b.id;
   });
@@ -432,6 +488,42 @@ async function getStoreDriversWithMatchMeta({ storeId, customerZip = "", deliver
     zipMatches,
     otherDrivers,
     allDrivers: [...zipMatches, ...otherDrivers],
+  };
+}
+
+/**
+ * Atomically updates `tbl_order` pick-up driver assignment columns (independent of delivery_man_id).
+ * Passing `driverId = null` unassigns the pick-up driver.
+ */
+async function assignPickupDriverToOrder({
+  orderId,
+  driverId = null,
+  mode = "manual",
+  assignedById = null,
+  txConn = null,
+}) {
+  const cleanOrderId = parseInt(orderId, 10) || 0;
+  if (cleanOrderId <= 0) throw new Error("Invalid orderId for pick-up assignment.");
+
+  const cleanDriverId = driverId ? parseInt(driverId, 10) || null : null;
+  const cleanMode = cleanDriverId ? (mode === "auto_zip" ? "auto_zip" : "manual") : null;
+  const cleanAssignedBy = assignedById ? parseInt(assignedById, 10) || null : null;
+
+  await queryRunner(
+    txConn,
+    `UPDATE tbl_order
+     SET pickup_man_id = ?,
+         pickup_assigned_at = ${cleanDriverId ? "CURRENT_TIMESTAMP" : "NULL"},
+         pickup_assigned_by = ?,
+         pickup_assignment_mode = ?
+     WHERE id = ?`,
+    [cleanDriverId, cleanDriverId ? cleanAssignedBy : null, cleanMode, cleanOrderId]
+  );
+
+  return {
+    orderId: cleanOrderId,
+    pickupManId: cleanDriverId,
+    mode: cleanDriverId ? cleanMode : "unassigned",
   };
 }
 
@@ -561,9 +653,10 @@ async function resolveDeliveryAssignmentScope(req, action = "read", { lightweigh
     };
   }
 
-  // Check if current staff user is a linked Delivery Man
+  // Check if current staff user is a linked Driver
   const dmPerm = String(roll.delivery_men || "");
   const drPerm = String(roll.delivery_requests || "");
+  const prPerm = String(roll.pickup_requests || "");
   const isStoreOwner = Boolean(accessdata.isstore === true || String(topbar.is_staff) === "0");
 
   let linkedDriver = null;
@@ -583,14 +676,14 @@ async function resolveDeliveryAssignmentScope(req, action = "read", { lightweigh
   const hasManagerDispatchPerm =
     isStoreOwner || dmPerm.includes("edit") || dmPerm.includes("write");
 
-  // Linked Delivery Man without manager permissions -> read-only My Assigned Deliveries view
+  // Linked Driver without manager permissions -> read-only My Assigned Pick-ups & Deliveries view
   if (linkedDriver && !hasManagerDispatchPerm) {
     if (action === "assign") {
       return {
         authorized: false,
         status: 403,
         accessdata,
-        message: "Delivery men have read-only access to their assigned deliveries.",
+        message: "Drivers have read-only access to their assigned pick-ups and deliveries.",
       };
     }
     return {
@@ -608,9 +701,9 @@ async function resolveDeliveryAssignmentScope(req, action = "read", { lightweigh
     };
   }
 
-  const canRead = Boolean(isStoreOwner || drPerm.includes("read") || dmPerm.includes("read"));
+  const canRead = Boolean(isStoreOwner || prPerm.includes("read") || drPerm.includes("read") || dmPerm.includes("read"));
   const canAssign = Boolean(
-    isStoreOwner || drPerm.includes("edit") || dmPerm.includes("edit") || dmPerm.includes("write")
+    isStoreOwner || prPerm.includes("edit") || drPerm.includes("edit") || dmPerm.includes("edit") || dmPerm.includes("write")
   );
 
   if (action === "assign" && !canAssign) {
@@ -618,7 +711,7 @@ async function resolveDeliveryAssignmentScope(req, action = "read", { lightweigh
       authorized: false,
       status: 403,
       accessdata,
-      message: "You do not have permission to assign order deliveries.",
+      message: "You do not have permission to assign pick-ups or deliveries.",
     };
   }
   if (!canRead) {
@@ -626,7 +719,7 @@ async function resolveDeliveryAssignmentScope(req, action = "read", { lightweigh
       authorized: false,
       status: 403,
       accessdata,
-      message: "You are not authorized to view Order Delivery Assignments.",
+      message: "You are not authorized to view Route Assignments.",
     };
   }
 
@@ -655,7 +748,9 @@ module.exports = {
   isAutoAssignableAvailability,
   loadActiveStoreDriversWithLoad,
   findBestDeliveryManByZip,
+  findBestDriverByZip: findBestDeliveryManByZip,
   getStoreDriversWithMatchMeta,
   assignDeliveryManToOrder,
+  assignPickupDriverToOrder,
   resolveDeliveryAssignmentScope,
 };

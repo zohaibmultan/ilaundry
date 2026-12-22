@@ -1251,7 +1251,7 @@
 
                                 <div class="form-group">
                                   <div class="d-flex align-items-center ">
-                                    <label class="form-label col-2"><strong><%= language.Delivery_Men || 'Delivery Men' %></strong></label>
+                                    <label class="form-label col-2"><strong><%= language.Drivers || 'Drivers' %></strong></label>
                                     <% if(rolldata[0]?.delivery_men?.includes('read')){ %>
                                       <div class="form-check col-2 ms-4">
                                           <input class="form-check-input" type="checkbox" id="update_delivery_men_read" name="delivery_men" value="read">
@@ -2194,9 +2194,9 @@
                                   <div class="card-header py-2 px-3 bg-light-subtle d-flex align-items-center justify-content-between border-bottom">
                                       <div class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
                                           <i class="fa fa-id-card text-success"></i>
-                                          <span><%= language.Delivery_Men || 'Delivery Men' %></span>
+                                          <span><%= language.Drivers || 'Drivers' %></span>
                                       </div>
-                                      <div class="form-check form-switch m-0" title="Toggle all Delivery Men permissions">
+                                      <div class="form-check form-switch m-0" title="Toggle all Drivers permissions">
                                           <input class="form-check-input module-toggle-switch" type="checkbox" role="switch" data-module="delivery_men">
                                       </div>
                                   </div>

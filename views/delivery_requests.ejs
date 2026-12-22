@@ -39,7 +39,7 @@
         </div>
 
         <div class="d-flex align-items-center flex-wrap gap-2">
-          <a href="/delivery-men/assign" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
+          <a href="/delivery-men/assign?tab=delivery" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
             <i class="fas fa-user-check"></i>
             <span>Assign Deliveries</span>
           </a>
@@ -286,12 +286,12 @@
           <div class="border rounded-3 p-3 mb-3 bg-light-subtle" id="accept_deliv_driver_panel">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
               <label for="accept_deliv_driver_select" class="form-label fw-semibold mb-0">
-                <i class="fas fa-id-card text-primary me-1"></i>Delivery Man Assignment
+                <i class="fas fa-id-card text-primary me-1"></i>Driver Assignment
               </label>
               <span class="badge bg-secondary-subtle text-secondary border" id="accept_deliv_zip_badge">ZIP: Checking...</span>
             </div>
             <div id="accept_deliv_driver_preview" class="small text-muted mb-2">
-              <span class="spinner-border spinner-border-sm me-1"></span>Checking matching delivery men by zip code...
+              <span class="spinner-border spinner-border-sm me-1"></span>Checking matching drivers by zip code...
             </div>
             <select class="form-select form-select-sm" id="accept_deliv_driver_select" name="delivery_man_id">
               <option value="auto" selected>Auto-Match by Zip Code (Recommended)</option>
@@ -305,7 +305,7 @@
 
           <div class="alert alert-success py-2 px-3 fs-12 mb-3">
             <i class="fas fa-bell me-1"></i>
-            Confirming updates the order's <strong>Delivery Schedule</strong>, auto-assigns a matching <strong>Delivery Man by Zip Code</strong>, syncs the <strong>Route Calendar</strong>, and sends <strong>Email, SMS &amp; WhatsApp</strong> notifications.
+            Confirming updates the order's <strong>Delivery Schedule</strong>, auto-assigns a matching <strong>Driver by Zip Code</strong>, syncs the <strong>Route Calendar</strong>, and sends <strong>Email, SMS &amp; WhatsApp</strong> notifications.
           </div>
 
           <div class="form-check">
@@ -938,7 +938,7 @@
         if (!row || !row.id) return;
         var seq = ++driverPreviewSeq;
         $('#accept_deliv_zip_badge').text('ZIP: Checking...');
-        $('#accept_deliv_driver_preview').html('<span class="spinner-border spinner-border-sm me-1"></span>Checking matching delivery men by zip code...');
+        $('#accept_deliv_driver_preview').html('<span class="spinner-border spinner-border-sm me-1"></span>Checking matching drivers by zip code...');
 
         $.ajax({
           url: '/order/delivery-requests/' + encodeURIComponent(row.id) + '/driver-preview',
@@ -950,7 +950,7 @@
           success: function (res) {
             if (seq !== driverPreviewSeq) return;
             if (!res || !res.success) {
-              $('#accept_deliv_driver_preview').html('<span class="text-muted">Could not check delivery men right now.</span>');
+              $('#accept_deliv_driver_preview').html('<span class="text-muted">Could not check drivers right now.</span>');
               return;
             }
             var zipText = res.resolvedZip ? ('ZIP ' + res.resolvedZip) : 'No ZIP found';
@@ -972,7 +972,7 @@
             } else {
               $('#accept_deliv_driver_preview').html(
                 '<div class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>' +
-                escHtml(am.reason || 'No active delivery man matches this zip code. You can select one below or assign later.') +
+                escHtml(am.reason || 'No active driver matches this zip code. You can select one below or assign later.') +
                 '</div>'
               );
             }
@@ -1130,7 +1130,7 @@
               var drvHtml =
                 '<div class="border border-primary rounded-3 p-3 bg-primary-subtle">' +
                   '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">' +
-                    '<span class="fw-bold text-primary"><i class="fas fa-id-card me-1"></i>Assigned Delivery Man: ' + escHtml(drv.full_name) + '</span>' +
+                    '<span class="fw-bold text-primary"><i class="fas fa-id-card me-1"></i>Assigned Driver: ' + escHtml(drv.full_name) + '</span>' +
                     '<span class="badge bg-primary text-white">' + escHtml(drvMode) + '</span>' +
                   '</div>' +
                   '<div class="small text-muted">' +
@@ -1144,9 +1144,9 @@
               var unHtml =
                 '<div class="alert alert-warning py-2 px-3 small mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">' +
                   '<div><i class="fas fa-exclamation-triangle me-1"></i><strong>Unassigned:</strong> ' +
-                    escHtml(da.reason || 'No active delivery man matched this zip code.') +
+                    escHtml(da.reason || 'No active driver matched this zip code.') +
                   '</div>' +
-                  '<a href="/delivery-men/assign?order_id=' + escHtml(res.orderId) + '" class="btn btn-xs btn-warning fw-semibold">' +
+                  '<a href="/delivery-men/assign?tab=delivery&order_id=' + escHtml(res.orderId) + '" class="btn btn-xs btn-warning fw-semibold">' +
                     '<i class="fas fa-user-plus me-1"></i>Assign Manually' +
                   '</a>' +
                 '</div>';

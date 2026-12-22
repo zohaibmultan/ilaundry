@@ -6,7 +6,7 @@
 </head>
 
 <body>
-  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof mode !== 'undefined' && mode === 'edit') ? 'Edit Delivery Man' : 'Add Delivery Man' }) -%>
+  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof mode !== 'undefined' && mode === 'edit') ? 'Edit Driver' : 'Add Driver' }) -%>
 
   <%
     const safeLang = (typeof language !== 'undefined' && language) ? language : {};
@@ -37,7 +37,7 @@
           <div>
             <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
               <h2 class="settings-card-title fs-4 mb-0">
-                <%= isEditMode ? 'Edit Delivery Man' : 'Add Delivery Man' %>
+                <%= isEditMode ? 'Edit Driver' : 'Add Driver' %>
               </h2>
               <% if (isEditMode && d.full_name) { %>
               <span class="badge bg-primary-subtle text-primary rounded-pill fs-12">
@@ -56,7 +56,7 @@
         <div class="d-flex align-items-center gap-2">
           <a href="/delivery-men" class="btn btn-sm btn-outline-secondary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
             <i class="fa fa-arrow-left"></i>
-            <span>Back to Delivery Men</span>
+            <span>Back to Drivers</span>
           </a>
         </div>
       </div>
@@ -575,7 +575,7 @@
               <div class="alert alert-info py-2 px-3 small d-flex align-items-start gap-2 mb-3">
                 <i class="fas fa-info-circle mt-1 flex-shrink-0"></i>
                 <div>
-                  This delivery man is automatically linked to a store-scoped <strong>Route Driver / Dispatcher</strong> login account (Route Calendar, Pick-ups, Deliveries, Orders, Racks, and Customers). Drivers sign in using their <strong>username</strong> and password.
+                  This driver is automatically linked to a store-scoped <strong>Route Driver / Dispatcher</strong> login account (Route Calendar, Pick-ups, Delivery Board, Orders, Racks, and Customers). Drivers sign in using their <strong>username</strong> and password.
                 </div>
               </div>
 
@@ -663,7 +663,7 @@
                   <div class="settings-toggle-row d-flex align-items-center justify-content-between gap-3 p-3 rounded-3 border">
                     <div>
                       <label class="form-check-label fw-bold mb-0 d-block" for="dm_status_toggle">
-                        Active Delivery Man Account
+                        Active Driver Account
                       </label>
                       <small class="text-muted">When inactive, this driver cannot sign in and will be hidden from active route assignments.</small>
                     </div>
@@ -683,7 +683,7 @@
           <div class="d-flex align-items-center gap-2">
             <span class="badge bg-primary-subtle text-primary d-none d-md-inline-flex align-items-center gap-1">
               <i class="fas fa-id-card"></i>
-              <span><%= isEditMode ? ('Editing Driver #' + Number(d.id || 0)) : 'New Delivery Man' %></span>
+              <span><%= isEditMode ? ('Editing Driver #' + Number(d.id || 0)) : 'New Driver' %></span>
             </span>
             <small class="text-muted d-none d-sm-inline">Fields marked with <span class="text-danger">*</span> are required.</small>
           </div>
@@ -692,7 +692,7 @@
               <i class="fa fa-times me-1"></i>Cancel
             </a>
             <button type="submit" id="btnSaveDeliveryMan" class="btn btn-primary px-4 fw-semibold">
-              <i class="fa fa-save me-2"></i><%= isEditMode ? 'Save Changes' : 'Create Delivery Man' %>
+              <i class="fa fa-save me-2"></i><%= isEditMode ? 'Save Changes' : 'Create Driver' %>
             </button>
           </div>
         </div>

@@ -39,6 +39,10 @@
         </div>
 
         <div class="d-flex align-items-center flex-wrap gap-2">
+          <a href="/delivery-men/assign?tab=pickup" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
+            <i class="fas fa-user-check"></i>
+            <span>Assign Pickups</span>
+          </a>
           <a href="/order/list" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
             <i class="fas fa-receipt"></i>
             <span>Active Orders</span>
@@ -263,6 +267,22 @@
             </div>
           </div>
 
+          <!-- Auto-Assign Pick-up Driver Preview & Optional Override -->
+          <div class="border rounded-3 p-3 mb-3 bg-light-subtle" id="accept_pickup_driver_panel">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <label for="accept_pickup_driver_select" class="form-label fw-semibold mb-0">
+                <i class="fas fa-id-card text-primary me-1"></i>Pick-up Driver Assignment
+              </label>
+              <span class="badge bg-secondary-subtle text-secondary border" id="accept_pickup_zip_badge">ZIP: Checking...</span>
+            </div>
+            <div id="accept_pickup_driver_preview" class="small text-muted mb-2">
+              <span class="spinner-border spinner-border-sm me-1"></span>Checking matching drivers by zip code...
+            </div>
+            <select class="form-select form-select-sm" id="accept_pickup_driver_select" name="pickup_man_id">
+              <option value="auto" selected>Auto-Match by Zip Code (Recommended)</option>
+            </select>
+          </div>
+
           <div class="mb-3">
             <label for="accept_pickup_note" class="form-label fw-semibold">Notes / Driver Instructions</label>
             <textarea class="form-control" id="accept_pickup_note" name="note" rows="2" maxlength="240" placeholder="Optional dispatch note or customer instructions..."></textarea>
@@ -270,7 +290,7 @@
 
           <div class="alert alert-success py-2 px-3 fs-12 mb-3">
             <i class="fas fa-bell me-1"></i>
-            Accepting moves this request to <strong>Active Orders</strong>, adds it to the <strong>Route Calendar</strong>, and automatically sends <strong>Email, SMS &amp; WhatsApp (Open-WA)</strong> notifications to the customer.
+            Accepting moves this request to <strong>Active Orders</strong>, auto-assigns a matching <strong>Driver by Zip Code</strong>, adds it to the <strong>Route Calendar</strong>, and sends <strong>Email, SMS &amp; WhatsApp (Open-WA)</strong> notifications.
           </div>
 
           <div class="form-check">
@@ -304,6 +324,9 @@
 
         <div class="modal-body p-4">
           <p class="server-dt-primary-text mb-3" id="accepted_sum_headline"></p>
+
+          <!-- Assigned Pick-up Driver Summary -->
+          <div id="accepted_pickup_driver_box" class="mb-3 d-none"></div>
 
           <div class="d-flex flex-column gap-2 mb-3" id="accepted_notif_status_list"></div>
 
@@ -382,6 +405,8 @@
       var activeDayGroupByDow = {};
       var selectedScheduleDow = null;
       var activeScheduleLoadSeq = 0;
+      var activePickupAcceptRow = null;
+      var pickupDriverPreviewSeq = 0;
 
       function escHtml(str) {
         return String(str === undefined || str === null ? '' : str)
@@ -419,7 +444,7 @@
             };
           },
           onDraw: function (settings) {
-            if (settings && settings.json && settings.json.recordsTotal !== undefined) {
+            if (settings && settings.json && !settings.json.error && settings.json.recordsTotal !== undefined) {
               updateSubmittedCounters(settings.json.recordsTotal);
             }
           },
@@ -546,6 +571,9 @@
         $('#accept_schedule_prompt').addClass('d-none');
         $('#accept_calculated_preview').removeClass('d-none');
         $('#btnConfirmAcceptPickup').prop('disabled', false);
+        if (activePickupAcceptRow && occ.isoDate) {
+          loadDriverPreviewForPickupAccept(activePickupAcceptRow, occ.isoDate);
+        }
       }
 
       function buildScheduleDaysFallback(schedules) {
@@ -799,9 +827,103 @@
         }
       });
 
+      function loadDriverPreviewForPickupAccept(row, pickupDateOverride) {
+        if (!row || !row.id) return;
+        var seq = ++pickupDriverPreviewSeq;
+        $('#accept_pickup_zip_badge').text('ZIP: Checking...');
+        $('#accept_pickup_driver_preview').html('<span class="spinner-border spinner-border-sm me-1"></span>Checking matching drivers by zip code...');
+
+        $.ajax({
+          url: '/order/pickup-requests/' + encodeURIComponent(row.id) + '/driver-preview',
+          type: 'GET',
+          data: {
+            pickup_date: pickupDateOverride || $('#accept_pickup_date').val() || row.pickupDateIso || ''
+          },
+          success: function (res) {
+            if (seq !== pickupDriverPreviewSeq) return;
+            if (!res || !res.success) {
+              $('#accept_pickup_driver_preview').html('<span class="text-muted">Could not check drivers right now.</span>');
+              return;
+            }
+            var zipText = res.resolvedZip ? ('ZIP ' + res.resolvedZip) : 'No ZIP found';
+            $('#accept_pickup_zip_badge')
+              .text(zipText)
+              .toggleClass('bg-primary-subtle text-primary', Boolean(res.resolvedZip))
+              .toggleClass('bg-warning-subtle text-warning', !res.resolvedZip);
+
+            var am = res.autoMatch || {};
+            if (am.matched && am.driver) {
+              var drv = am.driver;
+              var veh = [drv.vehicle_type, drv.vehicle_number].filter(Boolean).join(' • ');
+              var tier = am.matchType === 'primary' ? 'Primary ZIP match' : 'Service area ZIP match';
+              $('#accept_pickup_driver_preview').html(
+                '<div class="text-success fw-semibold"><i class="fas fa-magic me-1"></i>Auto-Match: ' + escHtml(drv.full_name) +
+                (veh ? (' <span class="text-muted fw-normal">(' + escHtml(veh) + ')</span>') : '') +
+                ' <span class="badge bg-success-subtle text-success border ms-1">' + escHtml(tier) + '</span></div>'
+              );
+            } else {
+              $('#accept_pickup_driver_preview').html(
+                '<div class="text-warning"><i class="fas fa-exclamation-triangle me-1"></i>' +
+                escHtml(am.reason || 'No active driver matches this zip code. You can select one below or assign later.') +
+                '</div>'
+              );
+            }
+
+            var $sel = $('#accept_pickup_driver_select');
+            var prevVal = $sel.val() || 'auto';
+            var opts = '<option value="auto">' +
+              (am.matched && am.driver
+                ? ('Auto-Match by Zip Code → ' + escHtml(am.driver.full_name))
+                : 'Auto-Match by Zip Code (Leave Unassigned if no match)') +
+              '</option>';
+
+            var zipMatches = Array.isArray(res.zipMatches) ? res.zipMatches : [];
+            var otherDrivers = Array.isArray(res.otherDrivers) ? res.otherDrivers : [];
+
+            if (zipMatches.length > 0) {
+              opts += '<optgroup label="Matches ' + escHtml(zipText) + '">';
+              zipMatches.forEach(function (d) {
+                var openCount = Number(d.openTotalCount !== undefined ? d.openTotalCount : (d.openPickupCount || 0));
+                var lbl = d.full_name + ' — ' + (d.availabilityMeta ? d.availabilityMeta.label : d.availability_status) +
+                  ' (' + openCount + ' open)';
+                opts += '<option value="' + Number(d.id) + '">' + escHtml(lbl) + '</option>';
+              });
+              opts += '</optgroup>';
+            }
+            if (otherDrivers.length > 0) {
+              opts += '<optgroup label="Other Active Drivers in Store">';
+              otherDrivers.forEach(function (d) {
+                var lbl = d.full_name + (d.zipcode ? (' [ZIP ' + d.zipcode + ']') : '') +
+                  ' — ' + (d.availabilityMeta ? d.availabilityMeta.label : d.availability_status);
+                opts += '<option value="' + Number(d.id) + '">' + escHtml(lbl) + '</option>';
+              });
+              opts += '</optgroup>';
+            }
+            opts += '<option value="0">Leave Unassigned for Now</option>';
+            $sel.html(opts);
+            if ($sel.find('option[value="' + prevVal + '"]').length) {
+              $sel.val(prevVal);
+            } else {
+              $sel.val('auto');
+            }
+          },
+          error: function () {
+            if (seq !== pickupDriverPreviewSeq) return;
+            $('#accept_pickup_driver_preview').html('<span class="text-muted">Auto-assignment will run on confirm.</span>');
+          }
+        });
+      }
+
+      $('#accept_pickup_date').on('change', function () {
+        if (activePickupAcceptRow) {
+          loadDriverPreviewForPickupAccept(activePickupAcceptRow, $(this).val());
+        }
+      });
+
       function populateAcceptModal(id) {
         var row = rowsById[String(id)];
         if (!row) return;
+        activePickupAcceptRow = row;
 
         $('#accept_req_id').val(row.id);
         $('#accept_req_code').text('#' + (row.order_id || row.id));
@@ -822,10 +944,12 @@
         $('#accept_pickup_date').val(row.pickupDateIso || '');
         $('#accept_pickup_time').val(row.pickupTimeIso || '10:00');
         $('#accept_pickup_note').val(row.note || '');
+        $('#accept_pickup_driver_select').val('auto');
         $('#accept_open_whatsapp').prop('checked', Boolean(row.customer_number));
 
         $('#acceptPickupRequestForm').attr('data-target-url', '/order/pickup-requests/' + encodeURIComponent(row.id) + '/accept');
         loadStoreSchedulesForAccept(row);
+        loadDriverPreviewForPickupAccept(row, row.pickupDateIso || '');
       }
 
       $(document).on('click', '.btn-accept-pickup', function () {
@@ -848,6 +972,7 @@
         $('#accept_req_id').val('');
         $('#accept_pickup_setting_id').val('');
         $('#accept_pickup_week_offset').val('0');
+        activePickupAcceptRow = null;
         activeStoreSchedules = [];
         activeScheduleById = {};
         activeScheduleDays = [];
@@ -885,7 +1010,8 @@
         var payload = {
           pickup_date: pickupDate,
           pickup_time: pickupTime,
-          note: ($('#accept_pickup_note').val() || '').trim()
+          note: ($('#accept_pickup_note').val() || '').trim(),
+          pickup_man_id: $('#accept_pickup_driver_select').val() || 'auto'
         };
         if (mode === 'schedules' && selectedSettingId) {
           payload.pickup_setting_id = selectedSettingId;
@@ -922,6 +1048,45 @@
               'Order #' + (res.orderCode || res.orderId) + ' — ' + confirmedLabel + 'Moved to Active Orders & Route Calendar.'
             );
             $('#accepted_view_order_link').attr('href', '/order/view/' + encodeURIComponent(res.orderId));
+
+            var da = res.driverAssignment || null;
+            var $drvBox = $('#accepted_pickup_driver_box');
+            if (da && da.assigned && da.driver) {
+              var drv = da.driver;
+              var drvMode = da.mode === 'auto_zip'
+                ? ('Auto-Matched by ZIP ' + (da.matchedZipcode || drv.zipcode || ''))
+                : 'Assigned Manually';
+              var drvNotif = da.notifications || {};
+              var drvBadges = '';
+              if (drvNotif.whatsappSent) drvBadges += ' <span class="badge bg-success-subtle text-success border">Driver WA Sent</span>';
+              if (drvNotif.emailSent) drvBadges += ' <span class="badge bg-info-subtle text-info border">Driver Email Sent</span>';
+              var drvHtml =
+                '<div class="border border-primary rounded-3 p-3 bg-primary-subtle">' +
+                  '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">' +
+                    '<span class="fw-bold text-primary"><i class="fas fa-id-card me-1"></i>Assigned Pick-up Driver: ' + escHtml(drv.full_name) + '</span>' +
+                    '<span class="badge bg-primary text-white">' + escHtml(drvMode) + '</span>' +
+                  '</div>' +
+                  '<div class="small text-muted">' +
+                    (drv.mobile_number ? ('<i class="fa fa-phone me-1"></i>' + escHtml(drv.mobile_number)) : '') +
+                    (drv.vehicle_type ? (' &middot; <i class="fas fa-truck me-1"></i>' + escHtml(drv.vehicle_type) + (drv.vehicle_number ? (' (' + escHtml(drv.vehicle_number) + ')') : '')) : '') +
+                  '</div>' +
+                  (drvBadges ? ('<div class="mt-2">' + drvBadges + '</div>') : '') +
+                '</div>';
+              $drvBox.html(drvHtml).removeClass('d-none');
+            } else if (da) {
+              var unHtml =
+                '<div class="alert alert-warning py-2 px-3 small mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">' +
+                  '<div><i class="fas fa-exclamation-triangle me-1"></i><strong>Pick-up Unassigned:</strong> ' +
+                    escHtml(da.reason || 'No active driver matched this zip code.') +
+                  '</div>' +
+                  '<a href="/delivery-men/assign?tab=pickup&order_id=' + escHtml(res.orderId) + '" class="btn btn-xs btn-warning fw-semibold">' +
+                    '<i class="fas fa-user-plus me-1"></i>Assign Manually' +
+                  '</a>' +
+                '</div>';
+              $drvBox.html(unHtml).removeClass('d-none');
+            } else {
+              $drvBox.html('').addClass('d-none');
+            }
 
             var n = res.notifications || {};
             var wa = res.whatsapp || {};

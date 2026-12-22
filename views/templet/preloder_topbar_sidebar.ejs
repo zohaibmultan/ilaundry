@@ -201,8 +201,15 @@
                 </div>
                 <div id="topbar_notif_list" class="widget-media dz-scroll" style="max-height: 340px; overflow-y: auto; overflow-x: hidden;">
                   <% if(accessdata?.notification_data?.length> 0){ %>
-                  <% accessdata.notification_data.forEach((data)=> { %>
-                  <a href="<%= data.order_primary_id ? ('/order/view/' + data.order_primary_id) : '/admin/notification' %>" class="notif-item">
+                  <% accessdata.notification_data.forEach((data)=> {
+                       const nTxtLow = String(data.notification || '').toLowerCase();
+                       let nHref = data.order_primary_id ? ('/order/view/' + data.order_primary_id) : '/admin/notification';
+                       if (accessdata?.logas !== 'custmor') {
+                         if (nTxtLow.includes('new pick-up request')) nHref = '/order/pickup-requests';
+                         else if (nTxtLow.includes('new delivery request')) nHref = '/order/delivery-requests';
+                       }
+                  %>
+                  <a href="<%= nHref %>" class="notif-item" data-notif-id="<%= data.id %>">
                     <div class="bg-primary-subtle text-primary rounded-circle notif-item-icon">
                       <i class="fa fa-bell fs-12"></i>
                     </div>
@@ -419,7 +426,7 @@
           <a href="/order/delivery-requests" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-shipping-fast"></i>
             <span class="nav-text">
-              Deliveries
+              Delivery Board
               <% const pendingDeliveryCnt = Number(accessdata?.submitted_delivery_count || 0); %>
               <span id="sidebar_delivery_requests_badge" class="badge bg-success text-white rounded-pill ms-2 sidebar-nav-badge <%= pendingDeliveryCnt > 0 ? '' : 'd-none' %>"><%= pendingDeliveryCnt %></span>
             </span>
@@ -427,12 +434,12 @@
         </li>
         <% } %>
 
-        <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('read') || accessdata?.roll?.delivery_men?.includes('read'))) { %>
+        <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.pickup_requests?.includes('read') || accessdata?.roll?.delivery_requests?.includes('read') || accessdata?.roll?.delivery_men?.includes('read'))) { %>
         <li>
           <a href="/delivery-men/assign" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-user-check"></i>
             <span class="nav-text">
-              <%= language.Assign_Deliveries || 'Assign Deliveries' %>
+              Assign Pickups &amp; Deliveries
             </span>
           </a>
         </li>
@@ -443,7 +450,7 @@
           <a href="/delivery-men" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-id-card"></i>
             <span class="nav-text">
-              <%= language.Delivery_Men || 'Delivery Men' %>
+              <%= language.Drivers || 'Drivers' %>
             </span>
           </a>
         </li>
@@ -803,12 +810,19 @@
 
   <!--*********** Sidebar end *************-->
   <%
-    const isAdminNotifRecipient = (
-      accessdata?.logas === 'master' ||
-      (accessdata?.logas === 'store' && String(accessdata?.topbardata?.is_staff) === '0')
+    const isAdminNotifRecipient = Boolean(
+      accessdata?.logas !== 'custmor' && (
+        accessdata?.logas === 'master' ||
+        String(accessdata?.topbardata?.is_staff) === '0' ||
+        accessdata?.roll?.pickup_requests?.includes('read') ||
+        accessdata?.roll?.delivery_requests?.includes('read')
+      )
     );
     const adminScopeIsMaster = (accessdata?.logas === 'master');
     const adminScopeStoreId = String(accessdata?.topbardata?.store_ID || '');
+    const initLatestNotifId = (accessdata?.notification_data && accessdata.notification_data.length > 0)
+      ? Math.max.apply(null, accessdata.notification_data.map(function (n) { return Number(n.id) || 0; }))
+      : 0;
   %>
   <% if (isAdminNotifRecipient) { %>
   <script>
@@ -818,6 +832,21 @@
 
       var isMasterAdmin = <%= adminScopeIsMaster ? 'true' : 'false' %>;
       var currentAdminStoreId = "<%= adminScopeStoreId %>";
+      var lastSeenNotifId = <%= initLatestNotifId %>;
+      var lastPickupCount = <%= Number(accessdata?.submitted_pickup_count || 0) %>;
+      var lastDeliveryCount = <%= Number(accessdata?.submitted_delivery_count || 0) %>;
+      var seenAlertKeys = {};
+      var pollTimer = null;
+
+      function rememberAlertKey(key) {
+        if (!key) return false;
+        var now = Date.now();
+        if (seenAlertKeys[key] && (now - seenAlertKeys[key]) < 60000) {
+          return true; // already alerted recently
+        }
+        seenAlertKeys[key] = now;
+        return false;
+      }
 
       function playRouteOrderAlertSound() {
         try {
@@ -866,7 +895,145 @@
           .replace(/'/g, '&#039;');
       }
 
+      function setBadgeCount(elId, count, suffix) {
+        var el = document.getElementById(elId);
+        if (!el) return;
+        var c = Math.max(0, parseInt(count, 10) || 0);
+        if (suffix) {
+          el.textContent = c + ' ' + suffix;
+        } else {
+          el.textContent = String(c);
+          if (c > 0) el.classList.remove('d-none');
+          else el.classList.add('d-none');
+        }
+      }
+
+      function reloadTableIfPresent(selector) {
+        if (window.jQuery && jQuery.fn && jQuery.fn.DataTable && jQuery(selector).length) {
+          try {
+            jQuery(selector).DataTable().ajax.reload(null, false);
+          } catch (dtErr) {}
+        }
+      }
+
+      function prependTopbarNotification(targetUrl, notifText, dateText, notifId) {
+        var dotEl = document.getElementById('topbar_notif_dot');
+        if (dotEl) dotEl.classList.remove('d-none');
+
+        var listEl = document.getElementById('topbar_notif_list');
+        if (listEl && notifId && listEl.querySelector('[data-notif-id="' + notifId + '"]')) {
+          return;
+        }
+
+        var countEl = document.getElementById('topbar_notif_count');
+        if (countEl) {
+          var cur = parseInt(countEl.textContent, 10) || 0;
+          countEl.textContent = String(cur + 1);
+        }
+
+        var emptyEl = document.getElementById('topbar_notif_empty');
+        if (emptyEl && emptyEl.parentNode) {
+          emptyEl.parentNode.removeChild(emptyEl);
+        }
+
+        if (listEl) {
+          var idAttr = notifId ? (' data-notif-id="' + escapeHtmlStr(notifId) + '"') : '';
+          var itemHtml =
+            '<a href="' + escapeHtmlStr(targetUrl) + '" class="notif-item"' + idAttr + '>' +
+            '<div class="bg-primary-subtle text-primary rounded-circle notif-item-icon">' +
+            '<i class="fa fa-bell fs-12"></i>' +
+            '</div>' +
+            '<div class="notif-item-body">' +
+            '<div class="notif-item-text">' + escapeHtmlStr(notifText) + '</div>' +
+            '<div class="notif-item-time">' +
+            '<i class="fa fa-clock fs-10"></i>' +
+            '<span>' + escapeHtmlStr(dateText) + '</span>' +
+            '</div>' +
+            '</div>' +
+            '</a>';
+          listEl.insertAdjacentHTML('afterbegin', itemHtml);
+        }
+      }
+
+      function showRouteToast(title, bodyMsg, targetUrl) {
+        if (typeof toastr === 'undefined') return;
+        toastr.info(bodyMsg, title, {
+          timeOut: 9000,
+          extendedTimeOut: 4000,
+          closeButton: true,
+          progressBar: true,
+          onclick: function() {
+            window.location.href = targetUrl;
+          }
+        });
+      }
+
+      function pollAdminLiveAlerts() {
+        if (document.hidden) return;
+        fetch('/order/live-alerts/poll?initialized=1&since_notif_id=' + encodeURIComponent(lastSeenNotifId), {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        })
+          .then(function(resp) { return resp.ok ? resp.json() : null; })
+          .then(function(res) {
+            if (!res || !res.success) return;
+
+            var nextPickup = Number(res.submittedPickupCount || 0);
+            var nextDelivery = Number(res.submittedDeliveryCount || 0);
+
+            // Keep sidebar and header badges strictly synced to live DB counts
+            setBadgeCount('sidebar_pickup_requests_badge', nextPickup);
+            setBadgeCount('pickup_requests_total_badge', nextPickup, 'Submitted');
+            setBadgeCount('sidebar_delivery_requests_badge', nextDelivery);
+            setBadgeCount('delivery_requests_total_badge', nextDelivery, 'Pending');
+
+            if (nextPickup !== lastPickupCount) {
+              reloadTableIfPresent('#pickupRequestsTable');
+              reloadTableIfPresent('#server_order_table');
+            }
+            if (nextDelivery !== lastDeliveryCount) {
+              reloadTableIfPresent('#deliveryRequestsTable');
+              reloadTableIfPresent('#server_order_table');
+            }
+            lastPickupCount = nextPickup;
+            lastDeliveryCount = nextDelivery;
+
+            if (res.latestNotifId && Number(res.latestNotifId) > lastSeenNotifId) {
+              var newList = Array.isArray(res.newNotifications) ? res.newNotifications : [];
+              var hadUnseenAlert = false;
+              newList.forEach(function(n) {
+                var dedupeKey = (n.kind || 'order') + ':' + String(n.invoice || n.id);
+                prependTopbarNotification(n.target_url || '/admin/notification', n.notification || 'New notification', n.date || '', n.id);
+                if (!rememberAlertKey(dedupeKey)) {
+                  hadUnseenAlert = true;
+                  var title = n.kind === 'pickup_request'
+                    ? ('📦 New Pick-up Request #' + (n.invoice || ''))
+                    : (n.kind === 'delivery_request'
+                      ? ('🚚 New Delivery Request #' + (n.invoice || ''))
+                      : ('🔔 Order Notification #' + (n.invoice || '')));
+                  showRouteToast(title, n.notification || '', n.target_url || '/admin/notification');
+                }
+              });
+              if (hadUnseenAlert) {
+                playRouteOrderAlertSound();
+                reloadTableIfPresent('#server_notification_table');
+              }
+              lastSeenNotifId = Number(res.latestNotifId);
+            }
+          })
+          .catch(function() {});
+      }
+
       function startAdminRouteOrderStream() {
+        // Start lightweight DB poller (works reliably behind LiteSpeed/cPanel multi-worker proxies)
+        if (!pollTimer) {
+          pollTimer = setInterval(pollAdminLiveAlerts, 10000);
+          document.addEventListener('visibilitychange', function() {
+            if (!document.hidden) pollAdminLiveAlerts();
+          });
+        }
+
         if (!window.EventSource) return;
         var sse = new EventSource('/order/calendar/stream');
 
@@ -880,149 +1047,72 @@
             }
 
             if (data.is_pickup_request_accepted || data.is_pickup_request_rejected) {
-              var prBadge = document.getElementById('sidebar_pickup_requests_badge');
-              if (prBadge) {
-                var nextVal = Math.max(0, (parseInt(prBadge.textContent, 10) || 0) - 1);
-                prBadge.textContent = String(nextVal);
-                if (nextVal <= 0) prBadge.classList.add('d-none');
-              }
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#pickupRequestsTable').length) {
-                try {
-                  jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#server_order_table').length) {
-                try {
-                  jQuery('#server_order_table').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
+              lastPickupCount = Math.max(0, lastPickupCount - 1);
+              setBadgeCount('sidebar_pickup_requests_badge', lastPickupCount);
+              setBadgeCount('pickup_requests_total_badge', lastPickupCount, 'Submitted');
+              reloadTableIfPresent('#pickupRequestsTable');
+              reloadTableIfPresent('#server_order_table');
               return;
             }
 
             if (data.is_delivery_request_accepted || data.is_delivery_request_rejected || data.is_delivery_request_cancelled) {
-              var drBadge = document.getElementById('sidebar_delivery_requests_badge');
-              if (drBadge) {
-                var nextDrVal = Math.max(0, (parseInt(drBadge.textContent, 10) || 0) - 1);
-                drBadge.textContent = String(nextDrVal);
-                if (nextDrVal <= 0) drBadge.classList.add('d-none');
-              }
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#deliveryRequestsTable').length) {
-                try {
-                  jQuery('#deliveryRequestsTable').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#server_order_table').length) {
-                try {
-                  jQuery('#server_order_table').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
+              lastDeliveryCount = Math.max(0, lastDeliveryCount - 1);
+              setBadgeCount('sidebar_delivery_requests_badge', lastDeliveryCount);
+              setBadgeCount('delivery_requests_total_badge', lastDeliveryCount, 'Pending');
+              reloadTableIfPresent('#deliveryRequestsTable');
+              reloadTableIfPresent('#server_order_table');
               return;
             }
 
             if (data.is_delivery_request_updated) {
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#deliveryRequestsTable').length) {
-                try {
-                  jQuery('#deliveryRequestsTable').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
+              reloadTableIfPresent('#deliveryRequestsTable');
               return;
             }
 
             if ((data.action !== 'order_created' && !data.is_delivery_request_submitted) || !data.is_route_order_alert) return;
 
-            playRouteOrderAlertSound();
+            var alertKind = data.is_pickup_request_submitted
+              ? 'pickup_request'
+              : (data.is_delivery_request_submitted ? 'delivery_request' : 'order');
+            var sseDedupeKey = alertKind + ':' + String(data.order_code || data.order_id || '');
+            var alreadyAlerted = rememberAlertKey(sseDedupeKey);
 
             if (data.is_pickup_request_submitted) {
-              var subBadge = document.getElementById('sidebar_pickup_requests_badge');
-              if (subBadge) {
-                var incVal = (parseInt(subBadge.textContent, 10) || 0) + 1;
-                subBadge.textContent = String(incVal);
-                subBadge.classList.remove('d-none');
-              }
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#pickupRequestsTable').length) {
-                try {
-                  jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
+              lastPickupCount = lastPickupCount + 1;
+              setBadgeCount('sidebar_pickup_requests_badge', lastPickupCount);
+              setBadgeCount('pickup_requests_total_badge', lastPickupCount, 'Submitted');
+              reloadTableIfPresent('#pickupRequestsTable');
             }
 
             if (data.is_delivery_request_submitted) {
-              var drSubBadge = document.getElementById('sidebar_delivery_requests_badge');
-              if (drSubBadge) {
-                var drIncVal = (parseInt(drSubBadge.textContent, 10) || 0) + 1;
-                drSubBadge.textContent = String(drIncVal);
-                drSubBadge.classList.remove('d-none');
-              }
-              if (window.jQuery && jQuery.fn.DataTable && jQuery('#deliveryRequestsTable').length) {
-                try {
-                  jQuery('#deliveryRequestsTable').DataTable().ajax.reload(null, false);
-                } catch (dtErr) {}
-              }
+              lastDeliveryCount = lastDeliveryCount + 1;
+              setBadgeCount('sidebar_delivery_requests_badge', lastDeliveryCount);
+              setBadgeCount('delivery_requests_total_badge', lastDeliveryCount, 'Pending');
+              reloadTableIfPresent('#deliveryRequestsTable');
             }
 
             var targetUrl = data.target_url || (data.order_id ? ('/order/view/' + data.order_id) : '/admin/notification');
             var notifText = data.notification_text || ('New Route Order #' + (data.order_code || '') + ' placed');
             var dateText = data.date || new Date().toISOString().slice(0, 10);
 
-            // 1. Update Topbar Notification Bell Live
-            var dotEl = document.getElementById('topbar_notif_dot');
-            if (dotEl) dotEl.classList.remove('d-none');
+            if (!alreadyAlerted) {
+              playRouteOrderAlertSound();
+              prependTopbarNotification(targetUrl, notifText, dateText, null);
+              reloadTableIfPresent('#server_notification_table');
 
-            var countEl = document.getElementById('topbar_notif_count');
-            if (countEl) {
-              var cur = parseInt(countEl.textContent, 10) || 0;
-              countEl.textContent = String(cur + 1);
-            }
-
-            var emptyEl = document.getElementById('topbar_notif_empty');
-            if (emptyEl && emptyEl.parentNode) {
-              emptyEl.parentNode.removeChild(emptyEl);
-            }
-
-            var listEl = document.getElementById('topbar_notif_list');
-            if (listEl) {
-              var itemHtml =
-                '<a href="' + escapeHtmlStr(targetUrl) + '" class="notif-item">' +
-                '<div class="bg-primary-subtle text-primary rounded-circle notif-item-icon">' +
-                '<i class="fa fa-bell fs-12"></i>' +
-                '</div>' +
-                '<div class="notif-item-body">' +
-                '<div class="notif-item-text">' + escapeHtmlStr(notifText) + '</div>' +
-                '<div class="notif-item-time">' +
-                '<i class="fa fa-clock fs-10"></i>' +
-                '<span>' + escapeHtmlStr(dateText) + '</span>' +
-                '</div>' +
-                '</div>' +
-                '</a>';
-              listEl.insertAdjacentHTML('afterbegin', itemHtml);
-            }
-
-            // 2. Refresh notification DataTable if open
-            if (window.jQuery && jQuery.fn.DataTable && jQuery('#server_notification_table').length) {
-              try {
-                jQuery('#server_notification_table').DataTable().ajax.reload(null, false);
-              } catch (dtErr) {}
-            }
-
-            // 3. Trigger Clickable Real-Time Toast
-            if (typeof toastr !== 'undefined') {
-              var title = '🚚 New Route Order #' + (data.order_code || '');
+              var title = data.is_pickup_request_submitted
+                ? ('📦 New Pick-up Request #' + (data.order_code || ''))
+                : (data.is_delivery_request_submitted
+                  ? ('🚚 New Delivery Request #' + (data.order_code || ''))
+                  : ('🚚 New Route Order #' + (data.order_code || '')));
               var bodyMsg =
                 (data.order_type ? ('[' + data.order_type + '] ') : '') +
-                'By ' + (data.placed_by_role || 'Staff/Customer') +
+                'By ' + (data.placed_by_role || 'Customer') +
                 (data.placed_by_name ? (' (' + data.placed_by_name + ')') : '') +
-                ' for ' + (data.customer_name || 'Customer') +
+                (data.customer_name && data.customer_name !== data.placed_by_name ? (' for ' + data.customer_name) : '') +
                 (data.schedule_summary ? (' — ' + data.schedule_summary) : '');
-
-              toastr.info(bodyMsg, title, {
-                timeOut: 9000,
-                extendedTimeOut: 4000,
-                closeButton: true,
-                progressBar: true,
-                onclick: function() {
-                  window.location.href = targetUrl;
-                }
-              });
+              if (!bodyMsg.trim()) bodyMsg = notifText;
+              showRouteToast(title, bodyMsg, targetUrl);
             }
           } catch (err) {
             console.error('Admin route notification stream parse error:', err);

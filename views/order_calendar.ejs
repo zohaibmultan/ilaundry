@@ -35,7 +35,7 @@
               <%= language.Route_Calendar || 'Route Pick-up & Delivery Calendar' %>
             </h3>
             <small class="text-muted">
-              <%= language.Route_Calendar_Subtitle || 'Live dispatch schedule and real-time status management for Route Pick-ups and Deliveries' %>
+              <%= language.Route_Calendar_Subtitle || 'Live dispatch schedule showing admin/staff-confirmed Route Pick-ups and Deliveries' %>
             </small>
           </div>
 
@@ -196,6 +196,9 @@
               <div class="p-2 border rounded-3 bg-light-subtle h-100">
                 <div class="text-muted small fw-bold"><i class="fa fa-box text-warning me-1"></i> Route Pick-up</div>
                 <div class="fw-bold text-dark mt-1" id="modal_pickup_date_val">-</div>
+                <div class="small mt-1 d-none" id="modal_pickup_driver_wrap">
+                  <span class="badge bg-primary-subtle text-primary border border-primary-subtle" id="modal_pickup_driver_badge"></span>
+                </div>
               </div>
             </div>
 
@@ -521,6 +524,14 @@
 
         // Schedules
         $('#modal_pickup_date_val').text(order.formattedPickupDate);
+        if (order.pickupManName) {
+          var pDrvText = 'Driver: ' + order.pickupManName + (order.pickupManPhone ? (' (' + order.pickupManPhone + ')') : '');
+          $('#modal_pickup_driver_badge').text(pDrvText);
+          $('#modal_pickup_driver_wrap').removeClass('d-none');
+        } else {
+          $('#modal_pickup_driver_badge').text('');
+          $('#modal_pickup_driver_wrap').addClass('d-none');
+        }
         $('#modal_ready_date_val').text(order.formattedReadyDate);
         $('#modal_delivery_date_val').text(order.formattedDeliveryDate);
         if (order.deliveryManName) {

@@ -184,6 +184,7 @@ const access = async (user, options = {}) => {
               `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
                FROM tbl_notification
                LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
+               WHERE COALESCE(tbl_notification.notification, '') NOT LIKE 'Your %'
                ORDER BY tbl_notification.id DESC LIMIT 5`
             )
           : logas === "store"

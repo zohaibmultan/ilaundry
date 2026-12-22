@@ -64,18 +64,18 @@
             <span id="cust_deliv_prompt_text">Select a delivery date above to view available time slots.</span>
           </div>
 
-          <div id="cust_deliv_preview" class="border border-success rounded-3 p-3 mt-3 bg-success-subtle d-none">
-            <div class="fw-bold text-success small text-uppercase mb-1">
+          <div id="cust_deliv_preview" class="border border-success border-2 rounded-3 p-3 mt-3 bg-success-subtle shadow-sm d-none">
+            <div class="fw-bold text-success small text-uppercase mb-2">
               <i class="fas fa-calendar-check me-1"></i>Selected Delivery Schedule
             </div>
-            <div class="row g-2">
+            <div class="row g-3">
               <div class="col-12 col-sm-6">
-                <div class="small text-muted">Delivery Date</div>
-                <div class="fw-bold" id="cust_deliv_preview_date">—</div>
+                <div class="small text-muted"><i class="far fa-calendar-alt me-1"></i>Delivery Date</div>
+                <div class="fw-bold fs-4 lh-sm" id="cust_deliv_preview_date">—</div>
               </div>
               <div class="col-12 col-sm-6">
-                <div class="small text-muted">Time Window</div>
-                <div class="fw-bold" id="cust_deliv_preview_window">—</div>
+                <div class="small text-muted"><i class="far fa-clock me-1"></i>Time Window</div>
+                <div class="fw-bold fs-4 lh-sm" id="cust_deliv_preview_window">—</div>
               </div>
             </div>
           </div>
@@ -211,11 +211,11 @@
       $('#cust_deliv_selected_date').val(dateItem.isoDate);
 
       $('.cust-deliv-date-btn')
-        .removeClass('border-success bg-success-subtle shadow-sm')
+        .removeClass('border-success border-2 bg-success-subtle shadow-sm')
         .addClass('bg-light-subtle');
       $('.cust-deliv-date-btn[data-iso-date="' + dateItem.isoDate + '"]')
         .removeClass('bg-light-subtle')
-        .addClass('border-success bg-success-subtle shadow-sm');
+        .addClass('border-success border-2 bg-success-subtle shadow-sm');
 
       $('#cust_deliv_selected_date_heading').text('— ' + dateItem.fullDateLabel);
       var $slotsList = $('#cust_deliv_slots_list');
@@ -225,10 +225,10 @@
       slots.forEach(function (slot) {
         var slotHtml =
           '<div class="col-12 col-sm-6">' +
-            '<label class="d-flex justify-content-between align-items-center gap-2 w-100 border rounded-3 px-3 py-2 bg-light-subtle mb-0 cust-deliv-slot-card" data-slot-id="' + escHtml(slot.id) + '" role="button">' +
-              '<div class="d-flex align-items-center gap-2">' +
+            '<label class="d-flex justify-content-between align-items-center gap-2 w-100 border rounded-3 px-3 py-3 bg-light-subtle mb-0 cust-deliv-slot-card" data-slot-id="' + escHtml(slot.id) + '" role="button">' +
+              '<div class="d-flex align-items-center gap-3">' +
                 '<input class="form-check-input m-0 cust-deliv-slot-radio" type="radio" name="cust_delivery_slot_choice" value="' + escHtml(slot.id) + '">' +
-                '<span class="fw-semibold small"><i class="far fa-clock text-success me-1"></i>' + escHtml(slot.window_label || '') + '</span>' +
+                '<span class="fw-bold fs-6"><i class="far fa-clock text-success me-2"></i>' + escHtml(slot.window_label || '') + '</span>' +
               '</div>' +
             '</label>' +
           '</div>';
@@ -346,18 +346,14 @@
             $datesList.empty();
             upcomingDatesList.slice(0, 12).forEach(function (d) {
               datesByIso[d.isoDate] = d;
-              var badgeCls = d.isToday
-                ? 'badge bg-success text-white'
-                : 'badge bg-primary-subtle text-primary border';
               var slotCountTxt = d.slots.length + ' ' + (d.slots.length === 1 ? 'slot' : 'slots');
+              var todayTag = d.isToday ? ' <span class="badge bg-success text-white ms-1">Today</span>' : '';
               var cardHtml =
-                '<div class="col-6 col-sm-4 col-md-3">' +
-                  '<button type="button" class="btn w-100 text-start border rounded-3 p-2 bg-light-subtle cust-deliv-date-btn" data-iso-date="' + escHtml(d.isoDate) + '">' +
-                    '<div class="d-flex justify-content-between align-items-center gap-1 mb-1">' +
-                      '<span class="fw-bold small">' + escHtml(d.dayName) + '</span>' +
-                      '<span class="badge bg-secondary-subtle text-muted border rounded-pill">' + escHtml(slotCountTxt) + '</span>' +
-                    '</div>' +
-                    '<div><span class="' + badgeCls + '">' + escHtml(d.shortDateBadge) + '</span></div>' +
+                '<div class="col-6 col-md-4 col-lg-3">' +
+                  '<button type="button" class="btn w-100 text-start border rounded-3 px-3 py-3 bg-light-subtle cust-deliv-date-btn" data-iso-date="' + escHtml(d.isoDate) + '">' +
+                    '<div class="text-uppercase text-muted fw-semibold fs-11">' + escHtml(d.dayName) + todayTag + '</div>' +
+                    '<div class="fw-bold fs-5 lh-sm my-1"><i class="far fa-calendar-alt text-success me-2"></i>' + escHtml(d.shortDateBadge) + '</div>' +
+                    '<div><span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">' + escHtml(slotCountTxt) + ' available</span></div>' +
                   '</button>' +
                 '</div>';
               $datesList.append(cardHtml);
@@ -404,11 +400,11 @@
       if (!matchedSlot) return;
 
       $('.cust-deliv-slot-card')
-        .removeClass('border-success bg-success-subtle shadow-sm')
+        .removeClass('border-success border-2 bg-success-subtle shadow-sm')
         .addClass('bg-light-subtle');
       $(this).closest('.cust-deliv-slot-card')
         .removeClass('bg-light-subtle')
-        .addClass('border-success bg-success-subtle shadow-sm');
+        .addClass('border-success border-2 bg-success-subtle shadow-sm');
 
       $('#cust_deliv_setting_id').val(String(matchedSlot.id));
       $('#cust_deliv_preview_date').text(dateItem.fullDateLabel);

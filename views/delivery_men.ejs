@@ -6,7 +6,7 @@
 </head>
 
 <body>
-  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof language !== 'undefined' && language && language.Delivery_Men) ? language.Delivery_Men : 'Delivery Men' }) -%>
+  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof language !== 'undefined' && language && language.Drivers) ? language.Drivers : 'Drivers' }) -%>
 
   <%
     const safeLang = (typeof language !== 'undefined' && language) ? language : {};
@@ -32,7 +32,7 @@
           <div>
             <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
               <h2 class="settings-card-title fs-4 mb-0">
-                <%= safeLang.Delivery_Men || 'Delivery Men' %>
+                <%= safeLang.Drivers || 'Drivers' %>
               </h2>
               <span class="badge bg-success-subtle text-success rounded-pill fs-12" id="dm_active_badge">
                 <%= safeStats.active %> Active
@@ -48,7 +48,7 @@
           <% if (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('read')) { %>
           <a href="/order/delivery-requests" class="btn btn-sm btn-outline-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
             <i class="fas fa-shipping-fast"></i>
-            <span>Deliveries</span>
+            <span>Delivery Board</span>
           </a>
           <% } %>
           <% if (accessdata?.logas === 'master' || accessdata?.roll?.route_calendar?.includes('read')) { %>
@@ -60,7 +60,7 @@
           <% if (allowWrite) { %>
           <a href="/delivery-men/create" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
             <i class="fa fa-plus"></i>
-            <span>Add Delivery Man</span>
+            <span>Add Driver</span>
           </a>
           <% } %>
         </div>
@@ -214,7 +214,7 @@
               <i class="fas fa-id-card"></i>
             </span>
             <div>
-              <h5 class="modal-title fw-bold mb-0" id="deliveryManDetailsModalLabel">Delivery Man Profile</h5>
+              <h5 class="modal-title fw-bold mb-0" id="deliveryManDetailsModalLabel">Driver Profile</h5>
               <small class="text-muted" id="dm_detail_subtitle">Loading driver details...</small>
             </div>
           </div>
@@ -224,7 +224,7 @@
         <div class="modal-body p-4">
           <div id="dm_detail_loading" class="text-center py-5">
             <div class="spinner-border text-primary mb-2" role="status"></div>
-            <div class="text-muted small">Fetching delivery man profile...</div>
+            <div class="text-muted small">Fetching driver profile...</div>
           </div>
 
           <div id="dm_detail_error" class="alert alert-danger d-none mb-0" role="alert"></div>
@@ -366,7 +366,7 @@
 
         <div class="modal-footer border-top">
           <a href="#" id="dm_detail_edit_link" class="btn btn-sm btn-primary d-none">
-            <i class="fas fa-pencil-alt me-1"></i>Edit Delivery Man
+            <i class="fas fa-pencil-alt me-1"></i>Edit Driver
           </a>
           <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">
             <i class="fa fa-times me-1"></i>Close
@@ -396,7 +396,7 @@
               <i class="fas fa-user"></i>
             </span>
             <div>
-              <small class="text-muted d-block">Delivery Man</small>
+              <small class="text-muted d-block">Driver</small>
               <div class="fw-bold" id="reset_dm_driver_name">—</div>
             </div>
           </div>
@@ -462,7 +462,7 @@
               <i class="fa fa-exclamation-triangle fa-2x"></i>
             </div>
           </div>
-          <h5 class="fw-bold mb-2" id="deleteDeliveryManModalLabel">Remove Delivery Man</h5>
+          <h5 class="fw-bold mb-2" id="deleteDeliveryManModalLabel">Remove Driver</h5>
           <p class="text-muted small mb-2">Are you sure you want to remove this delivery driver?</p>
           <p class="fw-bold text-danger mb-1" id="delete_dm_name">—</p>
           <p class="small text-muted mb-3" id="delete_dm_username"></p>
@@ -636,7 +636,7 @@
               'data-id="' + id + '" title="View Details"><i class="fa fa-eye"></i></button>';
 
             if (row.canEdit) {
-              btns += '<a href="/delivery-men/' + id + '/edit" class="btn-dt-action btn-edit" title="Edit Delivery Man">' +
+              btns += '<a href="/delivery-men/' + id + '/edit" class="btn-dt-action btn-edit" title="Edit Driver">' +
                 '<i class="fas fa-pencil-alt"></i></a>';
               btns += '<button type="button" class="btn-dt-action btn-credentials btn-dm-reset-pwd" ' +
                 'data-bs-toggle="modal" data-bs-target="#resetDeliveryManPasswordModal" ' +
@@ -648,7 +648,7 @@
               btns += '<button type="button" class="btn-dt-action btn-delete btn-dm-delete" ' +
                 'data-bs-toggle="modal" data-bs-target="#deleteDeliveryManModal" ' +
                 'data-id="' + id + '" data-name="' + nameEsc + '" data-username="' + userEsc + '" ' +
-                'title="Remove Delivery Man"><i class="fa fa-trash"></i></button>';
+                'title="Remove Driver"><i class="fa fa-trash"></i></button>';
             }
 
             btns += '</div>';
@@ -847,7 +847,7 @@
           error: function (xhr) {
             if (seq !== detailFetchSeq) return;
             $('#dm_detail_loading').addClass('d-none');
-            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to load delivery man profile.';
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to load driver profile.';
             $('#dm_detail_error').text(msg).removeClass('d-none');
           }
         });
@@ -1007,18 +1007,18 @@
               const modalEl = document.getElementById('deleteDeliveryManModal');
               const inst = bootstrap.Modal.getInstance(modalEl);
               if (inst) inst.hide();
-              notifySuccess(res.message || 'Delivery man removed.');
+              notifySuccess(res.message || 'Driver removed.');
               const curTotal = parseInt($('#kpi_dm_total').text(), 10) || 0;
               $('#kpi_dm_total').text(Math.max(0, curTotal - 1));
               if (window.deliveryMenTable) {
                 window.deliveryMenTable.ajax.reload(null, false);
               }
             } else {
-              $err.text((res && res.message) || 'Failed to remove delivery man.').removeClass('d-none');
+              $err.text((res && res.message) || 'Failed to remove driver.').removeClass('d-none');
             }
           },
           error: function (xhr) {
-            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to remove delivery man.';
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to remove driver.';
             $err.text(msg).removeClass('d-none');
             notifyError(msg);
           },

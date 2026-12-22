@@ -287,6 +287,45 @@
                         <% } %>
                       </div>
 
+                      <%
+                        const odPickupDriver = (typeof assignedPickupDriver !== 'undefined' && assignedPickupDriver) ? assignedPickupDriver : null;
+                        const odCanManagePickupDispatch = Boolean(accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.pickup_requests?.includes('edit') || accessdata?.roll?.delivery_men?.includes('edit') || accessdata?.isstore === true));
+                      %>
+                      <% if (hasPickup) { %>
+                      <div class="mb-2 pt-2 border-top">
+                        <% if (odPickupDriver) { %>
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+                          <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-wrap text-start">
+                            <i class="fas fa-id-card me-1"></i>Driver: <strong><%= odPickupDriver.full_name %></strong>
+                            <% if (odPickupDriver.assignment_mode === 'auto_zip') { %>
+                              <span class="ms-1 opacity-75">(Auto ZIP)</span>
+                            <% } %>
+                          </span>
+                          <% if (odCanManagePickupDispatch && String(order.is_picked_up) !== '1' && ![4, 5, 6, 8, 9].includes(Number(order.order_status))) { %>
+                          <a href="/delivery-men/assign?tab=pickup&order_id=<%= order.id %>" class="btn btn-xs btn-outline-primary py-0 px-2">
+                            <i class="fas fa-exchange-alt me-1"></i>Change
+                          </a>
+                          <% } %>
+                        </div>
+                        <% if (odPickupDriver.mobile_number || odPickupDriver.vehicle_type) { %>
+                        <div class="text-muted fs-11 mt-1">
+                          <% if (odPickupDriver.mobile_number) { %><i class="fa fa-phone me-1"></i><%= odPickupDriver.mobile_number %><% } %>
+                          <% if (odPickupDriver.vehicle_type) { %><span class="ms-2"><i class="fas fa-truck me-1"></i><%= odPickupDriver.vehicle_type %><%= odPickupDriver.vehicle_number ? (' (' + odPickupDriver.vehicle_number + ')') : '' %></span><% } %>
+                        </div>
+                        <% } %>
+                        <% } else if (odCanManagePickupDispatch && String(order.is_picked_up) !== '1' && ![4, 5, 6, 8, 9].includes(Number(order.order_status))) { %>
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+                          <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
+                            <i class="fas fa-user-clock me-1"></i>No Driver Assigned
+                          </span>
+                          <a href="/delivery-men/assign?tab=pickup&order_id=<%= order.id %>" class="btn btn-xs btn-outline-primary py-0 px-2">
+                            <i class="fas fa-user-plus me-1"></i>Assign Driver
+                          </a>
+                        </div>
+                        <% } %>
+                      </div>
+                      <% } %>
+
                       <% if (hasPickup && canEditOrder) { %>
                       <div class="pt-2 border-top mt-2">
                         <div class="form-check form-switch mb-0">
@@ -376,7 +415,7 @@
                             <% } %>
                           </span>
                           <% if (odCanManageDispatch && String(order.is_delivered) !== '1') { %>
-                          <a href="/delivery-men/assign?order_id=<%= order.id %>" class="btn btn-xs btn-outline-primary py-0 px-2">
+                          <a href="/delivery-men/assign?tab=delivery&order_id=<%= order.id %>" class="btn btn-xs btn-outline-primary py-0 px-2">
                             <i class="fas fa-exchange-alt me-1"></i>Change
                           </a>
                           <% } %>
@@ -392,7 +431,7 @@
                           <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
                             <i class="fas fa-user-clock me-1"></i>No Driver Assigned
                           </span>
-                          <a href="/delivery-men/assign?order_id=<%= order.id %>" class="btn btn-xs btn-outline-primary py-0 px-2">
+                          <a href="/delivery-men/assign?tab=delivery&order_id=<%= order.id %>" class="btn btn-xs btn-outline-primary py-0 px-2">
                             <i class="fas fa-user-plus me-1"></i>Assign Driver
                           </a>
                         </div>

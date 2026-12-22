@@ -56,8 +56,10 @@ const {
   ensureDeliveryAssignmentSchema,
   extractZipCodeFromAddress,
   findBestDeliveryManByZip,
+  findBestDriverByZip,
   getStoreDriversWithMatchMeta,
   assignDeliveryManToOrder,
+  assignPickupDriverToOrder,
 } = require("../middelwer/deliveryAssignmentHelper");
 
 const {
@@ -108,6 +110,7 @@ const {
   notifyStoreOfNewPickupRequest,
   notifyStoreOfNewDeliveryRequest,
   notifyAssignedDeliveryMan,
+  notifyAssignedPickupDriver,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
   getOrderCommunicationLogs,
@@ -968,6 +971,24 @@ router.get("/view/:id", auth, async (req, res) => {
       }
     }
 
+    let assignedPickupDriver = null;
+    if (order[0].pickup_man_id && Number(order[0].pickup_man_id) > 0) {
+      const pmRows = await mySqlQury(
+        `SELECT id, full_name, mobile_number, whatsapp_number, vehicle_type, vehicle_number, availability_status
+         FROM tbl_delivery_men
+         WHERE id = ? AND delet_flage = 0
+         LIMIT 1`,
+        [Number(order[0].pickup_man_id)]
+      ).catch(() => []);
+      if (pmRows && pmRows[0]) {
+        assignedPickupDriver = {
+          ...pmRows[0],
+          assignment_mode: order[0].pickup_assignment_mode || "manual",
+          assigned_at: order[0].pickup_assigned_at || null,
+        };
+      }
+    }
+
     const deliveryReqMap = await loadLatestDeliveryRequestsByOrderIds([order[0].id]).catch(() => ({}));
     const deliveryRequest = deliveryReqMap[String(order[0].id)] || null;
     const deliveryEligibility = isOrderEligibleForDeliveryRequest(order[0]);
@@ -1005,6 +1026,7 @@ router.get("/view/:id", auth, async (req, res) => {
       storeRacks,
       assignedRacks,
       assignedDeliveryMan,
+      assignedPickupDriver,
       deliveryRequest,
       canRequestDelivery,
       canModifyDeliveryRequest,
@@ -1920,6 +1942,109 @@ router.get("/calendar/stream", optionalAuth, (req, res) => {
   addClient(req, res);
 });
 
+// 1b. Lightweight DB Poll Fallback for Admin/Staff Live Notifications & Sidebar Counters
+// Ensures real-time pickup & delivery alerts work reliably even behind LiteSpeed/cPanel multi-worker proxies.
+router.get("/live-alerts/poll", auth, async (req, res) => {
+  try {
+    if (Number(req.user?.loginas) === 0) {
+      return res.status(403).json({ success: false, message: "Not authorized" });
+    }
+    await ensureDeliveryRequestsSchema();
+    const accessdata = await access(req.user, { lightweight: true });
+    if (!accessdata || accessdata.logas === "custmor" || !accessdata.topbardata) {
+      return res.status(403).json({ success: false, message: "Not authorized" });
+    }
+
+    const isMaster = accessdata.logas === "master";
+    const isMultiBranch = Boolean(isMaster && accessdata.mutibranch);
+    const rawStoreId = isMaster
+      ? (isMultiBranch ? "" : String(accessdata.masterstore?.fromStore || accessdata.topbardata.store_ID || "").trim())
+      : String(accessdata.topbardata.store_ID || "").trim();
+    const isGlobalMaster = isMaster && (isMultiBranch || !rawStoreId || rawStoreId === "0");
+
+    const sinceId = Math.max(0, parseInt(req.query.since_notif_id, 10) || 0);
+
+    const pickupCountSql = isGlobalMaster
+      ? `SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = ${ORDER_STATUS_SUBMITTED}`
+      : `SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = ${ORDER_STATUS_SUBMITTED} AND store_id = ?`;
+    const pickupCountParams = isGlobalMaster ? [] : [rawStoreId];
+
+    const deliveryCountSql = isGlobalMaster
+      ? `SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted'`
+      : `SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted' AND store_id = ?`;
+    const deliveryCountParams = isGlobalMaster ? [] : [rawStoreId];
+
+    const notifSql = isGlobalMaster
+      ? `SELECT n.id, n.invoice, n.date, n.sender, n.received, n.notification, o.id AS order_primary_id
+         FROM tbl_notification n
+         LEFT JOIN tbl_order o ON n.invoice = o.order_id
+         WHERE COALESCE(n.notification, '') NOT LIKE 'Your %'
+         ORDER BY n.id DESC
+         LIMIT 10`
+      : `SELECT n.id, n.invoice, n.date, n.sender, n.received, n.notification, o.id AS order_primary_id
+         FROM tbl_notification n
+         LEFT JOIN tbl_order o ON n.invoice = o.order_id
+         WHERE n.received = ?
+         ORDER BY n.id DESC
+         LIMIT 10`;
+    const notifParams = isGlobalMaster ? [] : [rawStoreId];
+
+    const [pickupCntRows, delivCntRows, notifRows] = await Promise.all([
+      mySqlQury(pickupCountSql, pickupCountParams).catch(() => [{ cnt: 0 }]),
+      mySqlQury(deliveryCountSql, deliveryCountParams).catch(() => [{ cnt: 0 }]),
+      mySqlQury(notifSql, notifParams).catch(() => []),
+    ]);
+
+    const submittedPickupCount = pickupCntRows && pickupCntRows[0] ? Number(pickupCntRows[0].cnt || 0) : 0;
+    const submittedDeliveryCount = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
+    const latestNotifId =
+      notifRows && notifRows.length > 0 ? Number(notifRows[0].id || 0) : sinceId;
+
+    const classifyNotif = (row) => {
+      const msg = String(row.notification || "");
+      const lower = msg.toLowerCase();
+      let kind = "order";
+      let targetUrl = row.order_primary_id ? `/order/view/${row.order_primary_id}` : "/admin/notification";
+      if (lower.includes("new pick-up request") || lower.includes("pick-up request") && lower.includes("submitted")) {
+        kind = "pickup_request";
+        targetUrl = "/order/pickup-requests";
+      } else if (lower.includes("new delivery request") || lower.includes("delivery request") && (lower.includes("submitted") || lower.includes("updated"))) {
+        kind = "delivery_request";
+        targetUrl = "/order/delivery-requests";
+      }
+      return {
+        id: Number(row.id),
+        invoice: row.invoice || "",
+        date: row.date || "",
+        notification: msg,
+        order_id: row.order_primary_id ? Number(row.order_primary_id) : null,
+        kind,
+        target_url: targetUrl,
+      };
+    };
+
+    const initialized = String(req.query.initialized || "") === "1";
+    const newNotifications =
+      sinceId > 0 || initialized
+        ? (notifRows || [])
+            .filter((r) => Number(r.id) > sinceId)
+            .map(classifyNotif)
+            .reverse()
+        : [];
+
+    return res.status(200).json({
+      success: true,
+      submittedPickupCount,
+      submittedDeliveryCount,
+      latestNotifId,
+      newNotifications,
+    });
+  } catch (error) {
+    console.error("GET /order/live-alerts/poll error:", error);
+    return res.status(500).json({ success: false, message: "Poll failed" });
+  }
+});
+
 // 2. FullCalendar Events JSON Feed (Accessible with or without login)
 router.get("/calendar/events", optionalAuth, async (req, res) => {
   try {
@@ -1997,15 +2122,26 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         o.order_id,
         o.order_type,
         o.order_date,
+        o.created_by,
         o.pickup_date,
         o.pickup_address,
+        o.pickup_setting_id,
         o.pickup_time_window,
+        o.pickup_man_id,
+        o.pickup_assignment_mode,
         o.ready_date,
         o.delivery_date,
         o.delivery_address,
+        o.delivery_setting_id,
         o.delivery_time_window,
         o.delivery_man_id,
         o.delivery_assignment_mode,
+        EXISTS (
+          SELECT 1
+          FROM tbl_delivery_requests dr_acc
+          WHERE dr_acc.order_id = o.id
+            AND dr_acc.status = 'accepted'
+        ) AS has_accepted_delivery_request,
         o.order_status,
         o.is_picked_up,
         o.picked_up_at,
@@ -2027,6 +2163,10 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         c.city,
         c.state,
         c.zipcode AS zip_code,
+        COALESCE(pm.full_name, '') AS pickup_man_name,
+        COALESCE(pm.mobile_number, '') AS pickup_man_phone,
+        COALESCE(pm.vehicle_type, '') AS pickup_man_vehicle_type,
+        COALESCE(pm.vehicle_number, '') AS pickup_man_vehicle_number,
         COALESCE(dm.full_name, '') AS delivery_man_name,
         COALESCE(dm.mobile_number, '') AS delivery_man_phone,
         COALESCE(dm.vehicle_type, '') AS delivery_man_vehicle_type,
@@ -2034,9 +2174,10 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
       FROM tbl_order o
       LEFT JOIN tbl_customer c ON o.customer_id = c.id
       LEFT JOIN tbl_store s ON o.store_id = s.id
+      LEFT JOIN tbl_delivery_men pm ON o.pickup_man_id = pm.id AND pm.delet_flage = 0
       LEFT JOIN tbl_delivery_men dm ON o.delivery_man_id = dm.id AND dm.delet_flage = 0
       WHERE o.order_type NOT IN ('Counter • Counter', 'Counter & Counter', 'Customer drop-off & Store collection')
-        AND COALESCE(o.order_status, 1) NOT IN (6, ${ORDER_STATUS_SUBMITTED})
+        AND COALESCE(o.order_status, 1) NOT IN (5, 6, 8, ${ORDER_STATUS_SUBMITTED})
         ${storeCondition}
         ${searchCondition}
       ORDER BY o.order_date DESC
@@ -2065,6 +2206,14 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
               .filter(Boolean)
               .join(", ");
 
+      const isDeliveryDone = String(ord.is_delivered) === "1";
+      const isDeliveryConfirmed = Boolean(
+        isDeliveryDone ||
+        Number(ord.has_accepted_delivery_request || 0) === 1 ||
+        (ord.delivery_setting_id !== null && ord.delivery_setting_id !== undefined && Number(ord.delivery_setting_id) > 0) ||
+        (ord.delivery_time_window && String(ord.delivery_time_window).trim() !== "")
+      );
+
       const commonDetails = {
         orderId: ord.id,
         orderCode: ord.order_id,
@@ -2085,7 +2234,8 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         pickedUpAt: ord.picked_up_at
           ? new Date(ord.picked_up_at).toLocaleString()
           : null,
-        isDelivered: String(ord.is_delivered) === "1",
+        isDelivered: isDeliveryDone,
+        isDeliveryConfirmed,
         deliveredAt: ord.delivered_at
           ? new Date(ord.delivered_at).toLocaleString()
           : null,
@@ -2097,17 +2247,22 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         formattedReadyDate: ord.ready_date
           ? new Date(ord.ready_date).toLocaleString()
           : "Not Scheduled",
-        formattedDeliveryDate: ord.delivery_date
+        formattedDeliveryDate: isDeliveryConfirmed && ord.delivery_date
           ? (ord.delivery_time_window
               ? formatDeliveryDateWithWindow(ord.delivery_date, ord.delivery_time_window)
               : new Date(ord.delivery_date).toLocaleString())
-          : "Not Scheduled",
+          : "Pending Confirmation",
         pickupTimeWindow: ord.pickup_time_window || "",
         deliveryTimeWindow: ord.delivery_time_window || "",
         deliveryAddress:
           (ord.delivery_address && String(ord.delivery_address).trim() !== "")
             ? String(ord.delivery_address).trim()
             : customerAddress,
+        pickupManId: ord.pickup_man_id ? Number(ord.pickup_man_id) : null,
+        pickupManName: ord.pickup_man_name || "",
+        pickupManPhone: ord.pickup_man_phone || "",
+        pickupManVehicle: [ord.pickup_man_vehicle_type, ord.pickup_man_vehicle_number].filter(Boolean).join(" • "),
+        pickupAssignmentMode: ord.pickup_assignment_mode || "",
         deliveryManId: ord.delivery_man_id ? Number(ord.delivery_man_id) : null,
         deliveryManName: ord.delivery_man_name || "",
         deliveryManPhone: ord.delivery_man_phone || "",
@@ -2115,7 +2270,8 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         deliveryAssignmentMode: ord.delivery_assignment_mode || "",
       };
 
-      // 1. Pick-up Event (for Route & Route and Route & Counter)
+      // 1. Confirmed Pick-up Event (for Route & Route and Route & Counter)
+      // Unconfirmed customer pickup requests (order_status = 9), Draft (8), Returned (5), and Cancelled (6) are already excluded.
       if (isRouteRoute || isRouteCounter) {
         if (event_type === "all" || event_type === "pickup") {
           const isDone = String(ord.is_picked_up) === "1";
@@ -2126,9 +2282,11 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
           const pickupStart = toLocalISOString(ord.pickup_date);
           if (includeStatus && pickupStart) {
             const pickupTs = new Date(ord.pickup_date).getTime() || 0;
+            const pickupWindowSuffix = ord.pickup_time_window ? ` (${ord.pickup_time_window})` : "";
+            const pickupDriverSuffix = ord.pickup_man_name ? ` · ${ord.pickup_man_name}` : "";
             events.push({
               id: `pickup_${ord.id}`,
-              title: `📦 Pick-up: #${ord.order_id} - ${customerName}`,
+              title: `📦 Pick-up: #${ord.order_id} - ${customerName}${pickupWindowSuffix}${pickupDriverSuffix}`,
               start: pickupStart,
               startTimestamp: pickupTs,
               eventTypeOrder: 1,
@@ -2152,10 +2310,11 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         }
       }
 
-      // 2. Delivery Event (for Route & Route and Counter & Route)
-      if (isRouteRoute || isCounterRoute) {
+      // 2. Confirmed Delivery Event (for Route & Route and Counter & Route)
+      // Show ONLY deliveries confirmed by Admin/Staff (accepted delivery request / confirmed delivery slot) or already delivered.
+      if ((isRouteRoute || isCounterRoute) && isDeliveryConfirmed) {
         if (event_type === "all" || event_type === "delivery") {
-          const isDone = String(ord.is_delivered) === "1";
+          const isDone = isDeliveryDone;
           let includeStatus = true;
           if (status_filter === "pending" && isDone) includeStatus = false;
           if (status_filter === "completed" && !isDone) includeStatus = false;
@@ -4574,8 +4733,6 @@ router.get("/pickup-requests/data", auth, async (req, res) => {
             ...r,
             customerDisplayName,
             effectiveAddress,
-            customerZipResolved,
-            assignedDriverVehicle: [r.assigned_driver_vehicle_type, r.assigned_driver_vehicle_number].filter(Boolean).join(" • "),
             orderTypeDisplay: OrderTypes.formatDisplay(r.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY),
             pickupDateIso: extractLocalDateIso(r.pickup_date),
             pickupTimeIso: extractLocalTimeIso(r.pickup_date) || "10:00",
@@ -4756,12 +4913,110 @@ router.get("/pickup-requests/store-schedules/:storeId", auth, async (req, res) =
   }
 });
 
+// Admin / Staff: Live Zip-Code Driver Auto-Match Preview for Accept Pick-up Request modal
+router.get("/pickup-requests/:id/driver-preview", auth, async (req, res) => {
+  try {
+    await ensurePickupAddressSchema();
+    await ensureDeliveryAssignmentSchema();
+    const scope = await resolveAdminPickupRequestsScope(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({
+        success: false,
+        message: scope.message || "You are not authorized to preview pick-up drivers.",
+      });
+    }
+
+    const orderId = parseInt(req.params.id, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid pickup request ID." });
+    }
+
+    const rows = await mySqlQury(
+      `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.pickup_date, o.pickup_address, o.pickup_man_id,
+              COALESCE(c.zipcode, '') AS customer_zipcode,
+              COALESCE(c.address, '') AS customer_address,
+              COALESCE(c.city, '') AS customer_city,
+              COALESCE(c.state, '') AS customer_state
+       FROM tbl_order o
+       LEFT JOIN tbl_customer c ON o.customer_id = c.id
+       WHERE o.id = ?
+       LIMIT 1`,
+      [orderId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Pickup request not found." });
+    }
+    const r = rows[0];
+    if (scope.login !== "master" && scope.scopedStoreId && String(r.store_id) !== String(scope.scopedStoreId)) {
+      return res.status(403).json({ success: false, message: "Access denied for another store." });
+    }
+
+    const overrideAddress =
+      req.query.address !== undefined && String(req.query.address).trim() !== ""
+        ? String(req.query.address).trim()
+        : String(r.pickup_address || "").trim();
+    const resolvedZip = extractZipCodeFromAddress(overrideAddress, r.customer_zipcode || "");
+    const targetDateIso =
+      req.query.pickup_date && /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.pickup_date).trim())
+        ? String(req.query.pickup_date).trim()
+        : extractLocalDateIso(r.pickup_date);
+
+    const [autoMatch, driverGroups] = await Promise.all([
+      findBestDriverByZip({
+        storeId: Number(r.store_id),
+        zipcode: resolvedZip,
+        targetDateIso,
+        leg: "pickup",
+      }),
+      getStoreDriversWithMatchMeta({
+        storeId: Number(r.store_id),
+        customerZip: resolvedZip,
+        targetDateIso,
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      resolvedZip,
+      currentAssignedDriverId: r.pickup_man_id ? Number(r.pickup_man_id) : null,
+      autoMatch: {
+        matched: Boolean(autoMatch.matched),
+        matchType: autoMatch.matchType || null,
+        matchedZipcode: autoMatch.matchedZipcode || resolvedZip || null,
+        reason: autoMatch.reason || null,
+        driver: autoMatch.driver
+          ? {
+              id: autoMatch.driver.id,
+              full_name: autoMatch.driver.full_name,
+              mobile_number: autoMatch.driver.mobile_number,
+              vehicle_type: autoMatch.driver.vehicle_type,
+              vehicle_number: autoMatch.driver.vehicle_number,
+              zipcode: autoMatch.driver.zipcode,
+              availability_status: autoMatch.driver.availability_status,
+              availabilityMeta: autoMatch.driver.availabilityMeta,
+              openPickupCount: autoMatch.driver.openPickupCount,
+              datePickupCount: autoMatch.driver.datePickupCount,
+              openDeliveryCount: autoMatch.driver.openDeliveryCount,
+              openTotalCount: autoMatch.driver.openTotalCount,
+            }
+          : null,
+      },
+      zipMatches: driverGroups.zipMatches,
+      otherDrivers: driverGroups.otherDrivers,
+    });
+  } catch (error) {
+    console.error("GET /order/pickup-requests/:id/driver-preview error:", error);
+    return res.status(500).json({ success: false, message: "Failed to preview pick-up driver match." });
+  }
+});
+
 router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {
       return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
     }
     await ensurePickupAddressSchema();
+    await ensureDeliveryAssignmentSchema();
     const scope = await resolveAdminPickupRequestsScope(req);
     if (!scope.authorized) {
       return res.status(scope.status || 403).json({ success: false, message: scope.message });
@@ -4885,6 +5140,7 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
         return res.status(400).json({ success: false, message: parsed.message });
       }
       finalPickupDateTime = parsed.mysqlDateTime;
+      finalPickupTimeWindow = formatTime12h(reqTime.slice(0, 5));
       humanPickupStr = formatHumanDateTime(parsed.dateObj);
 
       const readySchedule = await getEffectiveReadySchedule(order.store_id);
@@ -4895,44 +5151,144 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
 
     const updatedNote =
       req.body.note !== undefined ? truncateText(req.body.note, 255) : truncateText(order.note, 255);
+    const staffName = scope.accessdata?.topbardata?.name || "Staff";
+    const senderActorId = scope.accessdata?.topbardata?.id || scope.userId;
 
-    const updateRes = await FullDataInsert(
-      `UPDATE tbl_order
-       SET order_status = ?,
-           pickup_date = ?,
-           pickup_setting_id = ?,
-           pickup_time_window = ?,
-           ready_date = ?,
-           delivery_date = ?,
-           note = ?,
-           commission_status = '1',
-           stutus_change_date = CURRENT_TIMESTAMP
-       WHERE id = ? AND order_status = ?`,
-      [
-        ORDER_STATUS_ACCEPTED,
-        finalPickupDateTime,
-        finalPickupSettingId,
-        finalPickupTimeWindow,
-        finalReadyDateTime,
-        finalDeliveryDateTime,
-        updatedNote,
-        orderId,
-        ORDER_STATUS_SUBMITTED,
-      ]
-    );
+    // Pre-fetch customer so we have customer.zipcode ready for zip-code auto-matching inside transaction
+    const preCustRows =
+      order.customer_id && String(order.customer_id) !== "0"
+        ? await DataFind("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [order.customer_id])
+        : [];
+    const preCustomer = (preCustRows && preCustRows[0]) || null;
+    const effectivePickupAddress =
+      (order.pickup_address && String(order.pickup_address).trim()) ||
+      formatCustomerProfileAddress(preCustomer) ||
+      "";
+    const resolvedCustomerZip = extractZipCodeFromAddress(effectivePickupAddress, preCustomer?.zipcode || "");
+    const finalPickupDateIso = extractLocalDateIso(finalPickupDateTime);
 
-    if (updateRes === -1 || !updateRes || updateRes.affectedRows === 0) {
-      return res.status(409).json({
-        success: false,
-        message: "This pickup request could not be accepted because its status changed concurrently.",
-      });
+    const rawOverrideDriver =
+      req.body.pickup_man_id !== undefined && req.body.pickup_man_id !== null
+        ? String(req.body.pickup_man_id).trim()
+        : "auto";
+    const isExplicitManualDriver =
+      rawOverrideDriver !== "" &&
+      rawOverrideDriver.toLowerCase() !== "auto" &&
+      rawOverrideDriver !== "0";
+    const isExplicitUnassigned = rawOverrideDriver === "0";
+
+    let assignedDriver = null;
+    let assignmentMode = "unassigned";
+    let assignmentReason = null;
+    let assignmentMatchType = null;
+
+    // Atomic transaction: accept pickup request into Active Orders + auto/manual pick-up driver assignment
+    const txConn = await conn.promise().getConnection();
+    try {
+      await txConn.beginTransaction();
+      const [updateRes] = await txConn.query(
+        `UPDATE tbl_order
+         SET order_status = ?,
+             pickup_date = ?,
+             pickup_setting_id = ?,
+             pickup_time_window = ?,
+             ready_date = ?,
+             delivery_date = ?,
+             note = ?,
+             commission_status = '1',
+             stutus_change_date = CURRENT_TIMESTAMP
+         WHERE id = ? AND order_status = ?`,
+        [
+          ORDER_STATUS_ACCEPTED,
+          finalPickupDateTime,
+          finalPickupSettingId,
+          finalPickupTimeWindow,
+          finalReadyDateTime,
+          finalDeliveryDateTime,
+          updatedNote,
+          orderId,
+          ORDER_STATUS_SUBMITTED,
+        ]
+      );
+
+      if (!updateRes || updateRes.affectedRows === 0) {
+        await txConn.rollback();
+        return res.status(409).json({
+          success: false,
+          message: "This pickup request could not be accepted because its status changed concurrently.",
+        });
+      }
+
+      if (isExplicitManualDriver) {
+        const manualDriverId = parseInt(rawOverrideDriver, 10) || 0;
+        const [manualRows] = await txConn.query(
+          `SELECT * FROM tbl_delivery_men
+           WHERE id = ? AND store_id = ? AND delet_flage = 0 AND status = 1
+           LIMIT 1`,
+          [manualDriverId, Number(order.store_id)]
+        );
+        if (!manualRows || manualRows.length === 0) {
+          await txConn.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "Selected driver is inactive or does not belong to this store.",
+          });
+        }
+        assignedDriver = manualRows[0];
+        assignmentMode = "manual";
+        await assignPickupDriverToOrder({
+          orderId,
+          driverId: assignedDriver.id,
+          mode: "manual",
+          assignedById: senderActorId,
+          txConn,
+        });
+      } else if (isExplicitUnassigned) {
+        assignmentMode = "unassigned";
+        assignmentReason = "Left unassigned by admin.";
+        await assignPickupDriverToOrder({
+          orderId,
+          driverId: null,
+          mode: "manual",
+          assignedById: senderActorId,
+          txConn,
+        });
+      } else {
+        // Default: Auto-assign Pick-up Driver by matching Customer Zip Code
+        const autoMatch = await findBestDriverByZip({
+          storeId: Number(order.store_id),
+          zipcode: resolvedCustomerZip,
+          targetDateIso: finalPickupDateIso,
+          leg: "pickup",
+          txConn,
+        });
+        if (autoMatch.matched && autoMatch.driver) {
+          assignedDriver = autoMatch.driver;
+          assignmentMode = "auto_zip";
+          assignmentMatchType = autoMatch.matchType;
+          await assignPickupDriverToOrder({
+            orderId,
+            driverId: assignedDriver.id,
+            mode: "auto_zip",
+            assignedById: senderActorId,
+            txConn,
+          });
+        } else {
+          assignmentMode = "unassigned";
+          assignmentReason = autoMatch.reason || "No active driver matched the customer's zip code.";
+        }
+      }
+
+      await txConn.commit();
+    } catch (txErr) {
+      await txConn.rollback().catch(() => {});
+      throw txErr;
+    } finally {
+      txConn.release();
     }
 
-    const [updatedRows, custRows, storeRows, masterRows] = await Promise.all([
+    const [updatedRows, storeRows, masterRows] = await Promise.all([
       DataFind("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [orderId]),
-      order.customer_id && String(order.customer_id) !== "0"
-        ? DataFind("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [order.customer_id])
-        : Promise.resolve([]),
       order.store_id
         ? DataFind("SELECT * FROM tbl_store WHERE id = ? LIMIT 1", [order.store_id])
         : Promise.resolve([]),
@@ -4946,14 +5302,14 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       ready_date: finalReadyDateTime,
       delivery_date: finalDeliveryDateTime,
       note: updatedNote,
+      pickup_man_id: assignedDriver ? assignedDriver.id : null,
+      pickup_assignment_mode: assignedDriver ? assignmentMode : null,
     };
-    const customer = (custRows && custRows[0]) || null;
+    const customer = preCustomer;
     const storeObj = (storeRows && storeRows[0]) || null;
     const masterObj = (masterRows && masterRows[0]) || (scope.accessdata?.masterstore || {});
 
     const todayDateStr = extractLocalDateIso(new Date());
-    const staffName = scope.accessdata?.topbardata?.name || "Staff";
-    const senderActorId = scope.accessdata?.topbardata?.id || scope.userId;
 
     await recordPortalNotification(
       acceptedOrder.order_id,
@@ -4967,14 +5323,24 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       todayDateStr,
       senderActorId,
       acceptedOrder.store_id,
-      `Pick-up Request #${acceptedOrder.order_id} accepted into Orders by ${staffName}.`
+      `Pick-up Request #${acceptedOrder.order_id} accepted into Orders by ${staffName}${assignedDriver ? ` — Pick-up Driver: ${assignedDriver.full_name}` : " — Pick-up Unassigned"}.`
     );
+    if (assignedDriver && assignedDriver.admin_id) {
+      await recordPortalNotification(
+        acceptedOrder.order_id,
+        todayDateStr,
+        senderActorId,
+        assignedDriver.admin_id,
+        `Pick-up Assigned: Order #${acceptedOrder.order_id} (${humanPickupStr}) — ${effectivePickupAddress || "See order details"}.`
+      );
+    }
 
     broadcastCalendarChange({
       action: "order_updated",
       order_id: acceptedOrder.id,
       order_code: acceptedOrder.order_id,
       store_id: acceptedOrder.store_id,
+      pickup_man_id: assignedDriver ? assignedDriver.id : null,
       is_pickup_request_accepted: true,
     });
 
@@ -4998,18 +5364,44 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       smsError: null,
       whatsappError: null,
     };
+    let driverNotifResult = null;
     try {
-      notifResult = await dispatchCustomerNotification({
-        eventKey: "pickup_request_accepted",
-        storeId: acceptedOrder.store_id,
-        customerId: acceptedOrder.customer_id,
-        orderId: acceptedOrder.id,
-        accessdata: scope.accessdata,
-        triggeredBy: staffName,
-        sourcePage: "pickup_requests",
-        sendAllChannels: true,
-        extraData: { whatsappText: waMessage },
-      });
+      const [custRes, drvRes] = await Promise.all([
+        dispatchCustomerNotification({
+          eventKey: "pickup_request_accepted",
+          storeId: acceptedOrder.store_id,
+          customerId: acceptedOrder.customer_id,
+          orderId: acceptedOrder.id,
+          accessdata: scope.accessdata,
+          triggeredBy: staffName,
+          sourcePage: "pickup_requests",
+          sendAllChannels: true,
+          extraData: { whatsappText: waMessage },
+        }),
+        assignedDriver
+          ? notifyAssignedPickupDriver({
+              storeId: acceptedOrder.store_id,
+              storeObj,
+              masterObj,
+              order: acceptedOrder,
+              driver: assignedDriver,
+              customer,
+              pickupAddress: effectivePickupAddress,
+              pickupDateDisplay: humanPickupStr,
+              mode: assignmentMode,
+              matchedZipcode: resolvedCustomerZip,
+              triggeredBy: staffName,
+              sourcePage: "pickup_requests",
+            }).catch((e) => ({
+              whatsappSent: false,
+              emailSent: false,
+              whatsappError: e.message,
+              emailError: e.message,
+            }))
+          : Promise.resolve(null),
+      ]);
+      notifResult = custRes || notifResult;
+      driverNotifResult = drvRes;
     } catch (notifErr) {
       console.error("Pickup acceptance notification dispatch error:", notifErr.message);
       notifResult = {
@@ -5029,7 +5421,9 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Pick-up request #${acceptedOrder.order_id} accepted and moved to active Orders.`,
+      message: assignedDriver
+        ? `Pick-up request #${acceptedOrder.order_id} accepted and assigned to ${assignedDriver.full_name}.`
+        : `Pick-up request #${acceptedOrder.order_id} accepted and moved to active Orders (no driver auto-matched for ZIP ${resolvedCustomerZip || "N/A"}).`,
       orderId: acceptedOrder.id,
       orderCode: acceptedOrder.order_id,
       orderStatus: ORDER_STATUS_ACCEPTED,
@@ -5037,6 +5431,26 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       estimatedReadyDisplay: formatHumanDateTime(finalReadyDateTime),
       pickupTimeWindow: finalPickupTimeWindow,
       pickupSettingId: finalPickupSettingId,
+      driverAssignment: {
+        assigned: Boolean(assignedDriver),
+        mode: assignmentMode,
+        matchType: assignmentMatchType,
+        matchedZipcode: resolvedCustomerZip || null,
+        reason: assignmentReason,
+        driver: assignedDriver
+          ? {
+              id: Number(assignedDriver.id),
+              full_name: assignedDriver.full_name,
+              mobile_number: assignedDriver.mobile_number,
+              whatsapp_number: assignedDriver.whatsapp_number || "",
+              email: assignedDriver.email || "",
+              vehicle_type: assignedDriver.vehicle_type || "",
+              vehicle_number: assignedDriver.vehicle_number || "",
+              zipcode: assignedDriver.zipcode || "",
+            }
+          : null,
+        notifications: driverNotifResult,
+      },
       notifications: {
         emailSent: Boolean(notifResult?.sentEmail),
         emailError: notifResult?.emailError || null,
@@ -5462,6 +5876,11 @@ router.post("/customer/delivery-request", auth, async (req, res) => {
       order_code: order.order_id,
       store_id: order.store_id,
       delivery_request_id: deliveryRequestId,
+      order_type: order.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY,
+      placed_by_role: "Customer",
+      placed_by_name: custName,
+      customer_name: custName,
+      schedule_summary: `Delivery: ${selection.displayWithWindow} (Submitted)`,
       target_url: "/order/delivery-requests",
       notification_text: `New Delivery Request #${order.order_id} from ${custName} (${selection.displayWithWindow})`,
       date: todayDateStr,
