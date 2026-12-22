@@ -1173,6 +1173,24 @@
 
                                 <div class="form-group">
                                   <div class="d-flex align-items-center ">
+                                    <label class="form-label col-2"><strong><%= language.Delivery_Requests || 'Delivery Requests' %></strong></label>
+                                    <% if(rolldata[0]?.delivery_requests?.includes('read')){ %>
+                                      <div class="form-check col-2 ms-4">
+                                          <input class="form-check-input" type="checkbox" id="update_delivery_requests_read" name="delivery_requests" value="read">
+                                          <label class="form-check-label" for="update_delivery_requests_read"><%= language.Read %></label>
+                                      </div>
+                                    <%}%>
+                                    <% if(rolldata[0]?.delivery_requests?.includes('edit')){ %>
+                                      <div class="form-check col-2 ms-3">
+                                          <input class="form-check-input" type="checkbox" id="update_delivery_requests_edit" name="delivery_requests" value="edit">
+                                          <label class="form-check-label" for="update_delivery_requests_edit"><%= language.Accept_Decline || 'Accept / Decline' %></label>
+                                      </div>
+                                    <%}%>
+                                  </div>
+                                </div>
+
+                                <div class="form-group">
+                                  <div class="d-flex align-items-center ">
                                     <label class="form-label col-2"><strong><%= language.Pickup_Settings || 'Pick-up Settings' %></strong></label>
                                     <% if(rolldata[0]?.pickup_settings?.includes('read')){ %>
                                       <div class="form-check col-2 ms-4">
@@ -2023,6 +2041,37 @@
                               </div>
                           </div>
 
+                          <!-- 19a. Delivery Requests -->
+                          <div class="col-12 col-md-6">
+                              <div class="card border shadow-sm rounded-3 h-100 mb-0">
+                                  <div class="card-header py-2 px-3 bg-light-subtle d-flex align-items-center justify-content-between border-bottom">
+                                      <div class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                                          <i class="fa fa-shipping-fast text-success"></i>
+                                          <span><%= language.Delivery_Requests || 'Delivery Requests' %></span>
+                                      </div>
+                                      <div class="form-check form-switch m-0" title="Toggle all Delivery Requests permissions">
+                                          <input class="form-check-input module-toggle-switch" type="checkbox" role="switch" data-module="delivery_requests">
+                                      </div>
+                                  </div>
+                                  <div class="card-body p-3">
+                                      <div class="row g-2">
+                                          <div class="col-6">
+                                              <div class="form-check">
+                                                  <input class="form-check-input perm-chk" type="checkbox" id="updatestore_delivery_requests_read" name="delivery_requests" value="read">
+                                                  <label class="form-check-label fs-13" for="updatestore_delivery_requests_read"><%= language.Read %></label>
+                                              </div>
+                                          </div>
+                                          <div class="col-6">
+                                              <div class="form-check">
+                                                  <input class="form-check-input perm-chk" type="checkbox" id="updatestore_delivery_requests_edit" name="delivery_requests" value="edit">
+                                                  <label class="form-check-label fs-13" for="updatestore_delivery_requests_edit"><%= language.Accept_Decline || 'Accept / Decline' %></label>
+                                              </div>
+                                          </div>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+
                           <!-- 19b. Pick-up Settings -->
                           <div class="col-12 col-md-6">
                               <div class="card border shadow-sm rounded-3 h-100 mb-0">
@@ -2601,6 +2650,10 @@
                             // Pickup Requests
                             checkPerm('#updatestore_pickup_requests_read', rd.pickup_requests, 'read');
                             checkPerm('#updatestore_pickup_requests_edit', rd.pickup_requests, 'edit');
+
+                            // Delivery Requests
+                            checkPerm('#updatestore_delivery_requests_read', rd.delivery_requests, 'read');
+                            checkPerm('#updatestore_delivery_requests_edit', rd.delivery_requests, 'edit');
 
                             // Pick-up Settings
                             checkPerm('#updatestore_pickup_settings_read', rd.pickup_settings, 'read');

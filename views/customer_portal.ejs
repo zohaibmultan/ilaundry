@@ -186,6 +186,19 @@
                       <i class="fas fa-hourglass-half me-1"></i>Pending Store Inspection
                     </span>
                     <% } %>
+                    <% if (ord.deliveryRequest && ord.deliveryRequest.status === 'submitted') { %>
+                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
+                      <i class="fas fa-shipping-fast me-1"></i>Delivery Requested: <%= ord.deliveryRequest.formattedRequestedWindow %>
+                    </span>
+                    <% } else if (ord.deliveryRequest && ord.deliveryRequest.status === 'accepted') { %>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">
+                      <i class="fas fa-check-circle me-1"></i>Delivery Confirmed: <%= ord.deliveryRequest.formattedConfirmedWindow || ord.formattedDeliveryDateTime %>
+                    </span>
+                    <% } else if (ord.deliveryRequest && ord.deliveryRequest.status === 'declined' && ord.canRequestDelivery) { %>
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                      <i class="fas fa-exclamation-circle me-1"></i>Previous Slot Declined
+                    </span>
+                    <% } %>
                   </div>
                   <div class="text-muted fs-12 d-flex flex-wrap gap-3">
                     <span><i class="fas fa-calendar me-1"></i>Submitted: <%= ord.formattedOrderDate %></span>
@@ -193,11 +206,41 @@
                     <span><i class="fas fa-truck-pickup text-warning me-1"></i>Pick-up: <strong><%= ord.formattedPickupDateTime %></strong></span>
                     <% } %>
                     <span><i class="fas fa-clock text-info me-1"></i>Target Ready: <strong><%= ord.formattedReadyDateTime %></strong></span>
+                    <% if (ord.hasDelivery && ord.delivery_time_window) { %>
+                    <span><i class="fas fa-shipping-fast text-success me-1"></i>Delivery: <strong><%= ord.formattedDeliveryDateTime %></strong></span>
+                    <% } %>
                   </div>
                 </div>
 
-                <!-- Self-service Reschedule / Cancel or Store Contact Lock -->
+                <!-- Self-service Pick-up & Delivery Request Actions -->
                 <div class="d-flex align-items-center flex-wrap gap-2">
+                  <% if (ord.canRequestDelivery) { %>
+                  <button type="button"
+                          class="btn btn-sm btn-success fw-semibold btn-request-delivery"
+                          data-bs-toggle="modal"
+                          data-bs-target="#customerDeliveryRequestModal"
+                          data-order-id="<%= ord.id %>">
+                    <i class="fas fa-shipping-fast me-1"></i><%= (ord.deliveryRequest && ord.deliveryRequest.status === 'declined') ? 'Request New Delivery Slot' : 'Request Delivery' %>
+                  </button>
+                  <% } else if (ord.canModifyDeliveryRequest && ord.deliveryRequest) { %>
+                  <button type="button"
+                          class="btn btn-sm btn-outline-success fw-semibold btn-edit-delivery-request"
+                          data-bs-toggle="modal"
+                          data-bs-target="#customerDeliveryRequestModal"
+                          data-order-id="<%= ord.id %>"
+                          data-request-id="<%= ord.deliveryRequest.id %>">
+                    <i class="fas fa-calendar-edit me-1"></i>Change Delivery Time
+                  </button>
+                  <button type="button"
+                          class="btn btn-sm btn-outline-danger fw-semibold btn-cancel-delivery-request"
+                          data-bs-toggle="modal"
+                          data-bs-target="#cancelDeliveryRequestModal"
+                          data-request-id="<%= ord.deliveryRequest.id %>"
+                          data-order-code="<%= ord.order_id %>"
+                          data-schedule-summary="<%= ord.deliveryRequest.formattedRequestedWindow %>">
+                    <i class="fas fa-times-circle me-1"></i>Cancel Delivery
+                  </button>
+                  <% } %>
                   <% if (ord.canModifyPickup) { %>
                   <button type="button"
                           class="btn btn-sm btn-outline-primary fw-semibold btn-edit-pickup"
@@ -213,7 +256,7 @@
                           data-order-id="<%= ord.id %>">
                     <i class="fas fa-times-circle me-1"></i>Cancel Request
                   </button>
-                  <% } else if (ord.hasPickup) { %>
+                  <% } else if (ord.hasPickup && !ord.canRequestDelivery && !ord.canModifyDeliveryRequest && !ord.hasAcceptedDeliveryRequest) { %>
                   <span class="badge bg-secondary-subtle">
                     <i class="fas fa-lock me-1"></i><%= ord.isAccepted ? 'Accepted — Pick-up Confirmed' : 'Locked (In Progress' %><%= ord.isAccepted ? '' : ')' %><% if (ord.store_phone) { %> · Call <%= ord.store_phone %><% } %>
                   </span>
@@ -223,6 +266,20 @@
                   </a>
                 </div>
               </div>
+
+              <% if (ord.deliveryRequest && ord.deliveryRequest.status === 'declined' && ord.canRequestDelivery) { %>
+              <div class="alert alert-warning py-2 px-3 fs-12 mb-3">
+                <i class="fas fa-exclamation-triangle me-1"></i>
+                <strong>Previous delivery slot could not be confirmed:</strong> <%= ord.deliveryRequest.decline_reason || 'Requested slot unavailable' %>. Please select another available delivery slot.
+              </div>
+              <% } else if (ord.deliveryRequest && ord.deliveryRequest.status === 'accepted') { %>
+              <div class="alert alert-success py-2 px-3 fs-12 mb-3">
+                <i class="fas fa-check-circle me-1"></i>
+                <strong>Route Delivery Confirmed:</strong> <%= ord.deliveryRequest.formattedConfirmedWindow || ord.formattedDeliveryDateTime %>
+                <% if (ord.deliveryRequest.delivery_address) { %> · <i class="fas fa-map-marker-alt ms-1 me-1"></i><%= ord.deliveryRequest.delivery_address %><% } %>
+                <% if (ord.deliveryRequest.admin_note) { %> · <em><%= ord.deliveryRequest.admin_note %></em><% } %>
+              </div>
+              <% } %>
 
               <!-- Progress Strip -->
               <div class="progress mb-3">
@@ -495,6 +552,36 @@
                       <a href="/order/view/<%= ord.id %>" class="btn-dt-action btn-print" title="View Full Invoice">
                         <i class="fas fa-file-invoice"></i>
                       </a>
+                      <% if (ord.canRequestDelivery) { %>
+                      <button type="button"
+                              class="btn-dt-action btn-accept btn-request-delivery"
+                              data-bs-toggle="modal"
+                              data-bs-target="#customerDeliveryRequestModal"
+                              data-order-id="<%= ord.id %>"
+                              title="Request Route Delivery">
+                        <i class="fas fa-shipping-fast"></i>
+                      </button>
+                      <% } else if (ord.canModifyDeliveryRequest && ord.deliveryRequest) { %>
+                      <button type="button"
+                              class="btn-dt-action btn-edit btn-edit-delivery-request"
+                              data-bs-toggle="modal"
+                              data-bs-target="#customerDeliveryRequestModal"
+                              data-order-id="<%= ord.id %>"
+                              data-request-id="<%= ord.deliveryRequest.id %>"
+                              title="Change Delivery Time">
+                        <i class="fas fa-shipping-fast"></i>
+                      </button>
+                      <button type="button"
+                              class="btn-dt-action btn-delete btn-cancel-delivery-request"
+                              data-bs-toggle="modal"
+                              data-bs-target="#cancelDeliveryRequestModal"
+                              data-request-id="<%= ord.deliveryRequest.id %>"
+                              data-order-code="<%= ord.order_id %>"
+                              data-schedule-summary="<%= ord.deliveryRequest.formattedRequestedWindow %>"
+                              title="Cancel Delivery Request">
+                        <i class="fas fa-ban"></i>
+                      </button>
+                      <% } %>
                       <% if (ord.canModifyPickup) { %>
                       <button type="button"
                               class="btn-dt-action btn-edit btn-edit-pickup"
@@ -736,6 +823,7 @@
 
   <%- include('templet/footer') -%>
   <%- include('templet/script') -%>
+  <%- include('templet/customer_delivery_request_modal') -%>
 
   <script>
     (function () {

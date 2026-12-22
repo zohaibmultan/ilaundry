@@ -1,6 +1,13 @@
 const { conn } = require("./db");
 const { DataFind } = require("./databaseQurey");
 const OrderTypes = require("../public/js/shared/orderTypes");
+const {
+  ORDER_STATUS_READY_TO_DELIVER,
+  ensureDeliveryRequestsSchema,
+  isOrderEligibleForDeliveryRequest,
+  formatDeliveryDateWithWindow,
+  loadLatestDeliveryRequestsByOrderIds,
+} = require("./deliveryRequestHelper");
 
 const ORDER_STATUS_SUBMITTED = 9;
 const ORDER_STATUS_ACCEPTED = 10;
@@ -313,7 +320,7 @@ async function resolveCustomerStoreContext(customerId, fallbackStoreId = null) {
 /**
  * Builds the 5-stage customer progress tracker stages for an order/request.
  */
-function buildCustomerOrderStages(ord, storeName, totalPieces) {
+function buildCustomerOrderStages(ord, storeName, totalPieces, deliveryRequest = null) {
   const statusNum = Number(ord.order_status) || 1;
   const orderType = ord.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY;
   const hasPickup = OrderTypes.hasPickup(orderType);
@@ -408,7 +415,15 @@ function buildCustomerOrderStages(ord, storeName, totalPieces) {
       subtitle: stage4Done
         ? (hasDelivery ? "Dispatched" : "Collected")
         : (stage4Current
-            ? (hasDelivery ? `Scheduled ${formatHumanDate(ord.delivery_date)}` : `At ${storeName || "store"}`)
+            ? (hasDelivery
+                ? (deliveryRequest && deliveryRequest.status === "accepted"
+                    ? `Confirmed: ${deliveryRequest.formattedConfirmedWindow || formatDeliveryDateWithWindow(ord.delivery_date, ord.delivery_time_window)}`
+                    : (deliveryRequest && deliveryRequest.status === "submitted"
+                        ? `Delivery Requested: ${deliveryRequest.formattedRequestedWindow}`
+                        : (ord.delivery_time_window
+                            ? `Scheduled: ${formatDeliveryDateWithWindow(ord.delivery_date, ord.delivery_time_window)}`
+                            : "Ready — request delivery slot")))
+                : `At ${storeName || "store"}`)
             : (hasDelivery && ord.delivery_date ? `Est. ${formatHumanDate(ord.delivery_date)}` : "Pending cleaning")),
       state: isCancelled ? "cancelled" : (stage4Done ? "done" : (stage4Current ? "current" : "upcoming")),
     },
@@ -429,6 +444,7 @@ function buildCustomerOrderStages(ord, storeName, totalPieces) {
  */
 async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store") {
   await ensurePickupAddressSchema();
+  await ensureDeliveryRequestsSchema();
 
   const orders = await DataFind(
     `SELECT
@@ -472,8 +488,12 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
     });
   }
 
+  // Batch-load latest delivery request per order in one query
+  const deliveryReqMap = await loadLatestDeliveryRequestsByOrderIds((orders || []).map((o) => o.id));
+
   let activeCount = 0;
   let pendingPickupsCount = 0;
+  let pendingDeliveriesCount = 0;
   let completedCount = 0;
   let cancelledCount = 0;
   let outstandingBalance = 0;
@@ -493,6 +513,16 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
     const isActive = !isCancelled && !isReturned && !isCompleted;
     // Customer can change date/time or cancel ONLY before store accepts (while status is Submitted)
     const canModifyPickup = hasPickup && isSubmitted && !isPickedUp;
+
+    // Customer delivery request state (strictly eligible ONLY when order_status === 3 'Ready To deliver' & delivery order type)
+    const deliveryRequest = deliveryReqMap[String(ord.id)] || null;
+    const deliveryEligibility = isOrderEligibleForDeliveryRequest(ord);
+    const hasSubmittedDeliveryRequest = Boolean(deliveryRequest && deliveryRequest.status === "submitted");
+    const hasAcceptedDeliveryRequest = Boolean(deliveryRequest && deliveryRequest.status === "accepted");
+    const canRequestDelivery = Boolean(
+      deliveryEligibility.eligible && !hasSubmittedDeliveryRequest && !hasAcceptedDeliveryRequest
+    );
+    const canModifyDeliveryRequest = Boolean(deliveryEligibility.eligible && hasSubmittedDeliveryRequest);
 
     const orderItems = [];
     let totalPieces = 0;
@@ -550,6 +580,7 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
 
     if (isActive) activeCount++;
     if (canModifyPickup) pendingPickupsCount++;
+    if (hasSubmittedDeliveryRequest) pendingDeliveriesCount++;
     if (isCompleted) completedCount++;
     if (isCancelled || isReturned) cancelledCount++;
     if (!isCancelled && !isReturned && balanceAmount > 0.001) {
@@ -585,7 +616,7 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
     }
 
     const storeLabel = ord.store_name || fallbackStoreName;
-    const stages = buildCustomerOrderStages(ord, storeLabel, totalPieces);
+    const stages = buildCustomerOrderStages(ord, storeLabel, totalPieces, deliveryRequest);
 
     return {
       ...ord,
@@ -603,6 +634,11 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
       isActive,
       isZeroItem,
       canModifyPickup,
+      deliveryRequest,
+      canRequestDelivery,
+      canModifyDeliveryRequest,
+      hasSubmittedDeliveryRequest,
+      hasAcceptedDeliveryRequest,
       items: orderItems,
       totalPieces,
       grossTotal: Number(grossTotal.toFixed(2)),
@@ -616,7 +652,7 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
       formattedOrderDate: formatHumanDate(ord.order_date),
       formattedPickupDateTime: formatPickupDateWithWindow(ord.pickup_date, ord.pickup_time_window),
       formattedReadyDateTime: formatHumanDateTime(ord.ready_date || ord.delivery_date),
-      formattedDeliveryDateTime: formatHumanDateTime(ord.delivery_date),
+      formattedDeliveryDateTime: formatDeliveryDateWithWindow(ord.delivery_date, ord.delivery_time_window),
       formattedPickedUpAt: formatHumanDateTime(ord.picked_up_at),
       formattedDeliveredAt: formatHumanDateTime(ord.delivered_at),
       stages,
@@ -628,6 +664,7 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
     stats: {
       activeCount,
       pendingPickupsCount,
+      pendingDeliveriesCount,
       completedCount,
       cancelledCount,
       outstandingBalance: Number(outstandingBalance.toFixed(2)),
@@ -637,6 +674,7 @@ async function loadCustomerOrdersEnriched(customerId, fallbackStoreName = "Store
 }
 
 module.exports = {
+  ORDER_STATUS_READY_TO_DELIVER,
   ORDER_STATUS_SUBMITTED,
   ORDER_STATUS_ACCEPTED,
   ensurePickupAddressSchema,
@@ -649,6 +687,7 @@ module.exports = {
   formatHumanDate,
   formatHumanDateTime,
   formatPickupDateWithWindow,
+  formatDeliveryDateWithWindow,
   formatCustomerProfileAddress,
   formatCustomerName,
   resolveCustomerStoreContext,

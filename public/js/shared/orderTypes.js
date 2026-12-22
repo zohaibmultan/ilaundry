@@ -32,8 +32,16 @@
     'Route & Counter',
     'Pick-up • Delivery',
     'Pick-up • Counter',
+    'Pick-up • Store',
     'Pick-up & Delivery',
     'Pick-up & Counter',
+    'Pick-up & Store',
+    'Pickup • Delivery',
+    'Pickup • Counter',
+    'Pickup • Store',
+    'Pickup & Delivery',
+    'Pickup & Counter',
+    'Pickup & Store',
     'Store collection • Store delivery',
     'Store collection • Customer pick-up',
     'Store collection & Store delivery',
@@ -51,8 +59,12 @@
     'Counter & Route',
     'Counter • Delivery',
     'Counter & Delivery',
+    'Store • Delivery',
+    'Store & Delivery',
     'Pick-up • Delivery',
     'Pick-up & Delivery',
+    'Pickup • Delivery',
+    'Pickup & Delivery',
     'Customer drop-off • Store delivery',
     'Customer drop-off & Store delivery',
     'Store collection • Store delivery',
@@ -67,10 +79,16 @@
     'Route & Route',
     'Pick-up • Delivery',
     'Pick-up & Delivery',
+    'Pickup • Delivery',
+    'Pickup & Delivery',
     'Store collection • Store delivery',
     'Store collection & Store delivery',
     'R & R'
   ]);
+
+  const PICKUP_TYPES_LOWER = new Set(Array.from(PICKUP_TYPES, (s) => s.toLowerCase()));
+  const DELIVERY_TYPES_LOWER = new Set(Array.from(DELIVERY_TYPES, (s) => s.toLowerCase()));
+  const ROUTE_ROUTE_TYPES_LOWER = new Set(Array.from(ROUTE_ROUTE_TYPES, (s) => s.toLowerCase()));
 
   function normalize(type) {
     if (!type) return '';
@@ -93,17 +111,35 @@
 
   function hasPickup(type) {
     const raw = (type || '').toString().trim();
-    return PICKUP_TYPES.has(raw) || PICKUP_TYPES.has(normalize(raw));
+    const norm = normalize(raw);
+    return (
+      PICKUP_TYPES.has(raw) ||
+      PICKUP_TYPES.has(norm) ||
+      PICKUP_TYPES_LOWER.has(raw.toLowerCase()) ||
+      PICKUP_TYPES_LOWER.has(norm.toLowerCase())
+    );
   }
 
   function hasDelivery(type) {
     const raw = (type || '').toString().trim();
-    return DELIVERY_TYPES.has(raw) || DELIVERY_TYPES.has(normalize(raw));
+    const norm = normalize(raw);
+    return (
+      DELIVERY_TYPES.has(raw) ||
+      DELIVERY_TYPES.has(norm) ||
+      DELIVERY_TYPES_LOWER.has(raw.toLowerCase()) ||
+      DELIVERY_TYPES_LOWER.has(norm.toLowerCase())
+    );
   }
 
   function isRouteRoute(type) {
     const raw = (type || '').toString().trim();
-    return ROUTE_ROUTE_TYPES.has(raw) || ROUTE_ROUTE_TYPES.has(normalize(raw));
+    const norm = normalize(raw);
+    return (
+      ROUTE_ROUTE_TYPES.has(raw) ||
+      ROUTE_ROUTE_TYPES.has(norm) ||
+      ROUTE_ROUTE_TYPES_LOWER.has(raw.toLowerCase()) ||
+      ROUTE_ROUTE_TYPES_LOWER.has(norm.toLowerCase())
+    );
   }
 
   function isCounterCounter(type) {

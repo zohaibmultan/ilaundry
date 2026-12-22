@@ -178,7 +178,7 @@
             <% } %>
 
             <!-- Notifications Dropdown -->
-            <% const canViewNotifications = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.pickup_requests?.includes('read')); %>
+            <% const canViewNotifications = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.pickup_requests?.includes('read') || accessdata?.roll?.delivery_requests?.includes('read')); %>
             <% if (canViewNotifications) { %>
             <li class="nav-item dropdown notification_dropdown me-2">
               <a class="header-icon-btn" href="#" role="button" data-bs-toggle="dropdown" title="<%= language.Notifications || 'Notifications' %>">
@@ -409,6 +409,19 @@
               Pickups
               <% const pendingPickupCnt = Number(accessdata?.submitted_pickup_count || 0); %>
               <span id="sidebar_pickup_requests_badge" class="badge bg-primary text-white rounded-pill ms-2 sidebar-nav-badge <%= pendingPickupCnt > 0 ? '' : 'd-none' %>"><%= pendingPickupCnt %></span>
+            </span>
+          </a>
+        </li>
+        <% } %>
+
+        <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('read'))) { %>
+        <li>
+          <a href="/order/delivery-requests" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-shipping-fast"></i>
+            <span class="nav-text">
+              Deliveries
+              <% const pendingDeliveryCnt = Number(accessdata?.submitted_delivery_count || 0); %>
+              <span id="sidebar_delivery_requests_badge" class="badge bg-success text-white rounded-pill ms-2 sidebar-nav-badge <%= pendingDeliveryCnt > 0 ? '' : 'd-none' %>"><%= pendingDeliveryCnt %></span>
             </span>
           </a>
         </li>
@@ -864,7 +877,36 @@
               return;
             }
 
-            if (data.action !== 'order_created' || !data.is_route_order_alert) return;
+            if (data.is_delivery_request_accepted || data.is_delivery_request_rejected || data.is_delivery_request_cancelled) {
+              var drBadge = document.getElementById('sidebar_delivery_requests_badge');
+              if (drBadge) {
+                var nextDrVal = Math.max(0, (parseInt(drBadge.textContent, 10) || 0) - 1);
+                drBadge.textContent = String(nextDrVal);
+                if (nextDrVal <= 0) drBadge.classList.add('d-none');
+              }
+              if (window.jQuery && jQuery.fn.DataTable && jQuery('#deliveryRequestsTable').length) {
+                try {
+                  jQuery('#deliveryRequestsTable').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
+              }
+              if (window.jQuery && jQuery.fn.DataTable && jQuery('#server_order_table').length) {
+                try {
+                  jQuery('#server_order_table').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
+              }
+              return;
+            }
+
+            if (data.is_delivery_request_updated) {
+              if (window.jQuery && jQuery.fn.DataTable && jQuery('#deliveryRequestsTable').length) {
+                try {
+                  jQuery('#deliveryRequestsTable').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
+              }
+              return;
+            }
+
+            if ((data.action !== 'order_created' && !data.is_delivery_request_submitted) || !data.is_route_order_alert) return;
 
             playRouteOrderAlertSound();
 
@@ -878,6 +920,20 @@
               if (window.jQuery && jQuery.fn.DataTable && jQuery('#pickupRequestsTable').length) {
                 try {
                   jQuery('#pickupRequestsTable').DataTable().ajax.reload(null, false);
+                } catch (dtErr) {}
+              }
+            }
+
+            if (data.is_delivery_request_submitted) {
+              var drSubBadge = document.getElementById('sidebar_delivery_requests_badge');
+              if (drSubBadge) {
+                var drIncVal = (parseInt(drSubBadge.textContent, 10) || 0) + 1;
+                drSubBadge.textContent = String(drIncVal);
+                drSubBadge.classList.remove('d-none');
+              }
+              if (window.jQuery && jQuery.fn.DataTable && jQuery('#deliveryRequestsTable').length) {
+                try {
+                  jQuery('#deliveryRequestsTable').DataTable().ajax.reload(null, false);
                 } catch (dtErr) {}
               }
             }

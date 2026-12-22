@@ -7,7 +7,7 @@ const VERIFY_PERM_KEYS = [
   "Pay_Out", "account", "coupon", "rollaccess",
   "notification_setting", "notification_templates", "store_setting", "printer_setting",
   "all_staff_records", "customer_credentials",
-  "pickup_requests", "pickup_settings", "delivery_settings", "racks", "route_calendar", "pos_price_discount_override",
+  "pickup_requests", "delivery_requests", "pickup_settings", "delivery_settings", "racks", "route_calendar", "pos_price_discount_override",
   "order_payment_collect", "financial_reports"
 ];
 
@@ -90,6 +90,7 @@ const access = async (user, options = {}) => {
           masterstore: masterShop,
           notification_data: notifRows,
           submitted_pickup_count: 0,
+          submitted_delivery_count: 0,
           pending_customer_count: 0,
         };
       }
@@ -172,6 +173,7 @@ const access = async (user, options = {}) => {
 
     let notification_data = [];
     let submitted_pickup_count = 0;
+    let submitted_delivery_count = 0;
     let pending_customer_count = 0;
 
     // Wave 2: Run notification list + sidebar badge counts in parallel (skipped in lightweight mode)
@@ -206,9 +208,10 @@ const access = async (user, options = {}) => {
         logas === "master" && (mutibranch || !topbardata[0].store_ID || String(topbardata[0].store_ID) === "0");
 
       if (isMasterGlobal) {
-        const [notifRows, cntRows, custCntRows] = await Promise.all([
+        const [notifRows, cntRows, delivCntRows, custCntRows] = await Promise.all([
           notifPromise,
           mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9`),
+          mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted'`).catch(() => [{ cnt: 0 }]),
           mySqlQury(
             `SELECT COUNT(*) AS cnt
              FROM tbl_customer
@@ -220,12 +223,14 @@ const access = async (user, options = {}) => {
         ]);
         notification_data = notifRows;
         submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+        submitted_delivery_count = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
         pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
       } else if (logas !== "custmor" && topbardata[0].store_ID) {
         const safeStoreId = String(topbardata[0].store_ID).trim();
-        const [notifRows, cntRows, custCntRows] = await Promise.all([
+        const [notifRows, cntRows, delivCntRows, custCntRows] = await Promise.all([
           notifPromise,
           mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9 AND store_id = ?`, [safeStoreId]),
+          mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted' AND store_id = ?`, [safeStoreId]).catch(() => [{ cnt: 0 }]),
           mySqlQury(
             `SELECT COUNT(*) AS cnt
              FROM tbl_customer
@@ -239,6 +244,7 @@ const access = async (user, options = {}) => {
         ]);
         notification_data = notifRows;
         submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+        submitted_delivery_count = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
         pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
       } else {
         notification_data = await notifPromise;
@@ -257,6 +263,7 @@ const access = async (user, options = {}) => {
       masterstore: masterShop,
       notification_data,
       submitted_pickup_count,
+      submitted_delivery_count,
       pending_customer_count,
     };
   } catch (error) {

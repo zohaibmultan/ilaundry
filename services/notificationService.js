@@ -314,7 +314,8 @@ const TEMPLATE_VARIABLES = [
   { tag: "{rack_names}", label: "Assigned Rack(s)", sample: "Rack A1, Rack B2" },
   { tag: "{paid_now}", label: "Payment Just Received", sample: "$20.00" },
   { tag: "{payment_method}", label: "Payment Method", sample: "Cash" },
-  { tag: "{cancel_reason}", label: "Cancellation Reason", sample: "Customer request" },
+  { tag: "{cancel_reason}", label: "Cancellation / Decline Reason", sample: "Customer request" },
+  { tag: "{delivery_address}", label: "Delivery Address", sample: "123 Main St, NY 10001" },
   { tag: "{items_summary}", label: "Itemized Garments with Gender", sample: "Shirt (Male) x1, Trousers (None) x2" },
 ];
 
@@ -488,6 +489,60 @@ const NOTIFICATION_EVENTS = [
     defaultSmsBody: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} pcs) from {store_name} are ready for delivery on {delivery_date}. Balance Due: {balance_due}.",
     defaultWhatsappBody: "🚐 *READY FOR ROUTE DELIVERY (#{order_id})*\nHello *{customer_name}*, your clean garments ({total_pieces} pcs) from *{store_name}* are ready and scheduled for delivery on *{delivery_date}*.",
     sampleSms: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} pcs) from {store_name} are ready for delivery on {delivery_date}. Balance Due: {balance_due}."
+  },
+  {
+    key: "delivery_request_submitted",
+    category: "ready",
+    categoryTitle: "3. Ready for Pickup & Route Delivery",
+    categoryIcon: "fa-check-double",
+    title: "Customer Delivery Request Submitted",
+    triggerBadge: "Delivery Request Sent",
+    description: "Sent immediately when a customer submits a route delivery date & time request for a ready order.",
+    defaultEmail: true,
+    defaultSms: true,
+    defaultWhatsapp: true,
+    defaultEmailSubject: "Delivery Request Received (#{order_id}) - {store_name}",
+    defaultEmailHeadline: "We Received Your Delivery Request!",
+    defaultEmailBody: "Hi {customer_name}, we have received your route delivery request for Order #{order_id} at {store_name}.\nRequested Delivery Window: {delivery_date}\nDelivery Address: {delivery_address}\nOur team will review and confirm your delivery slot shortly.",
+    defaultSmsBody: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} ({delivery_date}) has been received and is pending confirmation. Call {store_phone} for questions.",
+    defaultWhatsappBody: "📦 *DELIVERY REQUEST RECEIVED (#{order_id})*\nHello *{customer_name}*, we received your delivery request at *{store_name}*.\n📅 *Requested Delivery:* {delivery_date}\n📍 *Address:* {delivery_address}\nWe will notify you once the store confirms your driver slot.",
+    sampleSms: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} ({delivery_date}) has been received and is pending confirmation. Call {store_phone} for questions."
+  },
+  {
+    key: "delivery_request_accepted",
+    category: "ready",
+    categoryTitle: "3. Ready for Pickup & Route Delivery",
+    categoryIcon: "fa-check-double",
+    title: "Customer Delivery Request Accepted",
+    triggerBadge: "Delivery Request Approved",
+    description: "Sent immediately when Admin or Staff accepts and confirms a customer's route delivery request.",
+    defaultEmail: true,
+    defaultSms: true,
+    defaultWhatsapp: true,
+    defaultEmailSubject: "Delivery Request Confirmed (#{order_id}) - {store_name}",
+    defaultEmailHeadline: "Your Delivery Request Has Been Confirmed!",
+    defaultEmailBody: "Hi {customer_name}, great news! Your route delivery request for Order #{order_id} with {store_name} has been confirmed.\nConfirmed Delivery Window: {delivery_date}\nDelivery Address: {delivery_address}\nBalance Due: {balance_due}\nOur driver will deliver your garments during the confirmed window.",
+    defaultSmsBody: "Hi {customer_name}, your delivery for Order #{order_id} from {store_name} is CONFIRMED for {delivery_date}. Balance Due: {balance_due}. Call {store_phone} for any questions.",
+    defaultWhatsappBody: "✅ *DELIVERY REQUEST CONFIRMED (#{order_id})*\nHello *{customer_name}*, great news! Your route delivery with *{store_name}* is confirmed.\n📅 *Confirmed Delivery:* {delivery_date}\n📍 *Address:* {delivery_address}\n💰 *Balance Due:* {balance_due}\nOur driver will deliver your garments during the scheduled window.",
+    sampleSms: "Hi {customer_name}, your delivery for Order #{order_id} from {store_name} is CONFIRMED for {delivery_date}. Balance Due: {balance_due}. Call {store_phone} for any questions."
+  },
+  {
+    key: "delivery_request_declined",
+    category: "ready",
+    categoryTitle: "3. Ready for Pickup & Route Delivery",
+    categoryIcon: "fa-check-double",
+    title: "Customer Delivery Request Declined",
+    triggerBadge: "Delivery Request Declined",
+    description: "Sent when Admin or Staff declines a customer's delivery request, prompting them to choose another available delivery slot.",
+    defaultEmail: true,
+    defaultSms: true,
+    defaultWhatsapp: true,
+    defaultEmailSubject: "Delivery Request Update (#{order_id}) - {store_name}",
+    defaultEmailHeadline: "Please Select Another Delivery Slot",
+    defaultEmailBody: "Hi {customer_name}, we could not accommodate your requested delivery slot ({delivery_date}) for Order #{order_id} at {store_name}.\nReason: {cancel_reason}\nPlease log in to your customer portal to select another available delivery slot or call us at {store_phone}.",
+    defaultSmsBody: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} could not be confirmed ({cancel_reason}). Please choose another slot in the portal or call {store_phone}.",
+    defaultWhatsappBody: "⚠️ *DELIVERY SLOT UNAVAILABLE (#{order_id})*\nHello *{customer_name}*, we could not confirm your requested delivery slot (*{delivery_date}*) at *{store_name}*.\n📝 *Reason:* {cancel_reason}\nPlease select another available delivery slot in your portal or call us at {store_phone}.",
+    sampleSms: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} could not be confirmed ({cancel_reason}). Please choose another slot in the portal or call {store_phone}."
   },
   {
     key: "order_delivered",
@@ -1147,6 +1202,25 @@ function formatOrderPickupDisplay(order, fallback = "TBD") {
   if (!order) return fallback;
   const rawDt = order.pickup_date || order.order_date;
   const cleanWin = order.pickup_time_window ? String(order.pickup_time_window).trim() : "";
+  if (cleanWin) {
+    if (!rawDt) return cleanWin;
+    const d = new Date(rawDt);
+    if (isNaN(d.getTime())) return `${rawDt} (${cleanWin})`;
+    const dateWithDay = d.toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    return `${dateWithDay} (${cleanWin})`;
+  }
+  return rawDt ? formatDateTimeReadable(rawDt) : fallback;
+}
+
+function formatOrderDeliveryDisplay(order, fallback = "TBD") {
+  if (!order) return fallback;
+  const rawDt = order.delivery_date || order.ready_date;
+  const cleanWin = order.delivery_time_window ? String(order.delivery_time_window).trim() : "";
   if (cleanWin) {
     if (!rawDt) return cleanWin;
     const d = new Date(rawDt);
@@ -1828,8 +1902,15 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
   const paidAmount = order ? `${sym}${parseFloat(order.paid_amount || 0).toFixed(2)}` : `${sym}0.00`;
   const balanceDue = order ? `${sym}${parseFloat(order.balance_amount || 0).toFixed(2)}` : `${sym}0.00`;
   const readyDateStr = order ? formatDateTimeReadable(order.ready_date || order.delivery_date) : "TBD";
-  const deliveryDateStr = order ? formatDateTimeReadable(order.delivery_date || order.ready_date) : "TBD";
+  const deliveryDateStr = (extraData && extraData.deliveryDateDisplay)
+    ? String(extraData.deliveryDateDisplay).trim()
+    : formatOrderDeliveryDisplay(order, "TBD");
   const pickupDateStr = formatOrderPickupDisplay(order, "TBD");
+  const deliveryAddressStr = (extraData && extraData.deliveryAddress)
+    ? String(extraData.deliveryAddress).trim()
+    : ((order && order.delivery_address && String(order.delivery_address).trim())
+        ? String(order.delivery_address).trim()
+        : [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", "));
 
   let totalPieces = 0;
   if (Array.isArray(items) && items.length > 0) {
@@ -1866,6 +1947,7 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
     paid_now: paidNowFormatted,
     payment_method: paymentMethodStr,
     cancel_reason: cancelReasonStr,
+    delivery_address: deliveryAddressStr || "On file",
     items_summary: itemsSummary
   };
 
@@ -1908,6 +1990,18 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
     case "order_out_for_delivery":
       badgeText = `Out for Delivery`;
       badgeColor = "#059669";
+      break;
+    case "delivery_request_submitted":
+      badgeText = `Delivery Requested #${orderCode}`;
+      badgeColor = "#0284c7";
+      break;
+    case "delivery_request_accepted":
+      badgeText = `Delivery Confirmed #${orderCode}`;
+      badgeColor = "#16a34a";
+      break;
+    case "delivery_request_declined":
+      badgeText = `Delivery Slot Unavailable #${orderCode}`;
+      badgeColor = "#d97706";
       break;
     case "order_delivered":
       badgeText = `Delivered / Completed`;
@@ -4062,6 +4156,459 @@ async function notifyStoreOfNewPickupRequest({
   return result;
 }
 
+/**
+ * Format structured WhatsApp Delivery Request Confirmation message (for Open-WA & api.whatsapp.com/send fallback)
+ */
+function formatWhatsAppDeliveryAcceptedMessage({ order, deliveryRequest = null, customer, store, master }) {
+  const storeName = (store && store.name) ? store.name : ((master && master.app_name) ? master.app_name : "Green Process");
+  const storePhone = (store && store.mobile_number) ? store.mobile_number : "";
+  const sym = (master && master.currency_symbol) ? master.currency_symbol : "$";
+  const custName = formatCustomerDisplayName(customer);
+  const orderCode = (order && (order.order_id || order.id)) || (deliveryRequest && deliveryRequest.order_code) || "";
+  const orderType = (order && order.order_type) ? order.order_type : "Route • Route";
+  const deliveryDateStr = formatOrderDeliveryDisplay(
+    order && order.delivery_time_window
+      ? order
+      : {
+          delivery_date: (deliveryRequest && deliveryRequest.confirmed_date) || (order && order.delivery_date),
+          delivery_time_window: (deliveryRequest && deliveryRequest.confirmed_time_window) || (order && order.delivery_time_window),
+        },
+    "Scheduled"
+  );
+  const deliveryAddress =
+    (deliveryRequest && deliveryRequest.delivery_address && String(deliveryRequest.delivery_address).trim()) ||
+    (order && order.delivery_address && String(order.delivery_address).trim()) ||
+    [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+  const balanceNum = order ? parseFloat(order.balance_amount || 0) : 0;
+  const balanceStr = `${sym}${balanceNum.toFixed(2)}`;
+  const adminNote = (deliveryRequest && deliveryRequest.admin_note) ? String(deliveryRequest.admin_note).trim() : "";
+
+  const lines = [
+    `*${storeName}*`,
+    `✅ *DELIVERY REQUEST CONFIRMED*`,
+    `--------------------------------`,
+    `Hello *${custName}*,`,
+    `Your route delivery request for Order *#${orderCode}* has been confirmed and scheduled into our delivery route!`,
+    ``,
+    `📋 *Order #:* #${orderCode}`,
+    `🚚 *Service Type:* ${orderType}`,
+    `📅 *Confirmed Delivery:* ${deliveryDateStr}`,
+  ];
+
+  if (deliveryAddress) {
+    lines.push(`📍 *Delivery Address:* ${deliveryAddress}`);
+  }
+  lines.push(`💰 *Balance Due:* ${balanceStr}`);
+  if (adminNote) {
+    lines.push(`📝 *Driver / Store Note:* ${adminNote}`);
+  }
+
+  lines.push(`--------------------------------`);
+  lines.push(`Our driver will deliver your clean garments during the confirmed time window.`);
+  if (storePhone) {
+    lines.push(`📞 Questions? Call us at ${storePhone}`);
+  }
+  lines.push(`Thank you for choosing ${storeName}!`);
+
+  return lines.join("\n");
+}
+
+/**
+ * Format structured WhatsApp alert sent via Open-WA API to the store's WhatsApp number
+ * when a customer submits (or updates) a delivery request for an existing order.
+ */
+function formatStoreDeliveryRequestWhatsAppMessage({
+  orderCode = "",
+  orderType = "Route • Route",
+  deliveryDisplay = "",
+  deliveryAddress = "",
+  balanceDue = "",
+  note = "",
+  isUpdate = false,
+  customer = null,
+  store = null,
+  master = null,
+}) {
+  const storeName = (store && store.name)
+    ? String(store.name).trim()
+    : ((master && master.app_name) ? String(master.app_name).trim() : "Green Process");
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "N/A";
+  const cleanAddress = String(deliveryAddress || "").trim();
+  const cleanNote = String(note || "").trim();
+  const headerLine = isUpdate
+    ? `🔄 *DELIVERY REQUEST UPDATED*`
+    : `📦 *NEW DELIVERY REQUEST RECEIVED*`;
+
+  const lines = [
+    headerLine,
+    `*${storeName}*`,
+    `--------------------------------`,
+    `📋 *Order #:* #${orderCode}`,
+    `👤 *Customer:* ${custName}`,
+    `📞 *Customer Phone:* ${custPhone}`,
+    `🏷️ *Service Type:* ${orderType}`,
+    `📅 *Requested Delivery:* ${deliveryDisplay || "Scheduled"}`,
+  ];
+
+  if (cleanAddress) {
+    lines.push(`📍 *Delivery Address:* ${cleanAddress}`);
+  }
+  if (balanceDue) {
+    lines.push(`💰 *Balance Due:* ${balanceDue}`);
+  }
+  if (cleanNote) {
+    lines.push(`📝 *Customer Note:* ${cleanNote}`);
+  }
+  lines.push(`--------------------------------`);
+  lines.push(`Please review and confirm this delivery in *Delivery Requests*.`);
+
+  return lines.join("\n");
+}
+
+/**
+ * Build HTML email body sent to the store's email address when a customer submits/updates a delivery request.
+ */
+function buildStoreDeliveryRequestEmailHtml({
+  storeName,
+  orderCode,
+  orderType,
+  deliveryDisplay,
+  deliveryAddress,
+  balanceDue,
+  note,
+  isUpdate = false,
+  custName,
+  custPhone,
+  custEmail,
+}) {
+  const rows = [
+    ["Order #", `#${orderCode}`],
+    ["Customer", custName],
+    ["Customer Phone", custPhone || "N/A"],
+    ["Customer Email", custEmail || "N/A"],
+    ["Service Type", orderType || "Route • Route"],
+    ["Requested Delivery", deliveryDisplay || "Scheduled"],
+    ["Delivery Address", deliveryAddress || "N/A"],
+  ];
+  if (balanceDue) {
+    rows.push(["Balance Due", balanceDue]);
+  }
+  if (note) {
+    rows.push(["Customer Note", note]);
+  }
+
+  const rowsHtml = rows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#475569;font-weight:600;width:38%;vertical-align:top;">${escapeHtmlEmail(label)}</td>
+          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:top;">${escapeHtmlEmail(val)}</td>
+        </tr>`
+    )
+    .join("");
+
+  const heading = isUpdate
+    ? `Delivery Request Updated #${escapeHtmlEmail(orderCode)}`
+    : `New Delivery Request #${escapeHtmlEmail(orderCode)}`;
+  const introText = isUpdate
+    ? `A customer has updated their preferred delivery date/time for Order #${escapeHtmlEmail(orderCode)}. Please review and confirm it from <strong>Delivery Requests</strong>.`
+    : `A customer has submitted a new route delivery request for Order #${escapeHtmlEmail(orderCode)}. Please review and confirm it from <strong>Delivery Requests</strong>.`;
+
+  return `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#f8fafc;padding:24px;">
+      <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#026002;color:#ffffff;padding:20px 24px;">
+          <div style="font-size:12px;letter-spacing:0.06em;text-transform:uppercase;opacity:0.9;">${escapeHtmlEmail(storeName)}</div>
+          <h2 style="margin:6px 0 0;font-size:20px;line-height:1.3;">${heading}</h2>
+        </div>
+        <div style="padding:20px 24px;">
+          <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.6;">
+            ${introText}
+          </p>
+          <table style="width:100%;border-collapse:collapse;font-size:14px;border:1px solid #e2e8f0;border-radius:8px;">
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        <div style="background:#f1f5f9;padding:14px 24px;color:#64748b;font-size:12px;text-align:center;">
+          Automated store alert from ${escapeHtmlEmail(storeName)}
+        </div>
+      </div>
+    </div>`;
+}
+
+/**
+ * Dispatches operational alerts to the store when a customer submits/updates a delivery request:
+ * 1) Open-WA WhatsApp text message to `tbl_store.whatsapp_number` (when configured)
+ * 2) Email notification via SMTP to `tbl_store.store_email` (when configured)
+ */
+async function notifyStoreOfNewDeliveryRequest({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  customer = null,
+  orderId = null,
+  orderCode = "",
+  orderType = "Route • Route",
+  deliveryDisplay = "",
+  deliveryAddress = "",
+  balanceDue = "",
+  note = "",
+  isUpdate = false,
+}) {
+  await ensureStoreWhatsappColumn();
+
+  const effectiveStoreId = Number(storeId || (storeObj && storeObj.id) || 0) || 0;
+  let fullStore = storeObj;
+  if (effectiveStoreId > 0 && (!fullStore || fullStore.whatsapp_number === undefined || fullStore.openwa_base_url === undefined)) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = ${effectiveStoreId} LIMIT 1`);
+    if (sRows && sRows.length > 0) {
+      fullStore = sRows[0];
+    }
+  }
+
+  let master = masterObj;
+  if (!master) {
+    const mRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    master = (mRows && mRows.length > 0) ? mRows[0] : {};
+  }
+
+  const storeName = (fullStore && fullStore.name)
+    ? String(fullStore.name).trim()
+    : ((master && master.app_name) ? String(master.app_name).trim() : "Green Process");
+  const cleanOrderCode = String(orderCode || orderId || "").trim();
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const custEmail = customer && customer.email ? String(customer.email).trim() : "";
+  const cleanAddress = String(deliveryAddress || "").trim();
+  const cleanNote = String(note || "").trim();
+
+  const waText = formatStoreDeliveryRequestWhatsAppMessage({
+    orderCode: cleanOrderCode,
+    orderType,
+    deliveryDisplay,
+    deliveryAddress: cleanAddress,
+    balanceDue,
+    note: cleanNote,
+    isUpdate,
+    customer,
+    store: fullStore,
+    master,
+  });
+
+  const emailSubject = isUpdate
+    ? `Delivery Request Updated #${cleanOrderCode} - ${custName}`
+    : `New Delivery Request #${cleanOrderCode} - ${custName}`;
+  const emailHtml = buildStoreDeliveryRequestEmailHtml({
+    storeName,
+    orderCode: cleanOrderCode,
+    orderType,
+    deliveryDisplay,
+    deliveryAddress: cleanAddress,
+    balanceDue,
+    note: cleanNote,
+    isUpdate,
+    custName,
+    custPhone,
+    custEmail,
+  });
+
+  const result = {
+    whatsappSent: false,
+    whatsappSkipped: false,
+    whatsappError: null,
+    whatsappMessageId: null,
+    emailSent: false,
+    emailSkipped: false,
+    emailError: null,
+  };
+
+  // 1. Store WhatsApp alert via Open-WA API (if optional store whatsapp_number is set)
+  const sendWaTask = async () => {
+    const storeWaNumber = fullStore && fullStore.whatsapp_number ? String(fullStore.whatsapp_number).trim() : "";
+    if (!storeWaNumber) {
+      result.whatsappSkipped = true;
+      return;
+    }
+
+    try {
+      const waRes = await sendOpenWaTextMessage({
+        storeId: effectiveStoreId,
+        storeObj: fullStore,
+        masterObj: master,
+        recipientPhone: storeWaNumber,
+        text: waText,
+      });
+
+      if (waRes && waRes.success) {
+        result.whatsappSent = true;
+        result.whatsappMessageId = waRes.messageId || null;
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId,
+          orderCode: cleanOrderCode,
+          customerId: customer ? customer.id : null,
+          customerName: custName,
+          eventKey: "store_delivery_request_alert",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: storeWaNumber,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "sent",
+          provider: "openwa",
+          providerMessageId: waRes.messageId || null,
+          triggeredBy: "Customer Portal",
+          sourcePage: "customer_portal",
+        });
+      } else {
+        result.whatsappError = (waRes && waRes.message) || "Open-WA failed to send store WhatsApp alert.";
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId,
+          orderCode: cleanOrderCode,
+          customerId: customer ? customer.id : null,
+          customerName: custName,
+          eventKey: "store_delivery_request_alert",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: storeWaNumber,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "failed",
+          provider: "openwa",
+          errorMessage: result.whatsappError,
+          triggeredBy: "Customer Portal",
+          sourcePage: "customer_portal",
+        });
+      }
+    } catch (waErr) {
+      result.whatsappError = waErr.message || "Unexpected error sending store WhatsApp alert.";
+      console.error("[NotificationService] Store delivery WhatsApp alert error:", result.whatsappError);
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_delivery_request_alert",
+        channel: "whatsapp",
+        dispatchMode: "auto",
+        recipient: storeWaNumber,
+        subject: emailSubject,
+        status: "failed",
+        provider: "openwa",
+        errorMessage: result.whatsappError,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+    }
+  };
+
+  // 2. Store Email alert via SMTP (to tbl_store.store_email)
+  const sendEmailTask = async () => {
+    const storeEmail = fullStore && fullStore.store_email ? String(fullStore.store_email).trim() : "";
+    if (!storeEmail) {
+      result.emailSkipped = true;
+      return;
+    }
+
+    const smtp = await resolveSmtpConfig(effectiveStoreId);
+    if (!smtp || !smtp.host || !smtp.port || !smtp.username || !smtp.password || !smtp.frommail || String(smtp.status) === "0") {
+      result.emailError = (smtp && String(smtp.status) === "0")
+        ? "SMTP mail server is currently paused in Notification Settings."
+        : "SMTP mail server is not configured.";
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_delivery_request_alert",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: storeEmail,
+        subject: emailSubject,
+        status: "failed",
+        provider: "smtp",
+        errorMessage: result.emailError,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+      return;
+    }
+
+    try {
+      const port = Number(smtp.port) || 465;
+      const transporter = nodemailer.createTransport({
+        host: smtp.host,
+        port,
+        secure: port === 465,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: {
+          user: smtp.username,
+          pass: smtp.password,
+        },
+        tls: {
+          rejectUnauthorized: false,
+        },
+      });
+      const senderName = storeName.replace(/"/g, "'");
+      await transporter.sendMail({
+        from: `"${senderName}" <${smtp.frommail}>`,
+        replyTo: custEmail || smtp.frommail,
+        to: storeEmail,
+        subject: emailSubject,
+        text: waText,
+        html: emailHtml,
+      });
+      result.emailSent = true;
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_delivery_request_alert",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: storeEmail,
+        subject: emailSubject,
+        messagePreview: waText,
+        status: "sent",
+        provider: "smtp",
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+    } catch (emailErr) {
+      result.emailError = emailErr.message || "Failed to send store delivery request email.";
+      console.error("[NotificationService] Store delivery email alert error:", result.emailError);
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId,
+        orderCode: cleanOrderCode,
+        customerId: customer ? customer.id : null,
+        customerName: custName,
+        eventKey: "store_delivery_request_alert",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: storeEmail,
+        subject: emailSubject,
+        status: "failed",
+        provider: "smtp",
+        errorMessage: result.emailError,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+      });
+    }
+  };
+
+  await Promise.allSettled([sendWaTask(), sendEmailTask()]);
+  return result;
+}
+
 module.exports = {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
@@ -4095,9 +4642,14 @@ module.exports = {
   sendOpenWaTextMessage,
   formatWhatsAppInvoiceMessage,
   formatWhatsAppPickupAcceptedMessage,
+  formatWhatsAppDeliveryAcceptedMessage,
   formatStorePickupRequestWhatsAppMessage,
+  formatStoreDeliveryRequestWhatsAppMessage,
+  formatOrderPickupDisplay,
+  formatOrderDeliveryDisplay,
   formatCustomerDisplayName,
   notifyStoreOfNewPickupRequest,
+  notifyStoreOfNewDeliveryRequest,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
   isRouteDeliveryOrderType,

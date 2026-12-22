@@ -342,8 +342,14 @@
                       </div>
 
                       <div class="fw-bold text-dark fs-6 mb-1">
-                        <%= hasDelivery ? formatNiceDateTime(order.delivery_date) : formatNiceDateTime(order.ready_date || order.delivery_date) %>
+                        <%= hasDelivery ? ((typeof formattedDeliveryDateTime !== 'undefined' && formattedDeliveryDateTime && order.delivery_time_window) ? formattedDeliveryDateTime : formatNiceDateTime(order.delivery_date)) : formatNiceDateTime(order.ready_date || order.delivery_date) %>
                       </div>
+                      <% if (hasDelivery && order.delivery_address && String(order.delivery_address).trim() !== '') { %>
+                      <div class="text-dark small mb-1 text-break">
+                        <i class="fa fa-map-marker-alt text-danger me-1"></i>
+                        <%= order.delivery_address.trim() %>
+                      </div>
+                      <% } %>
                       <div class="text-muted small mb-2" id="details_delivery_time">
                         <% if (hasDelivery) { %>
                         <%= (String(order.is_delivered) === '1') ? ((order.delivered_at ? ('Delivered on ' + formatNiceDateTime(order.delivered_at)) : 'Delivered')) : ((isRouteRoute && String(order.is_picked_up) !== '1') ? 'Awaiting customer pick-up' : 'Pending Route Delivery') %>
@@ -351,6 +357,61 @@
                         Customer will pick up at counter
                         <% } %>
                       </div>
+
+                      <%
+                        const odDeliveryReq = (typeof deliveryRequest !== 'undefined' && deliveryRequest) ? deliveryRequest : null;
+                        const odCanRequestDelivery = Boolean(typeof canRequestDelivery !== 'undefined' && canRequestDelivery);
+                        const odCanModifyDelivery = Boolean(typeof canModifyDeliveryRequest !== 'undefined' && canModifyDeliveryRequest);
+                      %>
+                      <% if (hasDelivery && odDeliveryReq) { %>
+                      <div class="mb-2">
+                        <% if (odDeliveryReq.status === 'submitted') { %>
+                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle text-wrap text-start">
+                          <i class="fas fa-clock me-1"></i>Delivery Requested: <%= odDeliveryReq.formattedRequestedWindow %>
+                        </span>
+                        <% } else if (odDeliveryReq.status === 'accepted') { %>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle text-wrap text-start">
+                          <i class="fas fa-check-circle me-1"></i>Delivery Confirmed: <%= odDeliveryReq.formattedConfirmedWindow || ((typeof formattedDeliveryDateTime !== 'undefined' && formattedDeliveryDateTime) ? formattedDeliveryDateTime : '') %>
+                        </span>
+                        <% } else if (odDeliveryReq.status === 'declined') { %>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle text-wrap text-start">
+                          <i class="fas fa-exclamation-triangle me-1"></i>Slot Declined<%= odDeliveryReq.decline_reason ? (': ' + odDeliveryReq.decline_reason) : '' %>
+                        </span>
+                        <% } %>
+                      </div>
+                      <% } %>
+
+                      <% if (isCustomer && odCanRequestDelivery) { %>
+                      <div class="pt-2 border-top mt-2">
+                        <button type="button"
+                                class="btn btn-sm btn-success w-100 fw-semibold btn-request-delivery"
+                                data-bs-toggle="modal"
+                                data-bs-target="#customerDeliveryRequestModal"
+                                data-order-id="<%= order.id %>">
+                          <i class="fas fa-shipping-fast me-1"></i><%= (odDeliveryReq && odDeliveryReq.status === 'declined') ? 'Request New Delivery Slot' : 'Request Delivery' %>
+                        </button>
+                      </div>
+                      <% } else if (isCustomer && odCanModifyDelivery && odDeliveryReq) { %>
+                      <div class="pt-2 border-top mt-2 d-flex flex-wrap gap-2">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-success flex-fill fw-semibold btn-edit-delivery-request"
+                                data-bs-toggle="modal"
+                                data-bs-target="#customerDeliveryRequestModal"
+                                data-order-id="<%= order.id %>"
+                                data-request-id="<%= odDeliveryReq.id %>">
+                          <i class="fas fa-calendar-edit me-1"></i>Change Slot
+                        </button>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-danger flex-fill fw-semibold btn-cancel-delivery-request"
+                                data-bs-toggle="modal"
+                                data-bs-target="#cancelDeliveryRequestModal"
+                                data-request-id="<%= odDeliveryReq.id %>"
+                                data-order-code="<%= order.order_id %>"
+                                data-schedule-summary="<%= odDeliveryReq.formattedRequestedWindow %>">
+                          <i class="fas fa-times-circle me-1"></i>Cancel
+                        </button>
+                      </div>
+                      <% } %>
 
                       <% if (hasDelivery && canEditOrder) { %>
                       <div class="pt-2 border-top mt-2">
@@ -2805,6 +2866,9 @@
       });
     }
   </script>
+  <% if (isCustomer) { %>
+  <%- include('templet/customer_delivery_request_modal') -%>
+  <% } %>
 </body>
 
 

@@ -38,6 +38,20 @@ const {
   calculateNextPickupOccurrence,
   formatTime12h,
 } = require("../middelwer/pickupSettingsHelper");
+const {
+  getStoreDeliverySettings,
+  calculateNextDeliveryOccurrence,
+} = require("../middelwer/deliverySettingsHelper");
+const {
+  ORDER_STATUS_READY_TO_DELIVER,
+  ensureDeliveryRequestsSchema,
+  isOrderEligibleForDeliveryRequest,
+  formatDeliveryDateWithWindow,
+  toLocalIsoDate,
+  buildSelectableDeliveryDates,
+  validateCustomerDeliverySelection,
+  loadLatestDeliveryRequestsByOrderIds,
+} = require("../middelwer/deliveryRequestHelper");
 
 const {
   addClient,
@@ -83,7 +97,9 @@ const {
   sendOpenWaTextMessage,
   formatWhatsAppInvoiceMessage,
   formatWhatsAppPickupAcceptedMessage,
+  formatWhatsAppDeliveryAcceptedMessage,
   notifyStoreOfNewPickupRequest,
+  notifyStoreOfNewDeliveryRequest,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
   getOrderCommunicationLogs,
@@ -925,6 +941,22 @@ router.get("/view/:id", auth, async (req, res) => {
     const canVoidPayment = canVoidOrderPayment(accessdata, viewScope);
     const depositInfo = await hasOrderEverReceivedDeposit(order[0]);
 
+    const deliveryReqMap = await loadLatestDeliveryRequestsByOrderIds([order[0].id]).catch(() => ({}));
+    const deliveryRequest = deliveryReqMap[String(order[0].id)] || null;
+    const deliveryEligibility = isOrderEligibleForDeliveryRequest(order[0]);
+    const hasSubmittedDeliveryRequest = Boolean(deliveryRequest && deliveryRequest.status === "submitted");
+    const hasAcceptedDeliveryRequest = Boolean(deliveryRequest && deliveryRequest.status === "accepted");
+    const canRequestDelivery = Boolean(
+      loginas == 0 && deliveryEligibility.eligible && !hasSubmittedDeliveryRequest && !hasAcceptedDeliveryRequest
+    );
+    const canModifyDeliveryRequest = Boolean(
+      loginas == 0 && deliveryEligibility.eligible && hasSubmittedDeliveryRequest
+    );
+    const formattedDeliveryDateTime = order[0].delivery_date
+      ? formatDeliveryDateWithWindow(order[0].delivery_date, order[0].delivery_time_window)
+      : "";
+    const customerDefaultAddress = formatCustomerProfileAddress(customerData);
+
     res.render("order_details", {
       order: order[0],
       Ordersatus,
@@ -945,6 +977,11 @@ router.get("/view/:id", auth, async (req, res) => {
       transferredFromStore,
       storeRacks,
       assignedRacks,
+      deliveryRequest,
+      canRequestDelivery,
+      canModifyDeliveryRequest,
+      formattedDeliveryDateTime,
+      customerDefaultAddress,
       language: req.language_data,
       language_name: req.language_name,
       splite_id,
@@ -1922,6 +1959,7 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
     }
 
     await ensurePickupAddressSchema();
+    await ensureDeliveryRequestsSchema();
 
     // Exclude Counter & Counter per Rule 1: "Counter & Counter: don't show any event on calendar"
     const query = `
@@ -1932,8 +1970,11 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         o.order_date,
         o.pickup_date,
         o.pickup_address,
+        o.pickup_time_window,
         o.ready_date,
         o.delivery_date,
+        o.delivery_address,
+        o.delivery_time_window,
         o.order_status,
         o.is_picked_up,
         o.picked_up_at,
@@ -2013,14 +2054,24 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
           ? new Date(ord.delivered_at).toLocaleString()
           : null,
         formattedPickupDate: ord.pickup_date
-          ? new Date(ord.pickup_date).toLocaleString()
+          ? (ord.pickup_time_window
+              ? formatPickupDateWithWindow(ord.pickup_date, ord.pickup_time_window)
+              : new Date(ord.pickup_date).toLocaleString())
           : "Not Scheduled",
         formattedReadyDate: ord.ready_date
           ? new Date(ord.ready_date).toLocaleString()
           : "Not Scheduled",
         formattedDeliveryDate: ord.delivery_date
-          ? new Date(ord.delivery_date).toLocaleString()
+          ? (ord.delivery_time_window
+              ? formatDeliveryDateWithWindow(ord.delivery_date, ord.delivery_time_window)
+              : new Date(ord.delivery_date).toLocaleString())
           : "Not Scheduled",
+        pickupTimeWindow: ord.pickup_time_window || "",
+        deliveryTimeWindow: ord.delivery_time_window || "",
+        deliveryAddress:
+          (ord.delivery_address && String(ord.delivery_address).trim() !== "")
+            ? String(ord.delivery_address).trim()
+            : customerAddress,
       };
 
       // 1. Pick-up Event (for Route & Route and Route & Counter)
@@ -2071,21 +2122,26 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
           const deliveryStart = toLocalISOString(ord.delivery_date);
           if (includeStatus && deliveryStart) {
             const deliveryTs = new Date(ord.delivery_date).getTime() || 0;
+            const deliveryWindowSuffix = ord.delivery_time_window ? ` (${ord.delivery_time_window})` : "";
+            const deliveryDetails = {
+              ...commonDetails,
+              customerAddress: commonDetails.deliveryAddress || commonDetails.customerAddress,
+            };
             events.push({
               id: `delivery_${ord.id}`,
-              title: `🚚 Delivery: #${ord.order_id} - ${customerName}`,
+              title: `🚚 Delivery: #${ord.order_id} - ${customerName}${deliveryWindowSuffix}`,
               start: deliveryStart,
               startTimestamp: deliveryTs,
               eventTypeOrder: 2,
               color: isDone ? "#16a34a" : "#2563eb",
               textColor: "#ffffff",
               className: `fc-event-delivery status-${isDone ? "completed" : "pending"}`,
-              ...commonDetails,
+              ...deliveryDetails,
               eventType: "delivery",
               eventCategoryLabel: "Delivery Schedule",
               statusLabel: isDone ? "Delivered" : "Pending Delivery",
               extendedProps: {
-                ...commonDetails,
+                ...deliveryDetails,
                 startTimestamp: deliveryTs,
                 eventTypeOrder: 2,
                 eventType: "delivery",
@@ -5068,6 +5124,1473 @@ router.post("/pickup-requests/:id/reject", auth, async (req, res) => {
   } catch (error) {
     console.error("POST /order/pickup-requests/:id/reject error:", error);
     return res.status(500).json({ success: false, message: "Server error declining pickup request." });
+  }
+});
+
+// ==========================================
+// CUSTOMER DELIVERY REQUESTS & ADMIN APPROVAL
+// ==========================================
+
+async function resolveAdminDeliveryRequestsScope(req) {
+  const { id, roll, store, loginas } = req.user;
+  if (Number(loginas) === 0) {
+    return { authorized: false, status: 403, message: "Only Admin or Staff can manage delivery requests." };
+  }
+  const accessdata = await access(req.user);
+  const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
+
+  const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
+  const canReadDeliveryRequests = Boolean(
+    isMasterRole ||
+      (accessdata?.roll?.delivery_requests &&
+        (accessdata.roll.delivery_requests.includes("read") ||
+          accessdata.roll.delivery_requests.includes("edit")))
+  );
+  const canAcceptDeliveryRequests = Boolean(
+    isMasterRole ||
+      (accessdata?.roll?.delivery_requests && accessdata.roll.delivery_requests.includes("edit"))
+  );
+  if (!canReadDeliveryRequests) {
+    return { authorized: false, status: 403, message: "You are not authorized to access Delivery Requests." };
+  }
+
+  let login = "store";
+  let scopedStoreId = null;
+
+  if (isStaff && staffStoreId) {
+    login = "store";
+    scopedStoreId = String(staffStoreId);
+  } else if (accessdata?.logas === "master") {
+    const multiy = await DataFind("SELECT type FROM tbl_master_shop");
+    if (multiy && multiy.length > 0 && multiy[0].type == 1) {
+      login = "master";
+    } else {
+      login = "store";
+      scopedStoreId = String(accessdata?.topbardata?.store_ID || store || "");
+    }
+  } else {
+    login = "store";
+    scopedStoreId = String(accessdata?.topbardata?.store_ID || store || "");
+  }
+
+  return {
+    authorized: true,
+    canAccept: canAcceptDeliveryRequests,
+    accessdata,
+    login,
+    isStaff,
+    staffStoreId,
+    scopedStoreId,
+    userId: id,
+    roll,
+  };
+}
+
+// 1. Customer: Fetch available delivery dates & slots for an eligible Ready To deliver order
+router.get("/customer/delivery-schedules/:orderId", auth, async (req, res) => {
+  try {
+    if (Number(req.user.loginas) !== 0) {
+      return res.status(403).json({
+        success: false,
+        message: "Only logged-in customers can view customer delivery schedules.",
+      });
+    }
+    await ensureDeliveryRequestsSchema();
+
+    const orderId = parseInt(req.params.orderId, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const ordRows = await DataFind(
+      `SELECT o.*, COALESCE(st.name, '') AS store_name, COALESCE(st.mobile_number, '') AS store_phone
+       FROM tbl_order o
+       LEFT JOIN tbl_store st ON o.store_id = st.id
+       WHERE o.id = ?
+       LIMIT 1`,
+      [orderId]
+    );
+    if (!ordRows || ordRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found." });
+    }
+    const order = ordRows[0];
+
+    if (String(order.customer_id) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to request delivery for this order.",
+      });
+    }
+
+    const eligibility = isOrderEligibleForDeliveryRequest(order);
+    if (!eligibility.eligible) {
+      return res.status(400).json({
+        success: false,
+        message: eligibility.reason,
+      });
+    }
+
+    const [{ customer }, activeSlots, reqMap, masterRows] = await Promise.all([
+      resolveCustomerStoreContext(req.user.id, order.store_id),
+      getStoreDeliverySettings(order.store_id, false),
+      loadLatestDeliveryRequestsByOrderIds([order.id]),
+      DataFind("SELECT currency_symbol FROM tbl_master_shop WHERE id = 1 LIMIT 1"),
+    ]);
+
+    const sym = (masterRows && masterRows[0] && masterRows[0].currency_symbol) || "$";
+    const latestReq = reqMap[String(order.id)] || null;
+    const upcomingDates = buildSelectableDeliveryDates(activeSlots, {
+      horizonDays: 28,
+      now: new Date(),
+    });
+    const defaultAddress =
+      (latestReq && latestReq.delivery_address && String(latestReq.delivery_address).trim()) ||
+      (order.delivery_address && String(order.delivery_address).trim()) ||
+      (order.pickup_address && String(order.pickup_address).trim()) ||
+      formatCustomerProfileAddress(customer);
+
+    return res.status(200).json({
+      success: true,
+      order: {
+        id: Number(order.id),
+        order_id: order.order_id,
+        order_type: order.order_type,
+        order_type_display: OrderTypes.formatDisplay(order.order_type),
+        order_status: Number(order.order_status),
+        store_id: Number(order.store_id),
+        store_name: order.store_name || "",
+        store_phone: order.store_phone || "",
+        gross_total: Number(parseFloat(order.gross_total || 0).toFixed(2)),
+        paid_amount: Number(parseFloat(order.paid_amount || 0).toFixed(2)),
+        balance_amount: Number(parseFloat(order.balance_amount || 0).toFixed(2)),
+        currency_symbol: sym,
+        ready_date_formatted: formatHumanDateTime(order.ready_date || order.delivery_date),
+      },
+      defaultAddress: defaultAddress || "",
+      minDeliveryDate: toLocalIsoDate(new Date()),
+      hasConfiguredSchedules: activeSlots.length > 0,
+      upcomingDates,
+      activeRequest: latestReq && latestReq.status === "submitted" ? latestReq : null,
+      latestRequest: latestReq || null,
+    });
+  } catch (error) {
+    console.error("GET /order/customer/delivery-schedules/:orderId error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load delivery schedules for this order.",
+    });
+  }
+});
+
+// 2. Customer: Submit a new delivery request for a Ready To deliver order
+router.post("/customer/delivery-request", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    if (Number(req.user.loginas) !== 0) {
+      return res.status(403).json({ success: false, message: "Only logged-in customers can submit delivery requests." });
+    }
+
+    await ensureDeliveryRequestsSchema();
+
+    const orderId = parseInt(req.body.order_id, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Please select a valid order." });
+    }
+
+    const ordRows = await DataFind("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [orderId]);
+    if (!ordRows || ordRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found." });
+    }
+    const order = ordRows[0];
+
+    if (String(order.customer_id) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to submit a delivery request for this order.",
+      });
+    }
+
+    const eligibility = isOrderEligibleForDeliveryRequest(order);
+    if (!eligibility.eligible) {
+      return res.status(400).json({ success: false, message: eligibility.reason });
+    }
+
+    // Prevent duplicate active or already-accepted delivery requests on the same order
+    const existingActive = await mySqlQury(
+      "SELECT id, status FROM tbl_delivery_requests WHERE order_id = ? AND status IN ('submitted', 'accepted') ORDER BY id DESC LIMIT 1",
+      [order.id]
+    );
+    if (existingActive && existingActive.length > 0) {
+      const existingStatus = String(existingActive[0].status || "");
+      const conflictMsg =
+        existingStatus === "accepted"
+          ? `Order #${order.order_id} already has a confirmed delivery schedule.`
+          : `Order #${order.order_id} already has a pending delivery request. Please edit or cancel it instead.`;
+      return res.status(409).json({ success: false, message: conflictMsg });
+    }
+
+    const selection = await validateCustomerDeliverySelection({
+      storeId: order.store_id,
+      requestedDateIso: req.body.requested_date,
+      deliverySettingId: req.body.delivery_setting_id,
+      manualTime: req.body.requested_time,
+    });
+    if (!selection.valid) {
+      return res.status(selection.status || 400).json({ success: false, message: selection.message });
+    }
+
+    const { customer, store } = await resolveCustomerStoreContext(req.user.id, order.store_id);
+    if (!customer) {
+      return res.status(404).json({ success: false, message: "Customer profile not found." });
+    }
+    const storeRows =
+      store && Number(store.id) === Number(order.store_id)
+        ? [store]
+        : await DataFind("SELECT * FROM tbl_store WHERE id = ? LIMIT 1", [order.store_id]);
+    const storeObj = (storeRows && storeRows[0]) || store || null;
+    const masterRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    const masterObj = (masterRows && masterRows[0]) || {};
+    const sym = masterObj.currency_symbol || "$";
+
+    const rawAddress = truncateText(req.body.delivery_address, 255);
+    const deliveryAddress =
+      rawAddress ||
+      truncateText(order.delivery_address, 255) ||
+      truncateText(order.pickup_address, 255) ||
+      truncateText(formatCustomerProfileAddress(customer), 255);
+    if (!deliveryAddress) {
+      return res.status(400).json({ success: false, message: "Please provide a delivery address." });
+    }
+    const customerNote = truncateText(req.body.note, 255);
+
+    const insertRes = await FullDataInsert(
+      `INSERT INTO tbl_delivery_requests
+        (order_id, order_code, store_id, customer_id, delivery_setting_id,
+         requested_date, requested_start_time, requested_end_time, requested_time_window,
+         delivery_address, customer_note, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted')`,
+      [
+        Number(order.id),
+        String(order.order_id || order.id),
+        Number(order.store_id),
+        Number(customer.id),
+        selection.deliverySettingId,
+        selection.isoDate,
+        selection.startTime,
+        selection.endTime,
+        selection.windowLabel,
+        deliveryAddress,
+        customerNote || null,
+      ]
+    );
+
+    if (insertRes === -1 || !insertRes || !insertRes.insertId) {
+      return res.status(500).json({ success: false, message: "Failed to save delivery request." });
+    }
+
+    const deliveryRequestId = insertRes.insertId;
+    const todayDateStr = extractLocalDateIso(new Date());
+    const custName = formatCustomerName(customer);
+    const balanceDueStr = `${sym}${parseFloat(order.balance_amount || 0).toFixed(2)}`;
+
+    await recordPortalNotification(
+      order.order_id,
+      todayDateStr,
+      customer.id,
+      order.store_id,
+      `New Delivery Request for #${order.order_id} (${custName}) — ${selection.displayWithWindow}`
+    );
+    await recordPortalNotification(
+      order.order_id,
+      todayDateStr,
+      order.store_id,
+      customer.id,
+      `Your delivery request for Order #${order.order_id} (${selection.displayWithWindow}) has been submitted and is awaiting store confirmation.`
+    );
+
+    broadcastCalendarChange({
+      action: "order_created",
+      is_route_order_alert: true,
+      is_delivery_request_submitted: true,
+      order_id: order.id,
+      order_code: order.order_id,
+      store_id: order.store_id,
+      delivery_request_id: deliveryRequestId,
+      target_url: "/order/delivery-requests",
+      notification_text: `New Delivery Request #${order.order_id} from ${custName} (${selection.displayWithWindow})`,
+      date: todayDateStr,
+    });
+
+    const [custNotifSettled, storeAlertSettled] = await Promise.allSettled([
+      dispatchCustomerNotification({
+        eventKey: "delivery_request_submitted",
+        storeId: order.store_id,
+        customerId: customer.id,
+        orderId: order.id,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+        sendAllChannels: true,
+        extraData: {
+          deliveryDateDisplay: selection.displayWithWindow,
+          deliveryAddress,
+        },
+      }),
+      notifyStoreOfNewDeliveryRequest({
+        storeId: order.store_id,
+        storeObj,
+        masterObj,
+        customer,
+        orderId: order.id,
+        orderCode: order.order_id,
+        orderType: order.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY,
+        deliveryDisplay: selection.displayWithWindow,
+        deliveryAddress,
+        balanceDue: balanceDueStr,
+        note: customerNote,
+        isUpdate: false,
+      }),
+    ]);
+
+    const custNotif = custNotifSettled.status === "fulfilled" ? custNotifSettled.value : {};
+    const storeAlert = storeAlertSettled.status === "fulfilled" ? storeAlertSettled.value : {};
+
+    return res.status(200).json({
+      success: true,
+      message: `Delivery request for Order #${order.order_id} submitted (${selection.displayWithWindow})! The store will confirm shortly.`,
+      deliveryRequestId,
+      orderId: order.id,
+      orderCode: order.order_id,
+      requestedDeliveryDisplay: selection.displayWithWindow,
+      notifications: {
+        emailSent: Boolean(custNotif?.sentEmail),
+        smsSent: Boolean(custNotif?.sentSms),
+        whatsappSent: Boolean(custNotif?.sentWhatsapp),
+      },
+      storeAlert: {
+        whatsappSent: Boolean(storeAlert?.whatsappSent),
+        emailSent: Boolean(storeAlert?.emailSent),
+      },
+    });
+  } catch (error) {
+    console.error("POST /order/customer/delivery-request error:", error);
+    return res.status(500).json({ success: false, message: "Server error submitting delivery request." });
+  }
+});
+
+// 3. Customer: Update a pending ('submitted') delivery request
+router.post("/customer/delivery-request/:id/update", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    if (Number(req.user.loginas) !== 0) {
+      return res.status(403).json({ success: false, message: "Only logged-in customers can update delivery requests." });
+    }
+
+    await ensureDeliveryRequestsSchema();
+
+    const reqId = parseInt(req.params.id, 10) || 0;
+    if (reqId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery request ID." });
+    }
+
+    const reqRows = await DataFind("SELECT * FROM tbl_delivery_requests WHERE id = ? LIMIT 1", [reqId]);
+    if (!reqRows || reqRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery request not found." });
+    }
+    const delivReq = reqRows[0];
+
+    if (String(delivReq.customer_id) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify this delivery request.",
+      });
+    }
+
+    if (String(delivReq.status) !== "submitted") {
+      return res.status(400).json({
+        success: false,
+        message:
+          String(delivReq.status) === "accepted"
+            ? "This delivery request has already been confirmed by the store. Please call the store to reschedule."
+            : "This delivery request can no longer be edited.",
+      });
+    }
+
+    const ordRows = await DataFind("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [delivReq.order_id]);
+    if (!ordRows || ordRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Associated order not found." });
+    }
+    const order = ordRows[0];
+    const eligibility = isOrderEligibleForDeliveryRequest(order);
+    if (!eligibility.eligible) {
+      return res.status(400).json({ success: false, message: eligibility.reason });
+    }
+
+    const selection = await validateCustomerDeliverySelection({
+      storeId: order.store_id,
+      requestedDateIso: req.body.requested_date,
+      deliverySettingId: req.body.delivery_setting_id,
+      manualTime: req.body.requested_time,
+    });
+    if (!selection.valid) {
+      return res.status(selection.status || 400).json({ success: false, message: selection.message });
+    }
+
+    const { customer, store } = await resolveCustomerStoreContext(req.user.id, order.store_id);
+    const deliveryAddress =
+      truncateText(req.body.delivery_address, 255) ||
+      truncateText(delivReq.delivery_address, 255) ||
+      truncateText(formatCustomerProfileAddress(customer), 255);
+    if (!deliveryAddress) {
+      return res.status(400).json({ success: false, message: "Please provide a delivery address." });
+    }
+    const customerNote =
+      req.body.note !== undefined
+        ? truncateText(req.body.note, 255)
+        : truncateText(delivReq.customer_note, 255);
+
+    const updRes = await FullDataInsert(
+      `UPDATE tbl_delivery_requests
+       SET delivery_setting_id = ?,
+           requested_date = ?,
+           requested_start_time = ?,
+           requested_end_time = ?,
+           requested_time_window = ?,
+           delivery_address = ?,
+           customer_note = ?
+       WHERE id = ? AND status = 'submitted'`,
+      [
+        selection.deliverySettingId,
+        selection.isoDate,
+        selection.startTime,
+        selection.endTime,
+        selection.windowLabel,
+        deliveryAddress,
+        customerNote || null,
+        reqId,
+      ]
+    );
+
+    if (updRes === -1 || !updRes || updRes.affectedRows === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "This delivery request could not be updated because its status changed concurrently.",
+      });
+    }
+
+    const todayDateStr = extractLocalDateIso(new Date());
+    const custName = formatCustomerName(customer);
+    const storeRows =
+      store && Number(store.id) === Number(order.store_id)
+        ? [store]
+        : await DataFind("SELECT * FROM tbl_store WHERE id = ? LIMIT 1", [order.store_id]);
+    const storeObj = (storeRows && storeRows[0]) || store || null;
+    const masterRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    const masterObj = (masterRows && masterRows[0]) || {};
+    const sym = masterObj.currency_symbol || "$";
+    const balanceDueStr = `${sym}${parseFloat(order.balance_amount || 0).toFixed(2)}`;
+
+    await recordPortalNotification(
+      order.order_id,
+      todayDateStr,
+      customer ? customer.id : req.user.id,
+      order.store_id,
+      `Customer ${custName} updated Delivery Request for #${order.order_id} to ${selection.displayWithWindow}.`
+    );
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      is_delivery_request_updated: true,
+      order_id: order.id,
+      order_code: order.order_id,
+      store_id: order.store_id,
+      delivery_request_id: reqId,
+    });
+
+    await Promise.allSettled([
+      dispatchCustomerNotification({
+        eventKey: "delivery_request_submitted",
+        storeId: order.store_id,
+        customerId: order.customer_id,
+        orderId: order.id,
+        triggeredBy: "Customer Portal",
+        sourcePage: "customer_portal",
+        sendAllChannels: true,
+        extraData: {
+          deliveryDateDisplay: selection.displayWithWindow,
+          deliveryAddress,
+        },
+      }),
+      notifyStoreOfNewDeliveryRequest({
+        storeId: order.store_id,
+        storeObj,
+        masterObj,
+        customer,
+        orderId: order.id,
+        orderCode: order.order_id,
+        orderType: order.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY,
+        deliveryDisplay: selection.displayWithWindow,
+        deliveryAddress,
+        balanceDue: balanceDueStr,
+        note: customerNote,
+        isUpdate: true,
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      message: `Delivery request for Order #${order.order_id} updated to ${selection.displayWithWindow}.`,
+      deliveryRequestId: reqId,
+      requestedDeliveryDisplay: selection.displayWithWindow,
+    });
+  } catch (error) {
+    console.error("POST /order/customer/delivery-request/:id/update error:", error);
+    return res.status(500).json({ success: false, message: "Server error updating delivery request." });
+  }
+});
+
+// 4. Customer: Cancel a pending ('submitted') delivery request (order itself stays untouched)
+router.post("/customer/delivery-request/:id/cancel", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    if (Number(req.user.loginas) !== 0) {
+      return res.status(403).json({ success: false, message: "Only logged-in customers can cancel delivery requests." });
+    }
+
+    await ensureDeliveryRequestsSchema();
+
+    const reqId = parseInt(req.params.id, 10) || 0;
+    if (reqId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery request ID." });
+    }
+
+    const reqRows = await DataFind("SELECT * FROM tbl_delivery_requests WHERE id = ? LIMIT 1", [reqId]);
+    if (!reqRows || reqRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery request not found." });
+    }
+    const delivReq = reqRows[0];
+
+    if (String(delivReq.customer_id) !== String(req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to cancel this delivery request.",
+      });
+    }
+
+    if (String(delivReq.status) !== "submitted") {
+      return res.status(400).json({
+        success: false,
+        message: "Only pending delivery requests can be cancelled.",
+      });
+    }
+
+    const cancelReason = truncateText(req.body.reason || "Cancelled by customer", 200) || "Cancelled by customer";
+    const updRes = await FullDataInsert(
+      `UPDATE tbl_delivery_requests
+       SET status = 'cancelled',
+           decline_reason = ?,
+           decided_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND status = 'submitted'`,
+      [cancelReason, reqId]
+    );
+
+    if (updRes === -1 || !updRes || updRes.affectedRows === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Could not cancel delivery request because its status changed concurrently.",
+      });
+    }
+
+    const todayDateStr = extractLocalDateIso(new Date());
+    await recordPortalNotification(
+      delivReq.order_code,
+      todayDateStr,
+      req.user.id,
+      delivReq.store_id,
+      `Customer cancelled pending delivery request for Order #${delivReq.order_code}. Reason: ${cancelReason}`
+    );
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      is_delivery_request_cancelled: true,
+      order_id: delivReq.order_id,
+      order_code: delivReq.order_code,
+      store_id: delivReq.store_id,
+      delivery_request_id: reqId,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Delivery request for Order #${delivReq.order_code} has been cancelled. You can request another delivery slot anytime.`,
+    });
+  } catch (error) {
+    console.error("POST /order/customer/delivery-request/:id/cancel error:", error);
+    return res.status(500).json({ success: false, message: "Server error cancelling delivery request." });
+  }
+});
+
+// 5. Admin / Staff: Delivery Requests Page
+router.get("/delivery-requests", auth, async (req, res) => {
+  try {
+    await ensureDeliveryRequestsSchema();
+    const scope = await resolveAdminDeliveryRequestsScope(req);
+    if (!scope.authorized) {
+      req.flash("error", scope.message || "You Are Not Authorized For this");
+      return res.redirect(req.get("Referrer") || "/");
+    }
+
+    const storeList = await DataFind(
+      "SELECT id, name FROM tbl_store WHERE status=1 AND delete_flage=0 ORDER BY name ASC"
+    );
+
+    const storeFilterSql =
+      scope.login !== "master" && scope.scopedStoreId
+        ? ` AND store_id = '${String(scope.scopedStoreId).replace(/'/g, "\\'")}'`
+        : "";
+    const cntRows = await DataFind(
+      `SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted'${storeFilterSql}`
+    );
+    const pendingCount = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+
+    return res.render("delivery_requests", {
+      login: scope.login,
+      isStaff: scope.isStaff,
+      staffStoreId: scope.staffStoreId,
+      scopedStoreId: scope.scopedStoreId,
+      storeList: storeList || [],
+      pendingCount,
+      canAccept: Boolean(scope.canAccept),
+      accessdata: scope.accessdata,
+      language: req.language_data,
+      language_name: req.language_name,
+    });
+  } catch (error) {
+    console.error("GET /order/delivery-requests error:", error);
+    req.flash("error", "Error loading Delivery Requests");
+    return res.redirect(req.get("Referrer") || "/");
+  }
+});
+
+// 6. Admin / Staff: Server-side DataTable endpoint for Delivery Requests
+router.get("/delivery-requests/data", auth, async (req, res) => {
+  try {
+    await ensureDeliveryRequestsSchema();
+    const scope = await resolveAdminDeliveryRequestsScope(req);
+    if (!scope.authorized) {
+      return res.status(403).json({
+        draw: parseInt(req.query.draw, 10) || 1,
+        recordsTotal: 0,
+        recordsFiltered: 0,
+        data: [],
+        error: scope.message,
+      });
+    }
+
+    const baseWhere = ["1=1"];
+    if (scope.login !== "master" && scope.scopedStoreId) {
+      const cleanStore = String(scope.scopedStoreId).replace(/'/g, "\\'");
+      baseWhere.push(`dr.store_id = '${cleanStore}'`);
+    }
+
+    const filterWhere = [];
+    const statusParam = String(req.query.status_filter || "submitted").trim().toLowerCase();
+    if (["submitted", "accepted", "declined", "cancelled"].includes(statusParam)) {
+      filterWhere.push(`dr.status = '${statusParam}'`);
+    }
+
+    const storeParam = req.query.store_filter || req.query.store_id;
+    if (
+      storeParam &&
+      scope.login === "master" &&
+      !["all", "ALL", "", "0"].includes(String(storeParam).trim())
+    ) {
+      const cleanStoreParam = String(storeParam).trim().replace(/'/g, "\\'");
+      filterWhere.push(`dr.store_id = '${cleanStoreParam}'`);
+    }
+
+    const orderTypeParam = req.query.order_type;
+    if (orderTypeParam && !["all", "ALL", "", "0"].includes(String(orderTypeParam).trim())) {
+      const cleanOrderType = String(orderTypeParam).trim().replace(/'/g, "\\'");
+      filterWhere.push(`tbl_order.order_type = '${cleanOrderType}'`);
+    }
+
+    if (req.query.start_date) {
+      const cleanStart = String(req.query.start_date).trim().replace(/'/g, "\\'");
+      filterWhere.push(`dr.requested_date >= '${cleanStart}'`);
+    }
+    if (req.query.end_date) {
+      const cleanEnd = String(req.query.end_date).trim().replace(/'/g, "\\'");
+      filterWhere.push(`dr.requested_date <= '${cleanEnd}'`);
+    }
+
+    const sym = (scope.accessdata && scope.accessdata.symbol) || "$";
+
+    const result = await paginateDataTable(req, {
+      select: `
+        dr.id,
+        dr.order_id,
+        dr.order_code,
+        dr.store_id,
+        dr.customer_id,
+        dr.delivery_setting_id,
+        dr.requested_date,
+        dr.requested_start_time,
+        dr.requested_end_time,
+        dr.requested_time_window,
+        dr.confirmed_delivery_setting_id,
+        dr.confirmed_date,
+        dr.confirmed_time_window,
+        dr.delivery_address,
+        dr.customer_note,
+        dr.admin_note,
+        dr.decline_reason,
+        dr.status AS request_status,
+        dr.decided_by_name,
+        dr.decided_at,
+        dr.created_at,
+        COALESCE(tbl_order.order_type, 'Route • Route') AS order_type,
+        COALESCE(tbl_order.order_status, 3) AS order_status,
+        COALESCE(tbl_order.gross_total, 0) AS gross_total,
+        COALESCE(tbl_order.paid_amount, 0) AS paid_amount,
+        COALESCE(tbl_order.balance_amount, 0) AS balance_amount,
+        COALESCE(tbl_orderstatus.status, 'Ready To deliver') AS orderStatusName,
+        COALESCE(tbl_customer.name, '') AS customer_name,
+        COALESCE(tbl_customer.first_name, '') AS first_name,
+        COALESCE(tbl_customer.last_name, '') AS last_name,
+        COALESCE(tbl_customer.number, '') AS customer_number,
+        COALESCE(tbl_customer.email, '') AS customer_email,
+        COALESCE(tbl_customer.address, '') AS customer_address,
+        COALESCE(tbl_customer.city, '') AS customer_city,
+        COALESCE(tbl_customer.state, '') AS customer_state,
+        COALESCE(tbl_customer.zipcode, '') AS customer_zipcode,
+        COALESCE(tbl_store.name, '') AS storeName
+      `,
+      from: `
+        tbl_delivery_requests dr
+        LEFT JOIN tbl_order ON dr.order_id = tbl_order.id
+        LEFT JOIN tbl_orderstatus ON tbl_order.order_status = tbl_orderstatus.id
+        LEFT JOIN tbl_customer ON dr.customer_id = tbl_customer.id
+        LEFT JOIN tbl_store ON dr.store_id = tbl_store.id
+      `,
+      searchColumns: [
+        "dr.order_code",
+        "tbl_customer.name",
+        "tbl_customer.first_name",
+        "tbl_customer.last_name",
+        "tbl_customer.number",
+        "tbl_customer.email",
+        "dr.delivery_address",
+        "tbl_store.name",
+        "dr.customer_note",
+      ],
+      baseWhere,
+      filterWhere,
+      defaultOrder: "dr.id DESC",
+      columnMap: {
+        0: "dr.id",
+        1: "tbl_customer.last_name",
+        2: "tbl_order.order_type",
+        3: "dr.requested_date",
+        4: "dr.delivery_address",
+        5: "tbl_order.balance_amount",
+        6: "dr.status",
+      },
+      postProcess: async (rows) => {
+        return (rows || []).map((r) => {
+          const customerDisplayName = formatCustomerName({
+            first_name: r.first_name,
+            last_name: r.last_name,
+            name: r.customer_name,
+          });
+          const profileAddr = formatCustomerProfileAddress({
+            address: r.customer_address,
+            city: r.customer_city,
+            state: r.customer_state,
+            zipcode: r.customer_zipcode,
+          });
+          const effectiveAddress =
+            (r.delivery_address && String(r.delivery_address).trim()) || profileAddr || "No address provided";
+          const reqIso = toLocalIsoDate(r.requested_date);
+          const reqDt = reqIso
+            ? `${reqIso} ${String(r.requested_start_time || "09:00").slice(0, 5)}:00`
+            : null;
+          const reqDateObj = reqIso ? new Date(`${reqIso}T12:00:00`) : null;
+          const requestedDayOfWeek =
+            reqDateObj && !isNaN(reqDateObj.getTime()) ? reqDateObj.getDay() : null;
+
+          return {
+            ...r,
+            customerDisplayName,
+            effectiveAddress,
+            orderTypeDisplay: OrderTypes.formatDisplay(r.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY),
+            requestedDateIso: reqIso,
+            requestedStartTime: String(r.requested_start_time || "09:00").slice(0, 5),
+            requestedDayOfWeek,
+            formattedCreatedAt: formatHumanDateTime(r.created_at),
+            formattedRequestedWindow: formatDeliveryDateWithWindow(reqDt || reqIso, r.requested_time_window),
+            formattedConfirmedWindow: r.confirmed_date
+              ? formatDeliveryDateWithWindow(r.confirmed_date, r.confirmed_time_window)
+              : "",
+            grossTotalFormatted: `${sym}${parseFloat(r.gross_total || 0).toFixed(2)}`,
+            paidAmountFormatted: `${sym}${parseFloat(r.paid_amount || 0).toFixed(2)}`,
+            balanceAmountFormatted: `${sym}${parseFloat(r.balance_amount || 0).toFixed(2)}`,
+            balanceAmountNum: Number(parseFloat(r.balance_amount || 0).toFixed(2)),
+            isMaster: scope.login === "master",
+            canAccept: Boolean(scope.canAccept),
+          };
+        });
+      },
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("GET /order/delivery-requests/data error:", error);
+    return res.status(500).json({ error: error.message, data: [] });
+  }
+});
+
+// 7. Admin / Staff: Store Delivery Schedules grouped by weekday (for Accept Delivery Request modal)
+router.get("/delivery-requests/store-schedules/:storeId", auth, async (req, res) => {
+  try {
+    const scope = await resolveAdminDeliveryRequestsScope(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({
+        success: false,
+        message: scope.message || "You are not authorized to view delivery schedules.",
+      });
+    }
+
+    const storeId = parseInt(req.params.storeId, 10) || 0;
+    if (storeId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid store ID." });
+    }
+
+    if (
+      scope.login !== "master" &&
+      scope.scopedStoreId &&
+      Number(storeId) !== Number(scope.scopedStoreId)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view delivery schedules for another store.",
+      });
+    }
+
+    const activeSlots = await getStoreDeliverySettings(storeId, false);
+    const now = new Date();
+    const enrichedSchedules = (activeSlots || [])
+      .map((slot) => {
+        const upcoming = calculateNextDeliveryOccurrence(slot, now, 0);
+        const nextWeek = calculateNextDeliveryOccurrence(slot, now, 1);
+        if (!upcoming || !nextWeek) return null;
+
+        return {
+          id: Number(slot.id),
+          store_id: Number(slot.store_id),
+          day_of_week: Number(slot.day_of_week),
+          day_name: slot.day_name,
+          start_time: slot.start_time,
+          end_time: slot.end_time,
+          start_time_label: slot.start_time_label,
+          end_time_label: slot.end_time_label,
+          window_label: slot.window_label,
+          upcoming: {
+            isoDate: upcoming.isoDate,
+            dayName: upcoming.dayName,
+            humanDate: upcoming.humanDate,
+            fullDateLabel: upcoming.fullDateLabel,
+            shortDateBadge: upcoming.shortDateBadge,
+            startTime: upcoming.startTime,
+            endTime: upcoming.endTime,
+            windowLabel: upcoming.windowLabel,
+            displayWithWindow: upcoming.displayWithWindow,
+            isToday: upcoming.isToday,
+            daysAhead: upcoming.daysAhead,
+          },
+          nextWeek: {
+            isoDate: nextWeek.isoDate,
+            dayName: nextWeek.dayName,
+            humanDate: nextWeek.humanDate,
+            fullDateLabel: nextWeek.fullDateLabel,
+            shortDateBadge: nextWeek.shortDateBadge,
+            startTime: nextWeek.startTime,
+            endTime: nextWeek.endTime,
+            windowLabel: nextWeek.windowLabel,
+            displayWithWindow: nextWeek.displayWithWindow,
+            isToday: false,
+            daysAhead: nextWeek.daysAhead,
+          },
+        };
+      })
+      .filter(Boolean)
+      .sort(
+        (a, b) =>
+          a.upcoming.daysAhead - b.upcoming.daysAhead ||
+          String(a.start_time).localeCompare(String(b.start_time)) ||
+          String(a.end_time).localeCompare(String(b.end_time))
+      );
+
+    const canManageDeliverySettings = Boolean(
+      scope.login === "master" ||
+        (scope.accessdata &&
+          scope.accessdata.roll &&
+          scope.accessdata.roll.delivery_settings &&
+          String(scope.accessdata.roll.delivery_settings).includes("read"))
+    );
+
+    const dayGroupMap = new Map();
+    for (const item of enrichedSchedules) {
+      const dow = Number(item.day_of_week);
+      if (!dayGroupMap.has(dow)) {
+        dayGroupMap.set(dow, {
+          day_of_week: dow,
+          day_sort: dow === 0 ? 7 : dow,
+          day_name: item.day_name,
+          earliest_days_ahead: item.upcoming.daysAhead,
+          upcoming_badge: item.upcoming.shortDateBadge,
+          upcoming_iso_date: item.upcoming.isoDate,
+          is_today: Boolean(item.upcoming.isToday),
+          slot_count: 0,
+          slots: [],
+        });
+      }
+      const grp = dayGroupMap.get(dow);
+      grp.slots.push(item);
+      grp.slot_count += 1;
+      if (item.upcoming.daysAhead < grp.earliest_days_ahead) {
+        grp.earliest_days_ahead = item.upcoming.daysAhead;
+        grp.upcoming_badge = item.upcoming.shortDateBadge;
+        grp.upcoming_iso_date = item.upcoming.isoDate;
+        grp.is_today = Boolean(item.upcoming.isToday);
+      }
+    }
+
+    const scheduleDays = Array.from(dayGroupMap.values())
+      .map((grp) => {
+        grp.slots.sort(
+          (a, b) =>
+            String(a.start_time).localeCompare(String(b.start_time)) ||
+            String(a.end_time).localeCompare(String(b.end_time)) ||
+            Number(a.id) - Number(b.id)
+        );
+        return grp;
+      })
+      .sort((a, b) => a.earliest_days_ahead - b.earliest_days_ahead || a.day_sort - b.day_sort);
+
+    return res.status(200).json({
+      success: true,
+      storeId,
+      schedules: enrichedSchedules,
+      scheduleDays,
+      canManageDeliverySettings,
+    });
+  } catch (error) {
+    console.error("GET /order/delivery-requests/store-schedules/:storeId error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load store delivery schedules.",
+      schedules: [],
+      scheduleDays: [],
+    });
+  }
+});
+
+// 8. Admin / Staff: Accept a pending Delivery Request, update tbl_order, and notify via Email + SMS + WhatsApp
+router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    await ensureDeliveryRequestsSchema();
+    const scope = await resolveAdminDeliveryRequestsScope(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.canAccept) {
+      return res.status(403).json({ success: false, message: "You do not have permission to accept delivery requests." });
+    }
+
+    const reqId = parseInt(req.params.id, 10) || 0;
+    if (reqId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery request ID." });
+    }
+
+    const reqRows = await DataFind("SELECT * FROM tbl_delivery_requests WHERE id = ? LIMIT 1", [reqId]);
+    if (!reqRows || reqRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery request not found." });
+    }
+    const delivReq = reqRows[0];
+
+    if (scope.login !== "master" && scope.scopedStoreId && String(delivReq.store_id) !== String(scope.scopedStoreId)) {
+      return res.status(403).json({ success: false, message: "You are not authorized to accept requests for another store." });
+    }
+
+    if (String(delivReq.status) !== "submitted") {
+      const msg =
+        String(delivReq.status) === "accepted"
+          ? `Delivery request for Order #${delivReq.order_code} has already been accepted.`
+          : `Delivery request for Order #${delivReq.order_code} cannot be accepted in its current status (${delivReq.status}).`;
+      return res.status(400).json({ success: false, message: msg });
+    }
+
+    const ordRows = await DataFind("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [delivReq.order_id]);
+    if (!ordRows || ordRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Associated order not found." });
+    }
+    const order = ordRows[0];
+
+    const ordStatusNum = Number(order.order_status);
+    if (ordStatusNum === 4 || ordStatusNum === 5 || ordStatusNum === 6 || String(order.is_delivered || "0") === "1") {
+      return res.status(400).json({
+        success: false,
+        message: `Order #${order.order_id} is already delivered, returned, or cancelled.`,
+      });
+    }
+
+    const rawSettingId = req.body.delivery_setting_id;
+    if (Array.isArray(rawSettingId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select only one delivery day and time slot.",
+      });
+    }
+    const rawSettingStr =
+      rawSettingId !== undefined && rawSettingId !== null ? String(rawSettingId).trim() : "";
+    if (rawSettingStr.includes(",") || rawSettingStr.includes(";")) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select only one delivery day and time slot.",
+      });
+    }
+
+    const hasSettingId = rawSettingStr !== "";
+    const reqDate = req.body.delivery_date !== undefined ? String(req.body.delivery_date).trim() : "";
+    const reqTime = req.body.delivery_time !== undefined ? String(req.body.delivery_time).trim() : "";
+
+    let finalDeliveryDateTime = null;
+    let finalDeliverySettingId = delivReq.delivery_setting_id ? Number(delivReq.delivery_setting_id) : null;
+    let finalDeliveryTimeWindow = delivReq.requested_time_window || null;
+    let humanDeliveryStr = "";
+
+    if (hasSettingId) {
+      const parsedSettingId = parseInt(rawSettingStr, 10);
+      if (isNaN(parsedSettingId) || parsedSettingId <= 0 || String(parsedSettingId) !== rawSettingStr) {
+        return res.status(400).json({ success: false, message: "Invalid delivery schedule selected." });
+      }
+
+      const slotRows = await mySqlQury(
+        "SELECT * FROM tbl_delivery_settings WHERE id = ? AND store_id = ? AND status = 1 LIMIT 1",
+        [parsedSettingId, Number(order.store_id)]
+      );
+      if (!slotRows || slotRows.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected delivery schedule is inactive or does not belong to this store.",
+        });
+      }
+
+      const slot = slotRows[0];
+      finalDeliverySettingId = Number(slot.id);
+      finalDeliveryTimeWindow = `${formatTime12h(slot.start_time)} – ${formatTime12h(slot.end_time)}`;
+
+      if (reqDate) {
+        const parsed = parseAdminScheduleDateTime(reqDate, slot.start_time);
+        if (!parsed.valid) {
+          return res.status(400).json({ success: false, message: parsed.message.replace("pick-up", "delivery") });
+        }
+        if (parsed.dateObj.getDay() !== Number(slot.day_of_week)) {
+          return res.status(400).json({
+            success: false,
+            message: `Selected date (${reqDate}) does not match the ${slot.day_name} delivery schedule.`,
+          });
+        }
+        const todayIso = extractLocalDateIso(new Date());
+        if (reqDate < todayIso) {
+          return res.status(400).json({
+            success: false,
+            message: "Confirmed delivery date cannot be in the past.",
+          });
+        }
+        finalDeliveryDateTime = parsed.mysqlDateTime;
+        humanDeliveryStr = formatDeliveryDateWithWindow(parsed.dateObj, finalDeliveryTimeWindow);
+      } else {
+        const weekOffset = Math.max(0, Math.min(4, parseInt(req.body.week_offset, 10) || 0));
+        const calc = calculateNextDeliveryOccurrence(slot, new Date(), weekOffset);
+        if (!calc) {
+          return res.status(400).json({
+            success: false,
+            message: "Unable to calculate date for the selected delivery schedule.",
+          });
+        }
+        finalDeliveryDateTime = calc.mysqlDateTime;
+        humanDeliveryStr = formatDeliveryDateWithWindow(calc.dateObj, finalDeliveryTimeWindow);
+      }
+    } else if (reqDate && reqTime) {
+      const parsed = parseAdminScheduleDateTime(reqDate, reqTime);
+      if (!parsed.valid) {
+        return res.status(400).json({ success: false, message: parsed.message.replace("pick-up", "delivery") });
+      }
+      const todayIso = extractLocalDateIso(new Date());
+      if (reqDate < todayIso) {
+        return res.status(400).json({
+          success: false,
+          message: "Confirmed delivery date cannot be in the past.",
+        });
+      }
+      finalDeliverySettingId = null;
+      finalDeliveryDateTime = parsed.mysqlDateTime;
+      finalDeliveryTimeWindow = formatTime12h(reqTime.slice(0, 5));
+      humanDeliveryStr = formatHumanDateTime(parsed.dateObj);
+    } else {
+      // Fall back to customer's originally requested schedule
+      const fallbackDateIso = toLocalIsoDate(delivReq.requested_date);
+      const fallbackStart = String(delivReq.requested_start_time || "09:00").slice(0, 5);
+      finalDeliveryDateTime = `${fallbackDateIso} ${fallbackStart}:00`;
+      humanDeliveryStr = formatDeliveryDateWithWindow(finalDeliveryDateTime, finalDeliveryTimeWindow);
+    }
+
+    const finalAddress =
+      req.body.delivery_address !== undefined && String(req.body.delivery_address).trim() !== ""
+        ? truncateText(req.body.delivery_address, 255)
+        : truncateText(delivReq.delivery_address || order.delivery_address || "", 255);
+    const adminNote = req.body.note !== undefined ? truncateText(req.body.note, 255) : "";
+    const staffName = scope.accessdata?.topbardata?.name || "Staff";
+    const senderActorId = scope.accessdata?.topbardata?.id || scope.userId;
+
+    // Atomic transaction: accept delivery request + update tbl_order delivery schedule (keep order_status intact!)
+    const txConn = await conn.promise().getConnection();
+    try {
+      await txConn.beginTransaction();
+      const [reqUpd] = await txConn.query(
+        `UPDATE tbl_delivery_requests
+         SET status = 'accepted',
+             confirmed_delivery_setting_id = ?,
+             confirmed_date = ?,
+             confirmed_time_window = ?,
+             delivery_address = ?,
+             admin_note = ?,
+             decided_by = ?,
+             decided_by_name = ?,
+             decided_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND status = 'submitted'`,
+        [
+          finalDeliverySettingId,
+          finalDeliveryDateTime,
+          finalDeliveryTimeWindow,
+          finalAddress || null,
+          adminNote || null,
+          Number(senderActorId) || null,
+          truncateText(staffName, 100),
+          reqId,
+        ]
+      );
+      if (!reqUpd || reqUpd.affectedRows === 0) {
+        await txConn.rollback();
+        return res.status(409).json({
+          success: false,
+          message: "This delivery request could not be accepted because its status changed concurrently.",
+        });
+      }
+
+      await txConn.query(
+        `UPDATE tbl_order
+         SET delivery_date = ?,
+             delivery_setting_id = ?,
+             delivery_time_window = ?,
+             delivery_address = ?
+         WHERE id = ?`,
+        [
+          finalDeliveryDateTime,
+          finalDeliverySettingId,
+          finalDeliveryTimeWindow,
+          finalAddress || order.delivery_address || null,
+          order.id,
+        ]
+      );
+
+      await txConn.commit();
+    } catch (txErr) {
+      await txConn.rollback().catch(() => {});
+      throw txErr;
+    } finally {
+      txConn.release();
+    }
+
+    const [updatedOrderRows, updatedReqRows, custRows, storeRows, masterRows] = await Promise.all([
+      DataFind("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [order.id]),
+      DataFind("SELECT * FROM tbl_delivery_requests WHERE id = ? LIMIT 1", [reqId]),
+      order.customer_id && String(order.customer_id) !== "0"
+        ? DataFind("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [order.customer_id])
+        : Promise.resolve([]),
+      order.store_id
+        ? DataFind("SELECT * FROM tbl_store WHERE id = ? LIMIT 1", [order.store_id])
+        : Promise.resolve([]),
+      DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1"),
+    ]);
+
+    const acceptedOrder = (updatedOrderRows && updatedOrderRows[0]) || {
+      ...order,
+      delivery_date: finalDeliveryDateTime,
+      delivery_setting_id: finalDeliverySettingId,
+      delivery_time_window: finalDeliveryTimeWindow,
+      delivery_address: finalAddress,
+    };
+    const acceptedReq = (updatedReqRows && updatedReqRows[0]) || {
+      ...delivReq,
+      status: "accepted",
+      confirmed_date: finalDeliveryDateTime,
+      confirmed_time_window: finalDeliveryTimeWindow,
+      delivery_address: finalAddress,
+      admin_note: adminNote,
+    };
+    const customer = (custRows && custRows[0]) || null;
+    const storeObj = (storeRows && storeRows[0]) || null;
+    const masterObj = (masterRows && masterRows[0]) || (scope.accessdata?.masterstore || {});
+
+    const todayDateStr = extractLocalDateIso(new Date());
+    await recordPortalNotification(
+      acceptedOrder.order_id,
+      todayDateStr,
+      senderActorId,
+      acceptedOrder.customer_id,
+      `Your delivery request for Order #${acceptedOrder.order_id} has been CONFIRMED! Delivery: ${humanDeliveryStr}.`
+    );
+    await recordPortalNotification(
+      acceptedOrder.order_id,
+      todayDateStr,
+      senderActorId,
+      acceptedOrder.store_id,
+      `Delivery Request for #${acceptedOrder.order_id} accepted by ${staffName} (${humanDeliveryStr}).`
+    );
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      order_id: acceptedOrder.id,
+      order_code: acceptedOrder.order_id,
+      store_id: acceptedOrder.store_id,
+      delivery_request_id: reqId,
+      is_delivery_request_accepted: true,
+    });
+
+    const openwaCfg = await resolveOpenWaConfig(storeObj || acceptedOrder.store_id, masterObj);
+    const waMessage = formatWhatsAppDeliveryAcceptedMessage({
+      order: acceptedOrder,
+      deliveryRequest: acceptedReq,
+      customer,
+      store: storeObj,
+      master: masterObj,
+    });
+    const rawPhone = customer?.number ? String(customer.number).trim() : "";
+    const waNumber = formatWhatsAppNumber(rawPhone, openwaCfg.defaultCountryCode);
+    const waUrl = buildWhatsAppSendUrl(waNumber, waMessage);
+
+    let notifResult = {
+      sentEmail: false,
+      sentSms: false,
+      sentWhatsapp: false,
+      sentPush: false,
+      emailError: null,
+      smsError: null,
+      whatsappError: null,
+    };
+    try {
+      notifResult = await dispatchCustomerNotification({
+        eventKey: "delivery_request_accepted",
+        storeId: acceptedOrder.store_id,
+        customerId: acceptedOrder.customer_id,
+        orderId: acceptedOrder.id,
+        accessdata: scope.accessdata,
+        triggeredBy: staffName,
+        sourcePage: "delivery_requests",
+        sendAllChannels: true,
+        extraData: {
+          whatsappText: waMessage,
+          deliveryDateDisplay: humanDeliveryStr,
+          deliveryAddress: finalAddress,
+        },
+      });
+    } catch (notifErr) {
+      console.error("Delivery acceptance notification dispatch error:", notifErr.message);
+      notifResult = {
+        sentEmail: false,
+        sentSms: false,
+        sentWhatsapp: false,
+        sentPush: false,
+        emailError: notifErr.message,
+        smsError: notifErr.message,
+        whatsappError: notifErr.message,
+        error: notifErr.message,
+      };
+    }
+
+    const whatsappSent = Boolean(notifResult?.sentWhatsapp);
+    const whatsappError = notifResult?.whatsappError || null;
+
+    return res.status(200).json({
+      success: true,
+      message: `Delivery request for Order #${acceptedOrder.order_id} confirmed for ${humanDeliveryStr}.`,
+      deliveryRequestId: reqId,
+      orderId: acceptedOrder.id,
+      orderCode: acceptedOrder.order_id,
+      confirmedDeliveryDisplay: humanDeliveryStr,
+      deliveryTimeWindow: finalDeliveryTimeWindow,
+      deliverySettingId: finalDeliverySettingId,
+      notifications: {
+        emailSent: Boolean(notifResult?.sentEmail),
+        emailError: notifResult?.emailError || null,
+        smsSent: Boolean(notifResult?.sentSms),
+        smsError: notifResult?.smsError || null,
+        whatsappSent,
+        whatsappVia: whatsappSent ? "openwa" : (waUrl ? "wa_fallback" : "none"),
+        whatsappFallbackRequired: Boolean(!whatsappSent && waUrl),
+        whatsappError,
+        pushSent: Boolean(notifResult?.sentPush),
+        skipped: Boolean(notifResult?.skipped),
+        error: notifResult?.error || null,
+      },
+      whatsapp: {
+        customerName: formatCustomerName(customer),
+        customerEmail: customer?.email || "",
+        phone: rawPhone,
+        waNumber,
+        waUrl,
+        message: waMessage,
+      },
+    });
+  } catch (error) {
+    console.error("POST /order/delivery-requests/:id/accept error:", error);
+    return res.status(500).json({ success: false, message: "Server error accepting delivery request." });
+  }
+});
+
+// 9. Admin / Staff: Decline a pending Delivery Request (order stays Ready To deliver so customer can re-request)
+router.post("/delivery-requests/:id/reject", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    await ensureDeliveryRequestsSchema();
+    const scope = await resolveAdminDeliveryRequestsScope(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    if (!scope.canAccept) {
+      return res.status(403).json({ success: false, message: "You do not have permission to decline delivery requests." });
+    }
+
+    const reqId = parseInt(req.params.id, 10) || 0;
+    if (reqId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery request ID." });
+    }
+
+    const reqRows = await DataFind("SELECT * FROM tbl_delivery_requests WHERE id = ? LIMIT 1", [reqId]);
+    if (!reqRows || reqRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery request not found." });
+    }
+    const delivReq = reqRows[0];
+
+    if (scope.login !== "master" && scope.scopedStoreId && String(delivReq.store_id) !== String(scope.scopedStoreId)) {
+      return res.status(403).json({ success: false, message: "You are not authorized to decline requests for another store." });
+    }
+
+    if (String(delivReq.status) !== "submitted") {
+      return res.status(400).json({
+        success: false,
+        message: `Delivery request for Order #${delivReq.order_code} is no longer in Submitted state.`,
+      });
+    }
+
+    const rejectReason = truncateText(req.body.reason || "Requested slot unavailable", 200) || "Requested slot unavailable";
+    const staffName = scope.accessdata?.topbardata?.name || "Staff";
+    const senderActorId = scope.accessdata?.topbardata?.id || scope.userId;
+
+    const updateRes = await FullDataInsert(
+      `UPDATE tbl_delivery_requests
+       SET status = 'declined',
+           decline_reason = ?,
+           decided_by = ?,
+           decided_by_name = ?,
+           decided_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND status = 'submitted'`,
+      [rejectReason, Number(senderActorId) || null, truncateText(staffName, 100), reqId]
+    );
+
+    if (updateRes === -1 || !updateRes || updateRes.affectedRows === 0) {
+      return res.status(409).json({
+        success: false,
+        message: "Could not decline request because its status changed concurrently.",
+      });
+    }
+
+    const reqIso = toLocalIsoDate(delivReq.requested_date);
+    const requestedDisplay = formatDeliveryDateWithWindow(
+      reqIso ? `${reqIso} ${String(delivReq.requested_start_time || "09:00").slice(0, 5)}:00` : null,
+      delivReq.requested_time_window
+    );
+
+    const todayDateStr = extractLocalDateIso(new Date());
+    await recordPortalNotification(
+      delivReq.order_code,
+      todayDateStr,
+      senderActorId,
+      delivReq.customer_id,
+      `Your delivery request for Order #${delivReq.order_code} (${requestedDisplay}) was declined. Reason: ${rejectReason}. Please select another slot.`
+    );
+    await recordPortalNotification(
+      delivReq.order_code,
+      todayDateStr,
+      senderActorId,
+      delivReq.store_id,
+      `Delivery Request for #${delivReq.order_code} declined by ${staffName}. Reason: ${rejectReason}`
+    );
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      order_id: delivReq.order_id,
+      order_code: delivReq.order_code,
+      store_id: delivReq.store_id,
+      delivery_request_id: reqId,
+      is_delivery_request_rejected: true,
+    });
+
+    let notifResult = { sentEmail: false, sentSms: false, sentWhatsapp: false };
+    try {
+      notifResult = await dispatchCustomerNotification({
+        eventKey: "delivery_request_declined",
+        storeId: delivReq.store_id,
+        customerId: delivReq.customer_id,
+        orderId: delivReq.order_id,
+        accessdata: scope.accessdata,
+        triggeredBy: staffName,
+        sourcePage: "delivery_requests",
+        sendAllChannels: true,
+        extraData: {
+          cancelReason: rejectReason,
+          deliveryDateDisplay: requestedDisplay,
+          deliveryAddress: delivReq.delivery_address || "",
+        },
+      });
+    } catch (notifErr) {
+      console.error("Delivery reject notification error:", notifErr.message);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Delivery request for Order #${delivReq.order_code} has been declined. Customer has been notified to pick another slot.`,
+      notifications: {
+        emailSent: Boolean(notifResult?.sentEmail),
+        smsSent: Boolean(notifResult?.sentSms),
+        whatsappSent: Boolean(notifResult?.sentWhatsapp),
+      },
+    });
+  } catch (error) {
+    console.error("POST /order/delivery-requests/:id/reject error:", error);
+    return res.status(500).json({ success: false, message: "Server error declining delivery request." });
   }
 });
 

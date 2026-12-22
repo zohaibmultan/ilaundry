@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <%- include('templet/meta') -%>
+</head>
+
+<body>
+  <%- include('templet/preloder_topbar_sidebar', { titel: language.Delivery_Requests || 'Delivery Requests' }) -%>
+
+  <%
+    const isMasterView = (typeof login !== 'undefined' && login === 'master');
+    const stores = (typeof storeList !== 'undefined' && Array.isArray(storeList)) ? storeList : [];
+    const initPending = (typeof pendingCount !== 'undefined') ? Number(pendingCount || 0) : 0;
+  %>
+
+  <div class="content-body">
+    <div class="container-fluid pb-5">
+
+      <!-- Header Banner -->
+      <div class="settings-banner mb-4">
+        <div class="d-flex align-items-center gap-3">
+          <div class="settings-icon-badge badge-success-glass flex-shrink-0">
+            <i class="fas fa-shipping-fast fs-4"></i>
+          </div>
+          <div>
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+              <h2 class="settings-card-title fs-4 mb-0">
+                <%= language.Delivery_Requests || 'Delivery Requests' %>
+              </h2>
+              <span class="badge bg-success-subtle text-success rounded-pill fs-12" id="delivery_requests_total_badge">
+                <%= initPending %> Pending
+              </span>
+            </div>
+            <p class="settings-card-subtitle mb-0">
+              Review and confirm customer route delivery requests for ready orders.
+            </p>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <% if (accessdata?.logas === 'master' || accessdata?.roll?.delivery_settings?.includes('read')) { %>
+          <a href="/tool/delivery-settings" class="btn btn-sm btn-outline-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fas fa-clock"></i>
+            <span>Delivery Settings</span>
+          </a>
+          <% } %>
+          <a href="/order/list" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fas fa-receipt"></i>
+            <span>Active Orders</span>
+          </a>
+          <a href="/order/calendar" class="btn btn-sm btn-outline-secondary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fas fa-calendar-alt"></i>
+            <span>Calendar</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Main Table Card -->
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-body p-3 p-md-4">
+
+          <!-- Server-Side DataTable Toolbar -->
+          <% const hasDelivStoreFilter = (isMasterView && stores.length > 0); %>
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-12 <%= hasDelivStoreFilter ? 'col-lg-3' : 'col-lg-3' %>">
+              <label for="deliv_req_search" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Search</label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
+                <input type="search" class="form-control" id="deliv_req_search" placeholder="Search order #, customer, phone...">
+              </div>
+            </div>
+
+            <div class="col-6 col-md-4 col-lg-2">
+              <label for="deliv_req_status_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Status</label>
+              <select class="form-select form-select-sm" id="deliv_req_status_filter">
+                <option value="submitted" selected>Pending (Submitted)</option>
+                <option value="accepted">Confirmed (Accepted)</option>
+                <option value="declined">Declined</option>
+                <option value="cancelled">Cancelled</option>
+                <option value="all">All Requests</option>
+              </select>
+            </div>
+
+            <div class="col-6 col-md-4 col-lg-2">
+              <label for="deliv_req_start_date" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">From Date</label>
+              <input type="date" class="form-control form-control-sm" id="deliv_req_start_date" title="Requested From Date">
+            </div>
+
+            <div class="col-6 col-md-4 col-lg-2">
+              <label for="deliv_req_end_date" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">To Date</label>
+              <input type="date" class="form-control form-control-sm" id="deliv_req_end_date" title="Requested To Date">
+            </div>
+
+            <% if (hasDelivStoreFilter) { %>
+            <div class="col-6 col-md-6 col-lg-2">
+              <label for="deliv_req_store_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Store</label>
+              <select class="form-select form-select-sm" id="deliv_req_store_filter">
+                <option value="" selected><%= language.All_Stores || 'All Stores' %></option>
+                <% stores.forEach(function (st) { %>
+                <option value="<%= st.id %>"><%= st.name %></option>
+                <% }); %>
+              </select>
+            </div>
+
+            <div class="col-12 col-md-6 col-lg-1">
+              <label for="deliv_req_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Show</label>
+              <select class="form-select form-select-sm" id="deliv_req_page_length">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+              </select>
+            </div>
+            <% } else { %>
+            <div class="col-6 col-md-6 col-lg-2">
+              <label for="deliv_req_type_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Order Type</label>
+              <select class="form-select form-select-sm" id="deliv_req_type_filter">
+                <option value="" selected>All Types</option>
+                <option value="Route • Route">Route • Route</option>
+                <option value="Counter • Route">Counter • Route</option>
+                <option value="Store • Delivery">Store • Delivery</option>
+                <option value="Pickup • Delivery">Pickup • Delivery</option>
+              </select>
+            </div>
+
+            <div class="col-6 col-md-6 col-lg-1">
+              <label for="deliv_req_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Show</label>
+              <select class="form-select form-select-sm" id="deliv_req_page_length">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+              </select>
+            </div>
+            <% } %>
+          </div>
+
+          <div class="server-datatable-wrapper">
+            <div class="table-responsive">
+              <table id="deliveryRequestsTable" class="table display w-100">
+                <thead>
+                  <tr>
+                    <th>Order #</th>
+                    <th>Customer</th>
+                    <th>Order Type &amp; Store</th>
+                    <th>Delivery Window</th>
+                    <th>Delivery Address &amp; Notes</th>
+                    <th>Balance</th>
+                    <th>Status</th>
+                    <th class="text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- MODAL 1: Accept & Confirm Delivery Request -->
+  <div class="modal fade" id="acceptDeliveryRequestModal" tabindex="-1" aria-labelledby="acceptDeliveryRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <form id="acceptDeliveryRequestForm" class="modal-content" novalidate>
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold server-dt-primary-text" id="acceptDeliveryRequestModalLabel">
+            <i class="fas fa-check-circle text-success me-2"></i>Confirm Delivery Request <span class="text-primary" id="accept_deliv_code"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <input type="hidden" id="accept_deliv_req_id" value="">
+          <input type="hidden" id="accept_deliv_setting_id" value="">
+          <input type="hidden" id="accept_deliv_week_offset" value="0">
+          <input type="hidden" id="accept_deliv_schedule_mode" value="schedules">
+          <input type="hidden" id="accept_deliv_use_requested_date" value="0">
+
+          <!-- Customer & Order Context -->
+          <div class="border rounded-3 p-3 mb-3 bg-light-subtle">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+              <strong class="server-dt-primary-text fs-14" id="accept_deliv_customer"></strong>
+              <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="badge bg-info-subtle" id="accept_deliv_type"></span>
+                <span class="badge bg-secondary-subtle d-none" id="accept_deliv_store"></span>
+                <span class="badge rounded-pill" id="accept_deliv_balance"></span>
+              </div>
+            </div>
+            <div class="server-dt-secondary-text mb-1" id="accept_deliv_contact"></div>
+            <div class="server-dt-secondary-text mb-1" id="accept_deliv_requested_dt"></div>
+            <div class="server-dt-secondary-text d-none" id="accept_deliv_customer_note"></div>
+          </div>
+
+          <!-- Store Delivery Settings Selector (Step 1: Day -> Step 2: Single Time Slot) -->
+          <div id="accept_deliv_schedules_section" class="mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+              <label class="form-label fw-semibold mb-0">
+                <i class="fas fa-calendar-alt text-success me-1"></i>1. Select Delivery Day <span class="text-danger">*</span>
+              </label>
+              <small class="text-muted">Customer's requested day &amp; slot are pre-selected when active</small>
+            </div>
+
+            <div id="accept_deliv_schedules_loading" class="border rounded-3 p-3 text-center bg-light-subtle d-none">
+              <span class="spinner-border spinner-border-sm text-success me-2" role="status"></span>
+              <span class="text-muted small">Loading store delivery schedules...</span>
+            </div>
+
+            <div id="accept_deliv_schedules_error" class="alert alert-danger py-2 px-3 small mb-2 d-none" role="alert"></div>
+
+            <!-- Step 1: Day Selector Cards -->
+            <div id="accept_deliv_days_list" class="row g-2"></div>
+
+            <!-- Step 2: Time Slots for Selected Day (Single Radio Selection) -->
+            <div id="accept_deliv_slots_wrapper" class="mt-3 d-none">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <label class="form-label fw-semibold mb-0">
+                  <i class="far fa-clock text-success me-1"></i>2. Select Delivery Time Slot <span id="accept_deliv_selected_day_heading" class="text-success"></span> <span class="text-danger">*</span>
+                </label>
+                <span class="badge bg-secondary-subtle text-muted border rounded-pill">Select 1 time slot</span>
+              </div>
+              <div id="accept_deliv_slots_list" class="row g-2"></div>
+            </div>
+
+            <div id="accept_deliv_prompt" class="border rounded-3 p-3 mt-3 text-center text-muted small bg-light-subtle d-none">
+              <i class="fas fa-hand-pointer text-success me-1"></i>
+              <span id="accept_deliv_prompt_text">Select a delivery day above to view available time slots.</span>
+            </div>
+
+            <!-- Calculated / Confirmed Delivery Date Preview Card -->
+            <div id="accept_deliv_preview" class="border border-success rounded-3 p-3 mt-3 bg-success-subtle d-none">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 mb-2 border-bottom border-success border-opacity-25">
+                <span class="fw-bold text-success small text-uppercase">
+                  <i class="fas fa-calendar-check me-1"></i>Confirmed Delivery Schedule
+                </span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Schedule week selection">
+                  <button type="button" class="btn btn-outline-success d-none" id="btn_deliv_week_requested" data-week-mode="requested">Customer's Date</button>
+                  <button type="button" class="btn btn-success active" id="btn_deliv_week_upcoming" data-week-mode="upcoming" data-week-offset="0">Upcoming</button>
+                  <button type="button" class="btn btn-outline-success" id="btn_deliv_week_next" data-week-mode="next" data-week-offset="1">Next Week (+7d)</button>
+                </div>
+              </div>
+              <div class="row g-2">
+                <div class="col-12 col-sm-6">
+                  <div class="small text-muted">Confirmed Delivery Date</div>
+                  <div class="fw-bold" id="calc_deliv_date_label">—</div>
+                </div>
+                <div class="col-12 col-sm-6">
+                  <div class="small text-muted">Delivery Time Window</div>
+                  <div class="fw-bold" id="calc_deliv_window_label">—</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manual Fallback (Shown only if Store has 0 active Delivery Settings) -->
+          <div id="accept_deliv_manual_fallback" class="d-none mb-3">
+            <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+              <i class="fas fa-exclamation-triangle me-1"></i>
+              No active delivery schedules are configured for this store yet. Enter a manual date and time below<span id="accept_deliv_configure_link_wrap" class="d-none">, or <a href="/tool/delivery-settings" class="alert-link">configure Delivery Settings</a></span>.
+            </div>
+            <div class="row g-3">
+              <div class="col-12 col-sm-6">
+                <label for="accept_deliv_date" class="form-label fw-semibold">Confirmed Delivery Date <span class="text-danger">*</span></label>
+                <input type="date" class="form-control" id="accept_deliv_date" name="delivery_date">
+              </div>
+              <div class="col-12 col-sm-6">
+                <label for="accept_deliv_time" class="form-label fw-semibold">Confirmed Delivery Time <span class="text-danger">*</span></label>
+                <input type="time" class="form-control" id="accept_deliv_time" name="delivery_time">
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label for="accept_deliv_address" class="form-label fw-semibold">Delivery Address</label>
+            <input type="text" class="form-control" id="accept_deliv_address" name="delivery_address" maxlength="250" placeholder="Confirmed delivery address...">
+          </div>
+
+          <div class="mb-3">
+            <label for="accept_deliv_note" class="form-label fw-semibold">Driver / Confirmation Note (Optional)</label>
+            <textarea class="form-control" id="accept_deliv_note" name="note" rows="2" maxlength="240" placeholder="Optional note included in customer confirmation..."></textarea>
+          </div>
+
+          <div class="alert alert-success py-2 px-3 fs-12 mb-3">
+            <i class="fas fa-bell me-1"></i>
+            Confirming updates the order's <strong>Delivery Schedule</strong>, syncs it to the <strong>Route Calendar</strong>, and automatically sends <strong>Email, SMS &amp; WhatsApp (Open-WA)</strong> notifications to the customer.
+          </div>
+
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="accept_deliv_open_whatsapp" checked>
+            <label class="form-check-label fw-semibold fs-13" for="accept_deliv_open_whatsapp">
+              <i class="fab fa-whatsapp text-success me-1"></i>Open WhatsApp Web fallback if Open-WA API is unavailable
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-success fw-semibold" id="btnConfirmAcceptDelivery" disabled>
+            <i class="fas fa-check me-1"></i>Accept &amp; Notify Customer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Acceptance Notification & WhatsApp Dispatch Summary -->
+  <div class="modal fade" id="deliveryAcceptedConfirmModal" tabindex="-1" aria-labelledby="deliveryAcceptedConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold text-success" id="deliveryAcceptedConfirmModalLabel">
+            <i class="fas fa-check-double me-2"></i>Delivery Confirmed <span class="text-primary" id="accepted_deliv_sum_code"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <p class="server-dt-primary-text mb-3" id="accepted_deliv_sum_headline"></p>
+
+          <div class="d-flex flex-column gap-2 mb-3" id="accepted_deliv_notif_list"></div>
+
+          <div id="accepted_deliv_wa_section" class="border rounded-3 p-3 d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <strong class="fs-13 text-success" id="accepted_deliv_wa_title"><i class="fab fa-whatsapp me-1"></i>WhatsApp Confirmation Message</strong>
+              <button type="button" class="btn btn-xs btn-outline-secondary" id="btnCopyDelivWaMessage">
+                <i class="fas fa-copy me-1"></i>Copy Text
+              </button>
+            </div>
+            <div id="accepted_deliv_wa_fallback_notice" class="alert alert-warning py-2 px-3 small mb-2 d-none"></div>
+            <pre class="mb-3 p-2 border rounded small text-wrap" id="accepted_deliv_wa_preview"></pre>
+            <a href="#" target="_blank" rel="noopener" class="btn btn-success w-100 fw-semibold" id="btnOpenDelivWaLink">
+              <i class="fab fa-whatsapp me-1"></i>Send via WhatsApp Web Now
+            </a>
+          </div>
+        </div>
+
+        <div class="modal-footer border-top">
+          <a href="#" id="accepted_deliv_view_order_link" class="btn btn-outline-primary fw-semibold">
+            <i class="fas fa-eye me-1"></i>View Order Details
+          </a>
+          <button type="button" class="btn btn-primary fw-semibold" data-bs-dismiss="modal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Decline Delivery Request -->
+  <div class="modal fade" id="rejectDeliveryRequestModal" tabindex="-1" aria-labelledby="rejectDeliveryRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="rejectDeliveryRequestForm" class="modal-content" novalidate>
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold text-danger" id="rejectDeliveryRequestModalLabel">
+            <i class="fas fa-ban me-2"></i>Decline Delivery Request
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <input type="hidden" id="reject_deliv_req_id" value="">
+          <p class="server-dt-primary-text mb-2">
+            Decline the requested delivery slot for Order <strong class="text-primary" id="reject_deliv_code"></strong> (<strong id="reject_deliv_customer"></strong>)?
+          </p>
+          <p class="text-muted fs-12 mb-3">
+            The order will stay <strong>Ready To deliver</strong>, and the customer will be notified via <strong>Email, SMS &amp; WhatsApp</strong> to pick another available delivery slot.
+          </p>
+          <div>
+            <label for="reject_deliv_reason" class="form-label fw-semibold">Reason (Optional)</label>
+            <input type="text" class="form-control" id="reject_deliv_reason" name="reason" maxlength="180" placeholder="e.g., Requested route slot is full, please choose tomorrow...">
+          </div>
+        </div>
+
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep Request</button>
+          <button type="submit" class="btn btn-danger fw-semibold" id="btnConfirmRejectDelivery">
+            <i class="fas fa-times-circle me-1"></i>Decline &amp; Notify Customer
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <%- include('templet/footer') -%>
+  <%- include('templet/script') -%>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var rowsById = {};
+      var deliveryTable = null;
+      var activeStoreSchedules = [];
+      var activeScheduleById = {};
+      var activeScheduleDays = [];
+      var activeDayGroupByDow = {};
+      var selectedScheduleDow = null;
+      var activeAcceptRow = null;
+      var activeScheduleLoadSeq = 0;
+
+      function escHtml(str) {
+        return String(str === undefined || str === null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#039;');
+      }
+
+      function updatePendingCounters(pendingCount) {
+        var count = Math.max(0, parseInt(pendingCount, 10) || 0);
+        $('#delivery_requests_total_badge').text(count + ' Pending');
+        var $sideBadge = $('#sidebar_delivery_requests_badge');
+        if ($sideBadge.length) {
+          $sideBadge.text(String(count));
+          if (count > 0) $sideBadge.removeClass('d-none');
+          else $sideBadge.addClass('d-none');
+        }
+      }
+
+      function formatIsoDateNice(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return iso || '—';
+        var p = String(iso).split('-');
+        var dt = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10), 12, 0, 0);
+        if (isNaN(dt.getTime())) return iso;
+        return dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      $(document).ready(function () {
+        deliveryTable = window.initServerDataTable('#deliveryRequestsTable', {
+          ajaxUrl: '/order/delivery-requests/data',
+          order: [[0, 'desc']],
+          searchInput: '#deliv_req_search',
+          pageLengthSelect: '#deliv_req_page_length',
+          filterInputs: '#deliv_req_status_filter, #deliv_req_type_filter, #deliv_req_store_filter, #deliv_req_start_date, #deliv_req_end_date',
+          getFilters: function () {
+            return {
+              status_filter: $('#deliv_req_status_filter').val() || 'submitted',
+              order_type: $('#deliv_req_type_filter').length ? ($('#deliv_req_type_filter').val() || '') : '',
+              store_filter: $('#deliv_req_store_filter').length ? ($('#deliv_req_store_filter').val() || '') : '',
+              start_date: $('#deliv_req_start_date').val() || '',
+              end_date: $('#deliv_req_end_date').val() || ''
+            };
+          },
+          onDraw: function (settings) {
+            var currentFilter = $('#deliv_req_status_filter').val() || 'submitted';
+            if (currentFilter === 'submitted' && settings && settings.json && settings.json.recordsFiltered !== undefined) {
+              updatePendingCounters(settings.json.recordsFiltered);
+            }
+          },
+          language: {
+            emptyTable: '<div class="py-4 text-center text-muted"><i class="fas fa-check-circle fs-2 mb-2 d-block text-success opacity-75"></i>All caught up! No matching customer delivery requests right now.</div>'
+          },
+          columns: [
+            {
+              data: 'order_code',
+              render: function (data, type, row) {
+                rowsById[String(row.id)] = row;
+                return '<div><a href="/order/view/' + escHtml(row.order_id) + '" class="fw-bold text-primary text-decoration-none">#' + escHtml(data || row.order_id) + '</a></div>' +
+                  '<div class="server-dt-secondary-text">Requested: ' + escHtml(row.formattedCreatedAt || '') + '</div>' +
+                  '<div class="mt-1"><span class="badge bg-info-subtle text-info">' + escHtml(row.orderStatusName || 'Ready To deliver') + '</span></div>';
+              }
+            },
+            {
+              data: 'customerDisplayName',
+              render: function (data, type, row) {
+                var html = '<div class="server-dt-primary-text">' + escHtml(data || 'Customer') + '</div>';
+                if (row.customer_number) {
+                  html += '<div class="server-dt-secondary-text"><i class="fas fa-phone me-1"></i>' + escHtml(row.customer_number) + '</div>';
+                }
+                if (row.customer_email) {
+                  html += '<div class="server-dt-secondary-text"><i class="fas fa-envelope me-1"></i>' + escHtml(row.customer_email) + '</div>';
+                }
+                return html;
+              }
+            },
+            {
+              data: 'order_type',
+              render: function (data, type, row) {
+                var html = '<span class="badge bg-info-subtle">' + escHtml(row.orderTypeDisplay || data) + '</span>';
+                if (row.storeName) {
+                  html += '<div class="mt-1"><span class="badge bg-secondary-subtle"><i class="fas fa-store me-1"></i>' + escHtml(row.storeName) + '</span></div>';
+                }
+                return html;
+              }
+            },
+            {
+              data: 'requested_date',
+              render: function (data, type, row) {
+                var html = '<div class="server-dt-primary-text"><i class="fas fa-calendar-day text-primary me-1"></i>' + escHtml(row.formattedRequestedWindow || '—') + '</div>';
+                if (row.request_status === 'accepted' && row.formattedConfirmedWindow) {
+                  html += '<div class="small text-success fw-semibold mt-1"><i class="fas fa-check-circle me-1"></i>Confirmed: ' + escHtml(row.formattedConfirmedWindow) + '</div>';
+                }
+                if (row.request_status === 'declined' && row.decline_reason) {
+                  html += '<div class="small text-danger mt-1">Reason: ' + escHtml(row.decline_reason) + '</div>';
+                }
+                return html;
+              }
+            },
+            {
+              data: 'effectiveAddress',
+              render: function (data, type, row) {
+                var html = '<div class="server-dt-primary-text fs-12"><i class="fas fa-map-marker-alt text-danger me-1"></i>' + escHtml(data || '—') + '</div>';
+                if (row.customer_note && String(row.customer_note).trim() !== '') {
+                  html += '<div class="server-dt-secondary-text mt-1"><i class="fas fa-comment-dots text-primary me-1"></i>' + escHtml(row.customer_note) + '</div>';
+                }
+                return html;
+              }
+            },
+            {
+              data: 'balance_amount',
+              render: function (data, type, row) {
+                if (Number(row.balanceAmountNum || 0) > 0.009) {
+                  return '<div class="fw-bold text-danger">' + escHtml(row.balanceAmountFormatted) + '</div>' +
+                    '<div class="server-dt-secondary-text">Total: ' + escHtml(row.grossTotalFormatted) + '</div>';
+                }
+                return '<span class="badge bg-success-subtle text-success">Paid</span>' +
+                  '<div class="server-dt-secondary-text mt-1">' + escHtml(row.grossTotalFormatted) + '</div>';
+              }
+            },
+            {
+              data: 'request_status',
+              render: function (status) {
+                var st = String(status || 'submitted').toLowerCase();
+                if (st === 'accepted') return '<span class="badge-status-pill status-delivered">Confirmed</span>';
+                if (st === 'declined') return '<span class="badge-status-pill status-cancelled">Declined</span>';
+                if (st === 'cancelled') return '<span class="badge-status-pill status-returned">Cancelled</span>';
+                return '<span class="badge-status-pill status-submitted">Submitted</span>';
+              }
+            },
+            {
+              data: 'id',
+              orderable: false,
+              searchable: false,
+              className: 'text-center',
+              render: function (id, type, row) {
+                var html = '<div class="server-dt-actions justify-content-center">';
+                if (row.canAccept && String(row.request_status) === 'submitted') {
+                  html += '<button type="button" class="btn-dt-action btn-accept btn-accept-delivery" data-bs-toggle="modal" data-bs-target="#acceptDeliveryRequestModal" data-id="' + escHtml(id) + '" title="Confirm Delivery Slot"><i class="fas fa-check"></i></button>' +
+                    '<button type="button" class="btn-dt-action btn-reject btn-reject-delivery" data-bs-toggle="modal" data-bs-target="#rejectDeliveryRequestModal" data-id="' + escHtml(id) + '" title="Decline Request"><i class="fas fa-times"></i></button>';
+                }
+                html += '<a href="/order/view/' + escHtml(row.order_id) + '" class="btn-dt-action btn-view" title="View Order Details"><i class="fas fa-eye"></i></a>' +
+                  '</div>';
+                return html;
+              }
+            }
+          ]
+        });
+      });
+
+      function updateWeekModeButtons(mode, showRequestedBtn) {
+        var $reqBtn = $('#btn_deliv_week_requested');
+        var $upBtn = $('#btn_deliv_week_upcoming');
+        var $nextBtn = $('#btn_deliv_week_next');
+
+        $reqBtn.toggleClass('d-none', !showRequestedBtn);
+        $reqBtn.toggleClass('btn-success active', mode === 'requested').toggleClass('btn-outline-success', mode !== 'requested');
+        $upBtn.toggleClass('btn-success active', mode === 'upcoming').toggleClass('btn-outline-success', mode !== 'upcoming');
+        $nextBtn.toggleClass('btn-success active', mode === 'next').toggleClass('btn-outline-success', mode !== 'next');
+      }
+
+      function renderCalculatedDeliveryPreview(scheduleId, mode) {
+        var slot = activeScheduleById[String(scheduleId)];
+        if (!slot) {
+          $('#accept_deliv_setting_id').val('');
+          $('#accept_deliv_preview').addClass('d-none');
+          $('#accept_deliv_prompt').removeClass('d-none');
+          $('#btnConfirmAcceptDelivery').prop('disabled', true);
+          return;
+        }
+
+        var nowLocal = new Date();
+        var todayIso = nowLocal.getFullYear() + '-' + String(nowLocal.getMonth() + 1).padStart(2, '0') + '-' + String(nowLocal.getDate()).padStart(2, '0');
+        var reqIso = activeAcceptRow && activeAcceptRow.requestedDateIso ? String(activeAcceptRow.requestedDateIso) : '';
+        var canUseRequestedDate = Boolean(
+          reqIso &&
+          reqIso >= todayIso &&
+          activeAcceptRow &&
+          Number(activeAcceptRow.requestedDayOfWeek) === Number(slot.day_of_week) &&
+          reqIso !== (slot.upcoming && slot.upcoming.isoDate) &&
+          reqIso !== (slot.nextWeek && slot.nextWeek.isoDate)
+        );
+
+        var resolvedMode = mode || (canUseRequestedDate ? 'requested' : 'upcoming');
+        if (resolvedMode === 'requested' && !canUseRequestedDate) {
+          resolvedMode = (reqIso && slot.nextWeek && reqIso === slot.nextWeek.isoDate) ? 'next' : 'upcoming';
+        }
+
+        $('#accept_deliv_setting_id').val(String(slot.id));
+
+        if (resolvedMode === 'requested') {
+          $('#accept_deliv_use_requested_date').val('1');
+          $('#accept_deliv_week_offset').val('0');
+          $('#accept_deliv_date').val(reqIso);
+          $('#accept_deliv_time').val(slot.start_time || '09:00');
+          $('#calc_deliv_date_label').html(
+            escHtml(formatIsoDateNice(reqIso)) + ' <span class="badge bg-warning-subtle text-warning border ms-1">Requested Date</span>'
+          );
+          $('#calc_deliv_window_label').text(slot.window_label || '');
+        } else {
+          var safeOffset = resolvedMode === 'next' ? 1 : 0;
+          var occ = safeOffset === 1 ? slot.nextWeek : slot.upcoming;
+          if (!occ) return;
+          $('#accept_deliv_use_requested_date').val('0');
+          $('#accept_deliv_week_offset').val(String(safeOffset));
+          $('#accept_deliv_date').val(occ.isoDate || '');
+          $('#accept_deliv_time').val(occ.startTime || '09:00');
+
+          var dateHtml = escHtml(occ.fullDateLabel || occ.humanDate || occ.isoDate);
+          if (occ.isToday) dateHtml += ' <span class="badge bg-success text-white ms-1">Today</span>';
+          else if (occ.daysAhead === 1) dateHtml += ' <span class="badge bg-primary text-white ms-1">Tomorrow</span>';
+          if (reqIso && occ.isoDate === reqIso) {
+            dateHtml += ' <span class="badge bg-warning-subtle text-warning border ms-1">Requested Date</span>';
+          }
+          $('#calc_deliv_date_label').html(dateHtml);
+          $('#calc_deliv_window_label').text(occ.windowLabel || slot.window_label || '');
+        }
+
+        updateWeekModeButtons(resolvedMode, canUseRequestedDate);
+        $('#accept_deliv_prompt').addClass('d-none');
+        $('#accept_deliv_preview').removeClass('d-none');
+        $('#btnConfirmAcceptDelivery').prop('disabled', false);
+      }
+
+      function clearSelectedTimeSlot(promptMsg) {
+        $('#accept_deliv_setting_id').val('');
+        $('#accept_deliv_week_offset').val('0');
+        $('#accept_deliv_preview').addClass('d-none');
+        $('#btnConfirmAcceptDelivery').prop('disabled', true);
+        if (promptMsg) {
+          $('#accept_deliv_prompt_text').text(promptMsg);
+          $('#accept_deliv_prompt').removeClass('d-none');
+        }
+      }
+
+      function selectDeliveryDay(dow, preselectSlotId) {
+        var dayGroup = activeDayGroupByDow[String(dow)];
+        if (!dayGroup) return;
+
+        selectedScheduleDow = Number(dayGroup.day_of_week);
+        var reqSlotId = activeAcceptRow && activeAcceptRow.delivery_setting_id ? String(activeAcceptRow.delivery_setting_id) : '';
+
+        $('.accept-deliv-day-btn')
+          .removeClass('border-success bg-success-subtle shadow-sm')
+          .addClass('bg-light-subtle');
+        $('.accept-deliv-day-btn[data-day-of-week="' + selectedScheduleDow + '"]')
+          .removeClass('bg-light-subtle')
+          .addClass('border-success bg-success-subtle shadow-sm');
+
+        $('#accept_deliv_selected_day_heading').text('— ' + dayGroup.day_name);
+        var $slotsList = $('#accept_deliv_slots_list');
+        $slotsList.empty();
+
+        var slots = Array.isArray(dayGroup.slots) ? dayGroup.slots : [];
+        slots.forEach(function (slot) {
+          var isCustRequestedSlot = reqSlotId && String(slot.id) === reqSlotId;
+          var badgeText = (slot.upcoming && slot.upcoming.shortDateBadge) ? slot.upcoming.shortDateBadge : '';
+          var badgeCls = (slot.upcoming && slot.upcoming.isToday)
+            ? 'badge bg-success text-white'
+            : 'badge bg-primary-subtle text-primary border';
+
+          var slotHtml =
+            '<div class="col-12 col-sm-6">' +
+              '<label class="d-flex justify-content-between align-items-center gap-2 w-100 border rounded-3 px-3 py-2 bg-light-subtle mb-0 accept-deliv-slot-card" data-schedule-id="' + escHtml(slot.id) + '" role="button">' +
+                '<div class="d-flex align-items-center gap-2">' +
+                  '<input class="form-check-input m-0 accept-deliv-slot-radio" type="radio" name="accept_delivery_schedule_choice" value="' + escHtml(slot.id) + '">' +
+                  '<span class="fw-semibold small"><i class="far fa-clock text-success me-1"></i>' + escHtml(slot.window_label || '') + '</span>' +
+                '</div>' +
+                '<div class="d-flex align-items-center gap-1">' +
+                  (isCustRequestedSlot ? '<span class="badge bg-warning-subtle text-warning border">Requested</span>' : '') +
+                  '<span class="' + badgeCls + '">' + escHtml(badgeText) + '</span>' +
+                '</div>' +
+              '</label>' +
+            '</div>';
+          $slotsList.append(slotHtml);
+        });
+
+        $('#accept_deliv_slots_wrapper').removeClass('d-none');
+
+        var targetSlotId = null;
+        if (preselectSlotId && slots.some(function (s) { return String(s.id) === String(preselectSlotId); })) {
+          targetSlotId = preselectSlotId;
+        } else if (slots.length === 1) {
+          targetSlotId = slots[0].id;
+        }
+
+        if (targetSlotId) {
+          $slotsList.find('.accept-deliv-slot-radio[value="' + targetSlotId + '"]').prop('checked', true).trigger('change');
+        } else {
+          clearSelectedTimeSlot('Select one delivery time slot for ' + dayGroup.day_name + ' above.');
+        }
+      }
+
+      function renderStoreDeliveryDays(scheduleDays, schedules, row) {
+        activeStoreSchedules = Array.isArray(schedules) ? schedules : [];
+        activeScheduleById = {};
+        activeStoreSchedules.forEach(function (slot) {
+          activeScheduleById[String(slot.id)] = slot;
+        });
+
+        activeScheduleDays = Array.isArray(scheduleDays) ? scheduleDays : [];
+        activeDayGroupByDow = {};
+        selectedScheduleDow = null;
+
+        var requestedDow = (row && row.requestedDayOfWeek !== null && row.requestedDayOfWeek !== undefined)
+          ? Number(row.requestedDayOfWeek)
+          : null;
+        var requestedSlotId = row && row.delivery_setting_id ? Number(row.delivery_setting_id) : null;
+
+        var $daysList = $('#accept_deliv_days_list');
+        $daysList.empty();
+        $('#accept_deliv_slots_list').empty();
+        $('#accept_deliv_slots_wrapper').addClass('d-none');
+
+        activeScheduleDays.forEach(function (grp) {
+          activeDayGroupByDow[String(grp.day_of_week)] = grp;
+          var badgeCls = grp.is_today
+            ? 'badge bg-success text-white'
+            : 'badge bg-primary-subtle text-primary border';
+          var slotCountText = grp.slot_count + ' ' + (grp.slot_count === 1 ? 'slot' : 'slots');
+          var isRequestedDay = requestedDow !== null && Number(grp.day_of_week) === requestedDow;
+
+          var dayHtml =
+            '<div class="col-6 col-sm-4 col-md-3">' +
+              '<button type="button" class="btn w-100 text-start border rounded-3 p-2 bg-light-subtle accept-deliv-day-btn" data-day-of-week="' + escHtml(grp.day_of_week) + '">' +
+                '<div class="d-flex justify-content-between align-items-center gap-1 mb-1">' +
+                  '<span class="fw-bold small">' + escHtml(grp.day_name) + '</span>' +
+                  '<span class="badge bg-secondary-subtle text-muted border rounded-pill">' + escHtml(slotCountText) + '</span>' +
+                '</div>' +
+                '<div class="d-flex align-items-center flex-wrap gap-1">' +
+                  '<span class="' + badgeCls + '">' + escHtml(grp.upcoming_badge || '') + '</span>' +
+                  (isRequestedDay ? '<span class="badge bg-warning-subtle text-warning border">Requested</span>' : '') +
+                '</div>' +
+              '</button>' +
+            '</div>';
+          $daysList.append(dayHtml);
+        });
+
+        // Pre-select the customer's requested day & slot if active!
+        if (requestedSlotId && activeScheduleById[String(requestedSlotId)]) {
+          var reqSlot = activeScheduleById[String(requestedSlotId)];
+          selectDeliveryDay(reqSlot.day_of_week, reqSlot.id);
+        } else if (requestedDow !== null && activeDayGroupByDow[String(requestedDow)]) {
+          selectDeliveryDay(requestedDow, null);
+        } else if (activeScheduleDays.length === 1) {
+          selectDeliveryDay(activeScheduleDays[0].day_of_week, null);
+        } else {
+          clearSelectedTimeSlot('Select a delivery day above to view available time slots.');
+        }
+      }
+
+      function loadStoreDeliverySchedulesForAccept(row) {
+        var seq = ++activeScheduleLoadSeq;
+        activeStoreSchedules = [];
+        activeScheduleById = {};
+        activeScheduleDays = [];
+        activeDayGroupByDow = {};
+        selectedScheduleDow = null;
+
+        $('#accept_deliv_setting_id').val('');
+        $('#accept_deliv_week_offset').val('0');
+        $('#accept_deliv_days_list').empty();
+        $('#accept_deliv_slots_list').empty();
+        $('#accept_deliv_slots_wrapper').addClass('d-none');
+        $('#accept_deliv_schedules_error').addClass('d-none').text('');
+        $('#accept_deliv_preview').addClass('d-none');
+        $('#accept_deliv_prompt').addClass('d-none');
+        $('#accept_deliv_manual_fallback').addClass('d-none');
+        $('#accept_deliv_schedules_section').removeClass('d-none');
+        $('#accept_deliv_schedules_loading').removeClass('d-none');
+        $('#btnConfirmAcceptDelivery').prop('disabled', true);
+
+        var storeId = row && row.store_id ? parseInt(row.store_id, 10) : 0;
+        if (!storeId) {
+          $('#accept_deliv_schedules_loading').addClass('d-none');
+          $('#accept_deliv_schedules_section').addClass('d-none');
+          $('#accept_deliv_schedule_mode').val('manual');
+          $('#accept_deliv_manual_fallback').removeClass('d-none');
+          $('#accept_deliv_date').val(row.requestedDateIso || '');
+          $('#accept_deliv_time').val(row.requestedStartTime || '14:00');
+          $('#btnConfirmAcceptDelivery').prop('disabled', false);
+          return;
+        }
+
+        $.ajax({
+          url: '/order/delivery-requests/store-schedules/' + encodeURIComponent(storeId),
+          type: 'GET',
+          success: function (res) {
+            if (seq !== activeScheduleLoadSeq) return;
+            $('#accept_deliv_schedules_loading').addClass('d-none');
+
+            var schedules = (res && res.success && Array.isArray(res.schedules)) ? res.schedules : [];
+            var scheduleDays = (res && res.success && Array.isArray(res.scheduleDays)) ? res.scheduleDays : [];
+            if (schedules.length > 0) {
+              $('#accept_deliv_schedule_mode').val('schedules');
+              renderStoreDeliveryDays(scheduleDays, schedules, row);
+            } else {
+              $('#accept_deliv_schedules_section').addClass('d-none');
+              $('#accept_deliv_schedule_mode').val('manual');
+              $('#accept_deliv_manual_fallback').removeClass('d-none');
+              $('#accept_deliv_configure_link_wrap').toggleClass('d-none', !(res && res.canManageDeliverySettings));
+              $('#accept_deliv_date').val(row.requestedDateIso || '');
+              $('#accept_deliv_time').val(row.requestedStartTime || '14:00');
+              $('#btnConfirmAcceptDelivery').prop('disabled', false);
+            }
+          },
+          error: function (xhr) {
+            if (seq !== activeScheduleLoadSeq) return;
+            $('#accept_deliv_schedules_loading').addClass('d-none');
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load store delivery schedules. You can enter a manual date and time below.';
+            $('#accept_deliv_schedules_error').text(msg).removeClass('d-none');
+            $('#accept_deliv_schedule_mode').val('manual');
+            $('#accept_deliv_manual_fallback').removeClass('d-none');
+            $('#accept_deliv_date').val(row.requestedDateIso || '');
+            $('#accept_deliv_time').val(row.requestedStartTime || '14:00');
+            $('#btnConfirmAcceptDelivery').prop('disabled', false);
+          }
+        });
+      }
+
+      $(document).on('click', '.accept-deliv-day-btn', function () {
+        var dow = $(this).attr('data-day-of-week');
+        if (dow !== undefined && dow !== '') selectDeliveryDay(dow, null);
+      });
+
+      $(document).on('change', '.accept-deliv-slot-radio', function () {
+        var selectedId = $(this).val();
+        $('.accept-deliv-slot-card')
+          .removeClass('border-success bg-success-subtle shadow-sm')
+          .addClass('bg-light-subtle');
+        $(this)
+          .closest('.accept-deliv-slot-card')
+          .removeClass('bg-light-subtle')
+          .addClass('border-success bg-success-subtle shadow-sm');
+
+        renderCalculatedDeliveryPreview(selectedId, null);
+      });
+
+      $('#btn_deliv_week_requested, #btn_deliv_week_upcoming, #btn_deliv_week_next').on('click', function () {
+        var mode = $(this).attr('data-week-mode') || 'upcoming';
+        var selectedId = $('#accept_deliv_setting_id').val();
+        if (selectedId) renderCalculatedDeliveryPreview(selectedId, mode);
+      });
+
+      function populateAcceptModal(id) {
+        var row = rowsById[String(id)];
+        if (!row) return;
+        activeAcceptRow = row;
+
+        $('#accept_deliv_req_id').val(row.id);
+        $('#accept_deliv_code').text('#' + (row.order_code || row.order_id));
+        $('#accept_deliv_customer').text(row.customerDisplayName || 'Customer');
+        $('#accept_deliv_type').text(row.orderTypeDisplay || row.order_type || '');
+        if (row.storeName) {
+          $('#accept_deliv_store').html('<i class="fas fa-store me-1"></i>' + escHtml(row.storeName)).removeClass('d-none');
+        } else {
+          $('#accept_deliv_store').addClass('d-none').text('');
+        }
+        if (Number(row.balanceAmountNum || 0) > 0.009) {
+          $('#accept_deliv_balance')
+            .attr('class', 'badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle')
+            .text('Balance Due: ' + row.balanceAmountFormatted);
+        } else {
+          $('#accept_deliv_balance')
+            .attr('class', 'badge rounded-pill bg-success-subtle text-success border border-success-subtle')
+            .text('Paid in Full');
+        }
+
+        var contactParts = [];
+        if (row.customer_number) contactParts.push('Phone: ' + row.customer_number);
+        if (row.customer_email) contactParts.push('Email: ' + row.customer_email);
+        $('#accept_deliv_contact').text(contactParts.join(' · ') || 'No phone/email on file');
+        $('#accept_deliv_requested_dt').html('<i class="fas fa-calendar-day text-primary me-1"></i>Customer requested: <strong>' + escHtml(row.formattedRequestedWindow || '—') + '</strong>');
+        if (row.customer_note && String(row.customer_note).trim() !== '') {
+          $('#accept_deliv_customer_note').html('<i class="fas fa-comment-dots text-primary me-1"></i>Customer note: ' + escHtml(row.customer_note)).removeClass('d-none');
+        } else {
+          $('#accept_deliv_customer_note').addClass('d-none').text('');
+        }
+
+        $('#accept_deliv_address').val(row.effectiveAddress && row.effectiveAddress !== 'No address provided' ? row.effectiveAddress : '');
+        $('#accept_deliv_note').val('');
+        $('#accept_deliv_open_whatsapp').prop('checked', Boolean(row.customer_number));
+        $('#acceptDeliveryRequestForm').attr('data-target-url', '/order/delivery-requests/' + encodeURIComponent(row.id) + '/accept');
+
+        loadStoreDeliverySchedulesForAccept(row);
+      }
+
+      $(document).on('click', '.btn-accept-delivery', function () {
+        var id = $(this).closest('.btn-accept-delivery').attr('data-id');
+        if (id) populateAcceptModal(id);
+      });
+
+      $('#acceptDeliveryRequestModal').on('show.bs.modal', function (e) {
+        var $btn = $(e.relatedTarget).closest('.btn-accept-delivery, [data-bs-target="#acceptDeliveryRequestModal"]');
+        var id = $btn.attr('data-id');
+        if (id && String($('#accept_deliv_req_id').val()) !== String(id)) {
+          populateAcceptModal(id);
+        }
+      });
+
+      $('#acceptDeliveryRequestModal').on('hidden.bs.modal', function () {
+        $('#accept_deliv_req_id').val('');
+        $('#accept_deliv_setting_id').val('');
+        activeAcceptRow = null;
+      });
+
+      $('#acceptDeliveryRequestForm').on('submit', function (e) {
+        e.preventDefault();
+        var reqId = $('#accept_deliv_req_id').val();
+        var targetUrl = $(this).attr('data-target-url') || '';
+        if (!reqId || !targetUrl || targetUrl.indexOf('undefined') !== -1) {
+          if (typeof toastr !== 'undefined') toastr.error('Invalid request destination. Please reopen the dialog.');
+          return false;
+        }
+
+        var mode = $('#accept_deliv_schedule_mode').val() || 'schedules';
+        var selectedSettingId = $('#accept_deliv_setting_id').val();
+        var weekOffset = parseInt($('#accept_deliv_week_offset').val(), 10) || 0;
+        var deliveryDate = $('#accept_deliv_date').val();
+        var deliveryTime = $('#accept_deliv_time').val();
+
+        if (mode === 'schedules') {
+          if (!selectedSettingId) {
+            if (typeof toastr !== 'undefined') toastr.error('Please select a delivery day and time slot first.');
+            return false;
+          }
+        } else {
+          if (!deliveryDate || !deliveryTime) {
+            if (typeof toastr !== 'undefined') toastr.error('Delivery date and time are required.');
+            return false;
+          }
+        }
+
+        var payload = {
+          delivery_date: deliveryDate,
+          delivery_time: deliveryTime,
+          delivery_address: ($('#accept_deliv_address').val() || '').trim(),
+          note: ($('#accept_deliv_note').val() || '').trim()
+        };
+        if (mode === 'schedules' && selectedSettingId) {
+          payload.delivery_setting_id = selectedSettingId;
+          payload.week_offset = weekOffset;
+        }
+
+        var openWa = $('#accept_deliv_open_whatsapp').is(':checked');
+        var $btn = $('#btnConfirmAcceptDelivery');
+        var origHtml = $btn.html();
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Confirming...');
+
+        $.ajax({
+          url: targetUrl,
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify(payload),
+          success: function (res) {
+            $btn.prop('disabled', false).html(origHtml);
+            if (!res || !res.success) {
+              if (typeof toastr !== 'undefined') toastr.error((res && res.message) || 'Failed to confirm delivery request.');
+              return;
+            }
+
+            $('#acceptDeliveryRequestModal').modal('hide');
+            if (typeof toastr !== 'undefined') toastr.success(res.message || 'Delivery request confirmed!');
+            if (deliveryTable) deliveryTable.ajax.reload(null, false);
+
+            $('#accepted_deliv_sum_code').text('#' + (res.orderCode || res.orderId));
+            var confirmedLabel = res.confirmedDeliveryDisplay ? ('Confirmed for ' + res.confirmedDeliveryDisplay + '. ') : '';
+            $('#accepted_deliv_sum_headline').text(
+              'Order #' + (res.orderCode || res.orderId) + ' — ' + confirmedLabel + 'Synced to Route Calendar & Order Details.'
+            );
+            $('#accepted_deliv_view_order_link').attr('href', '/order/view/' + encodeURIComponent(res.orderId));
+
+            var n = res.notifications || {};
+            var wa = res.whatsapp || {};
+            var listHtml = '';
+
+            listHtml += '<div class="border rounded-3 p-2">' +
+              '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                '<span><i class="fas fa-envelope text-primary me-2"></i>Email Notification' + (wa.customerEmail ? (' (' + escHtml(wa.customerEmail) + ')') : '') + '</span>' +
+                (n.emailSent
+                  ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent</span>'
+                  : (wa.customerEmail
+                    ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Not Sent</span>'
+                    : '<span class="badge bg-secondary-subtle">No email on file</span>')) +
+              '</div>' +
+              (!n.emailSent && n.emailError && wa.customerEmail ? '<div class="small text-muted mt-1">' + escHtml(n.emailError) + '</div>' : '') +
+              '</div>';
+
+            listHtml += '<div class="border rounded-3 p-2">' +
+              '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                '<span><i class="fas fa-sms text-info me-2"></i>SMS Notification' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
+                (n.smsSent
+                  ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent</span>'
+                  : (wa.phone
+                    ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Not Sent</span>'
+                    : '<span class="badge bg-secondary-subtle">No phone on file</span>')) +
+              '</div>' +
+              (!n.smsSent && n.smsError && wa.phone ? '<div class="small text-muted mt-1">' + escHtml(n.smsError) + '</div>' : '') +
+              '</div>';
+
+            listHtml += '<div class="border rounded-3 p-2">' +
+              '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1">' +
+                '<span><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp' + (wa.phone ? (' (' + escHtml(wa.phone) + ')') : '') + '</span>' +
+                (n.whatsappSent
+                  ? '<span class="badge bg-success-subtle text-success"><i class="fas fa-check-circle me-1"></i>Sent via Open-WA API</span>'
+                  : (wa.phone
+                    ? '<span class="badge bg-warning-subtle text-warning"><i class="fas fa-exclamation-triangle me-1"></i>Open-WA Offline &middot; Fallback Link Ready</span>'
+                    : '<span class="badge bg-secondary-subtle">No phone on file</span>')) +
+              '</div>' +
+              '</div>';
+
+            $('#accepted_deliv_notif_list').html(listHtml);
+
+            var $fallbackNotice = $('#accepted_deliv_wa_fallback_notice');
+            var $openWaBtn = $('#btnOpenDelivWaLink');
+            if (wa.waUrl) {
+              $('#accepted_deliv_wa_section').removeClass('d-none');
+              $('#accepted_deliv_wa_preview').text(wa.message || '');
+              $openWaBtn.attr('href', wa.waUrl);
+
+              if (n.whatsappSent) {
+                $fallbackNotice.addClass('d-none').text('');
+                $('#accepted_deliv_wa_title').html('<i class="fab fa-whatsapp me-1"></i>WhatsApp Message Sent via Open-WA');
+                $openWaBtn
+                  .removeClass('btn-success')
+                  .addClass('btn-outline-success')
+                  .html('<i class="fab fa-whatsapp me-1"></i>Open Chat in WhatsApp Web (Optional)');
+              } else {
+                $('#accepted_deliv_wa_title').html('<i class="fab fa-whatsapp me-1"></i>WhatsApp Fallback (Open-WA Offline)');
+                $openWaBtn
+                  .removeClass('btn-outline-success')
+                  .addClass('btn-success')
+                  .html('<i class="fab fa-whatsapp me-1"></i>Send via WhatsApp Web Now');
+                var reasonText = n.whatsappError ? ('Open-WA unavailable: ' + n.whatsappError) : 'Open-WA API is currently offline.';
+                if (openWa) {
+                  var openedWin = window.open(wa.waUrl, '_blank', 'noopener');
+                  $fallbackNotice
+                    .text(reasonText + (openedWin ? ' WhatsApp Web has been opened automatically as fallback.' : ' Popup was blocked — click the button below to send via WhatsApp.'))
+                    .removeClass('d-none');
+                } else {
+                  $fallbackNotice
+                    .text(reasonText + ' Click the button below to send via WhatsApp Web.')
+                    .removeClass('d-none');
+                }
+              }
+            } else {
+              $('#accepted_deliv_wa_section').addClass('d-none');
+              $fallbackNotice.addClass('d-none').text('');
+            }
+
+            $('#deliveryAcceptedConfirmModal').modal('show');
+          },
+          error: function (xhr) {
+            $btn.prop('disabled', false).html(origHtml);
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to confirm delivery request.';
+            if (typeof toastr !== 'undefined') toastr.error(msg);
+          }
+        });
+      });
+
+      $('#btnCopyDelivWaMessage').on('click', function () {
+        var text = $('#accepted_deliv_wa_preview').text() || '';
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            if (typeof toastr !== 'undefined') toastr.success('WhatsApp message copied!');
+          });
+        }
+      });
+
+      function populateRejectModal(id) {
+        var row = rowsById[String(id)];
+        if (!row) return;
+        $('#reject_deliv_req_id').val(row.id);
+        $('#reject_deliv_code').text('#' + (row.order_code || row.order_id));
+        $('#reject_deliv_customer').text(row.customerDisplayName || 'Customer');
+        $('#reject_deliv_reason').val('');
+        $('#rejectDeliveryRequestForm').attr('data-target-url', '/order/delivery-requests/' + encodeURIComponent(row.id) + '/reject');
+      }
+
+      $(document).on('click', '.btn-reject-delivery', function () {
+        var id = $(this).closest('.btn-reject-delivery').attr('data-id');
+        if (id) populateRejectModal(id);
+      });
+
+      $('#rejectDeliveryRequestModal').on('show.bs.modal', function (e) {
+        var $btn = $(e.relatedTarget).closest('.btn-reject-delivery, [data-bs-target="#rejectDeliveryRequestModal"]');
+        var id = $btn.attr('data-id');
+        if (id) populateRejectModal(id);
+      });
+
+      $('#rejectDeliveryRequestForm').on('submit', function (e) {
+        e.preventDefault();
+        var reqId = $('#reject_deliv_req_id').val();
+        var targetUrl = $(this).attr('data-target-url') || '';
+        if (!reqId || !targetUrl || targetUrl.indexOf('undefined') !== -1) {
+          if (typeof toastr !== 'undefined') toastr.error('Invalid request destination. Please reopen the dialog.');
+          return false;
+        }
+
+        var $btn = $('#btnConfirmRejectDelivery');
+        var origHtml = $btn.html();
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Declining...');
+
+        $.ajax({
+          url: targetUrl,
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({
+            reason: ($('#reject_deliv_reason').val() || '').trim()
+          }),
+          success: function (res) {
+            $btn.prop('disabled', false).html(origHtml);
+            if (res && res.success) {
+              $('#rejectDeliveryRequestModal').modal('hide');
+              if (typeof toastr !== 'undefined') toastr.success(res.message || 'Delivery request declined.');
+              if (deliveryTable) deliveryTable.ajax.reload(null, false);
+            } else {
+              if (typeof toastr !== 'undefined') toastr.error((res && res.message) || 'Could not decline delivery request.');
+            }
+          },
+          error: function (xhr) {
+            $btn.prop('disabled', false).html(origHtml);
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to decline delivery request.';
+            if (typeof toastr !== 'undefined') toastr.error(msg);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+
+</html>
