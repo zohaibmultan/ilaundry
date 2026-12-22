@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+  <%- include('templet/meta') -%>
+</head>
+
+<body>
+  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof mode !== 'undefined' && mode === 'edit') ? 'Edit Delivery Man' : 'Add Delivery Man' }) -%>
+
+  <%
+    const safeLang = (typeof language !== 'undefined' && language) ? language : {};
+    const isEditMode = (typeof mode !== 'undefined' && mode === 'edit');
+    const d = (typeof driver !== 'undefined' && driver) ? driver : {};
+    const safeStores = (typeof stores !== 'undefined' && Array.isArray(stores)) ? stores : [];
+    const safeVehicleTypes = (typeof vehicleTypes !== 'undefined' && Array.isArray(vehicleTypes)) ? vehicleTypes : ['Van', 'Car', 'SUV', 'Pickup Truck', 'Motorcycle / Bike', 'Electric Cart', 'Other'];
+    const safeAvail = (typeof availabilityStatuses !== 'undefined' && Array.isArray(availabilityStatuses)) ? availabilityStatuses : [];
+    const showMultiBranch = Boolean(typeof isMultiBranch !== 'undefined' && isMultiBranch && safeStores.length > 0);
+    const defaultStoreId = Number(d.store_id || (typeof scopedStoreId !== 'undefined' ? scopedStoreId : 0) || (safeStores[0] ? safeStores[0].id : 0));
+    const isActive = isEditMode ? (String(d.status) === '1' || Number(d.status) === 1) : true;
+    const formAction = isEditMode ? ('/delivery-men/' + Number(d.id) + '/edit') : '/delivery-men/create';
+    const currentProfileUrl = d.profile_photo ? ('/uploads/' + encodeURIComponent(d.profile_photo)) : '';
+    const currentIdCardUrl = d.id_card_image ? ('/uploads/' + encodeURIComponent(d.id_card_image)) : '';
+    const currentLicenseUrl = d.driving_license_image ? ('/uploads/' + encodeURIComponent(d.driving_license_image)) : '';
+  %>
+
+  <!--********** Content body start **********-->
+  <div class="content-body">
+    <div class="container-fluid min-vh-100 pb-5 mb-5">
+
+      <!-- Page Banner Header -->
+      <div class="settings-banner mb-4">
+        <div class="d-flex align-items-center gap-3">
+          <div class="settings-icon-badge badge-primary-glass flex-shrink-0">
+            <i class="fas <%= isEditMode ? 'fa-user-edit' : 'fa-user-plus' %> fs-4"></i>
+          </div>
+          <div>
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+              <h2 class="settings-card-title fs-4 mb-0">
+                <%= isEditMode ? 'Edit Delivery Man' : 'Add Delivery Man' %>
+              </h2>
+              <% if (isEditMode && d.full_name) { %>
+              <span class="badge bg-primary-subtle text-primary rounded-pill fs-12">
+                <%= d.full_name %> (@<%= d.username || '' %>)
+              </span>
+              <% } %>
+            </div>
+            <p class="settings-card-subtitle mb-0">
+              <%= isEditMode
+                ? 'Update driver profile, identity documents, coverage zip codes, vehicle assignment, or password.'
+                : 'Register a delivery driver with identity verification, coverage area, vehicle details, and a synchronized Route Driver login.' %>
+            </p>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <a href="/delivery-men" class="btn btn-sm btn-outline-secondary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fa fa-arrow-left"></i>
+            <span>Back to Delivery Men</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Inline Form Error Banner -->
+      <div id="dm_form_error" class="alert alert-danger d-none mb-4" role="alert"></div>
+
+      <!-- Main Create / Edit Form -->
+      <form id="deliveryManForm"
+            method="post"
+            action="<%= formAction %>"
+            enctype="multipart/form-data"
+            novalidate>
+
+        <input type="hidden" id="dm_edit_id" value="<%= isEditMode ? Number(d.id || 0) : 0 %>">
+        <input type="hidden" name="status" id="dm_status_hidden" value="<%= isActive ? '1' : '0' %>">
+        <% if (!showMultiBranch) { %>
+        <input type="hidden" name="store_id" value="<%= defaultStoreId %>">
+        <% } %>
+
+        <div class="row g-4">
+
+          <!-- ==========================================
+               SECTION 1: PERSONAL & IDENTITY VERIFICATION
+               ========================================== -->
+          <div class="col-12">
+            <div class="settings-section-card mb-0">
+              <div class="settings-card-header">
+                <div class="d-flex align-items-center">
+                  <div class="settings-icon-badge badge-primary-glass">
+                    <i class="fas fa-id-card"></i>
+                  </div>
+                  <div>
+                    <h5 class="settings-card-title">Personal &amp; Identity Verification</h5>
+                    <p class="settings-card-subtitle">Full legal name, government ID card, driving license details, and optional photo/document scans</p>
+                  </div>
+                </div>
+                <span class="badge bg-primary-subtle text-primary">IDENTITY</span>
+              </div>
+
+              <div class="row g-3">
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_full_name">
+                    Full Name <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-user text-muted"></i></span>
+                    <input type="text"
+                           class="form-control"
+                           id="dm_full_name"
+                           name="full_name"
+                           maxlength="150"
+                           value="<%= d.full_name || '' %>"
+                           placeholder="e.g. Marcus Vance"
+                           required>
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_id_card_number">
+                    ID Card Number <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-id-badge text-muted"></i></span>
+                    <input type="text"
+                           class="form-control dm-remote-unique"
+                           id="dm_id_card_number"
+                           name="id_card_number"
+                           data-unique-field="id_card_number"
+                           data-status-target="#dm_id_card_status"
+                           maxlength="60"
+                           value="<%= d.id_card_number || '' %>"
+                           placeholder="National ID / State ID / SSN Last 4"
+                           autocomplete="off"
+                           required>
+                  </div>
+                  <div id="dm_id_card_status" class="small mt-1 d-none" aria-live="polite"></div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_driving_license_number">
+                    Driving License Number <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fas fa-address-card text-muted"></i></span>
+                    <input type="text"
+                           class="form-control dm-remote-unique"
+                           id="dm_driving_license_number"
+                           name="driving_license_number"
+                           data-unique-field="driving_license_number"
+                           data-status-target="#dm_license_status"
+                           maxlength="60"
+                           value="<%= d.driving_license_number || '' %>"
+                           placeholder="e.g. DL-94820194"
+                           autocomplete="off"
+                           required>
+                  </div>
+                  <div id="dm_license_status" class="small mt-1 d-none" aria-live="polite"></div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_driving_license_expiry">
+                    Driving License Expiry Date <span class="text-muted fw-normal">(Recommended)</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-calendar-alt text-muted"></i></span>
+                    <input type="date"
+                           class="form-control"
+                           id="dm_driving_license_expiry"
+                           name="driving_license_expiry"
+                           value="<%= d.driving_license_expiry_iso || '' %>">
+                  </div>
+                  <small class="text-muted">Triggers automatic dashboard alerts 30 days prior to expiration.</small>
+                </div>
+
+                <!-- Optional Photo & Document Uploads -->
+                <div class="col-12 pt-2 border-top">
+                  <label class="form-label fw-semibold d-block mb-2">
+                    Photos &amp; Verification Scans <span class="text-muted fw-normal">(Optional — PNG, JPG, JPEG up to 2 MB each)</span>
+                  </label>
+                  <div class="row g-3">
+                    <!-- Profile Photo -->
+                    <div class="col-12 col-md-4">
+                      <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex flex-column justify-content-between">
+                        <div>
+                          <label class="form-label fw-semibold small mb-2" for="dm_profile_photo">
+                            <i class="fa fa-user-circle text-primary me-1"></i>Profile Photo
+                          </label>
+                          <div class="text-center mb-2">
+                            <img id="preview_profile_photo"
+                                 src="<%= currentProfileUrl || '' %>"
+                                 alt="Profile Photo Preview"
+                                 class="img-fluid rounded-3 border <%= currentProfileUrl ? '' : 'd-none' %>"
+                                 style="max-height: 110px; object-fit: cover;">
+                            <div id="empty_profile_photo" class="py-3 text-muted small <%= currentProfileUrl ? 'd-none' : '' %>">
+                              <i class="fa fa-image fs-4 d-block opacity-50 mb-1"></i>No photo selected
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <input type="file"
+                                 class="form-control form-control-sm dm-img-input"
+                                 id="dm_profile_photo"
+                                 name="profile_photo"
+                                 accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                                 data-preview="#preview_profile_photo"
+                                 data-empty="#empty_profile_photo">
+                          <% if (isEditMode && currentProfileUrl) { %>
+                          <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="remove_profile_photo" name="remove_profile_photo" value="1">
+                            <label class="form-check-label small text-danger" for="remove_profile_photo">Remove current photo</label>
+                          </div>
+                          <% } %>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- ID Card Scan -->
+                    <div class="col-12 col-md-4">
+                      <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex flex-column justify-content-between">
+                        <div>
+                          <label class="form-label fw-semibold small mb-2" for="dm_id_card_image">
+                            <i class="fa fa-id-card text-info me-1"></i>ID Card Scan
+                          </label>
+                          <div class="text-center mb-2">
+                            <img id="preview_id_card_image"
+                                 src="<%= currentIdCardUrl || '' %>"
+                                 alt="ID Card Preview"
+                                 class="img-fluid rounded-3 border <%= currentIdCardUrl ? '' : 'd-none' %>"
+                                 style="max-height: 110px; object-fit: contain;">
+                            <div id="empty_id_card_image" class="py-3 text-muted small <%= currentIdCardUrl ? 'd-none' : '' %>">
+                              <i class="fa fa-id-card fs-4 d-block opacity-50 mb-1"></i>No scan uploaded
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <input type="file"
+                                 class="form-control form-control-sm dm-img-input"
+                                 id="dm_id_card_image"
+                                 name="id_card_image"
+                                 accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                                 data-preview="#preview_id_card_image"
+                                 data-empty="#empty_id_card_image">
+                          <% if (isEditMode && currentIdCardUrl) { %>
+                          <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="remove_id_card_image" name="remove_id_card_image" value="1">
+                            <label class="form-check-label small text-danger" for="remove_id_card_image">Remove current ID scan</label>
+                          </div>
+                          <% } %>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Driving License Scan -->
+                    <div class="col-12 col-md-4">
+                      <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex flex-column justify-content-between">
+                        <div>
+                          <label class="form-label fw-semibold small mb-2" for="dm_driving_license_image">
+                            <i class="fas fa-address-card text-success me-1"></i>Driving License Scan
+                          </label>
+                          <div class="text-center mb-2">
+                            <img id="preview_driving_license_image"
+                                 src="<%= currentLicenseUrl || '' %>"
+                                 alt="Driving License Preview"
+                                 class="img-fluid rounded-3 border <%= currentLicenseUrl ? '' : 'd-none' %>"
+                                 style="max-height: 110px; object-fit: contain;">
+                            <div id="empty_driving_license_image" class="py-3 text-muted small <%= currentLicenseUrl ? 'd-none' : '' %>">
+                              <i class="fas fa-address-card fs-4 d-block opacity-50 mb-1"></i>No scan uploaded
+                            </div>
+                          </div>
+                        </div>
+                        <div>
+                          <input type="file"
+                                 class="form-control form-control-sm dm-img-input"
+                                 id="dm_driving_license_image"
+                                 name="driving_license_image"
+                                 accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                                 data-preview="#preview_driving_license_image"
+                                 data-empty="#empty_driving_license_image">
+                          <% if (isEditMode && currentLicenseUrl) { %>
+                          <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="remove_driving_license_image" name="remove_driving_license_image" value="1">
+                            <label class="form-check-label small text-danger" for="remove_driving_license_image">Remove current license scan</label>
+                          </div>
+                          <% } %>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==========================================
+               SECTION 2: CONTACT & COVERAGE AREA
+               ========================================== -->
+          <div class="col-12">
+            <div class="settings-section-card mb-0">
+              <div class="settings-card-header">
+                <div class="d-flex align-items-center">
+                  <div class="settings-icon-badge badge-ops-glass">
+                    <i class="fas fa-map-marked-alt"></i>
+                  </div>
+                  <div>
+                    <h5 class="settings-card-title">Contact &amp; Coverage Area</h5>
+                    <p class="settings-card-subtitle">Phone, WhatsApp, email, street address, home zip code, and assigned route delivery zip codes</p>
+                  </div>
+                </div>
+                <span class="badge bg-success-subtle text-success">CONTACT &amp; ROUTE</span>
+              </div>
+
+              <div class="row g-3">
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_mobile_number">
+                    Mobile Number <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-phone text-muted"></i></span>
+                    <input type="tel"
+                           class="form-control dm-remote-unique"
+                           id="dm_mobile_number"
+                           name="mobile_number"
+                           data-unique-field="mobile_number"
+                           data-status-target="#dm_mobile_status"
+                           maxlength="30"
+                           inputmode="tel"
+                           value="<%= d.mobile_number || '' %>"
+                           placeholder="e.g. (516) 555-0192"
+                           autocomplete="off"
+                           required>
+                  </div>
+                  <div id="dm_mobile_status" class="small mt-1 d-none" aria-live="polite"></div>
+                </div>
+
+                <div class="col-12 col-md-4">
+                  <div class="d-flex align-items-center justify-content-between">
+                    <label class="form-label fw-semibold" for="dm_whatsapp_number">WhatsApp Number</label>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small" id="btn_copy_mobile_to_wa">
+                      <i class="fab fa-whatsapp text-success me-1"></i>Same as Mobile
+                    </button>
+                  </div>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fab fa-whatsapp text-success"></i></span>
+                    <input type="tel"
+                           class="form-control"
+                           id="dm_whatsapp_number"
+                           name="whatsapp_number"
+                           maxlength="30"
+                           inputmode="tel"
+                           value="<%= d.whatsapp_number || '' %>"
+                           placeholder="Optional WhatsApp number">
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_email">Email Address</label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-envelope text-muted"></i></span>
+                    <input type="email"
+                           class="form-control"
+                           id="dm_email"
+                           name="email"
+                           maxlength="150"
+                           value="<%= d.email || '' %>"
+                           placeholder="driver@example.com">
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_address">Street Address</label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_address"
+                         name="address"
+                         maxlength="255"
+                         value="<%= d.address || '' %>"
+                         placeholder="Street address, apartment or unit">
+                </div>
+
+                <div class="col-6 col-md-2">
+                  <label class="form-label fw-semibold" for="dm_city">City</label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_city"
+                         name="city"
+                         maxlength="100"
+                         value="<%= d.city || '' %>"
+                         placeholder="City">
+                </div>
+
+                <div class="col-6 col-md-2">
+                  <label class="form-label fw-semibold" for="dm_state">State</label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_state"
+                         name="state"
+                         maxlength="100"
+                         value="<%= d.state || '' %>"
+                         placeholder="State">
+                </div>
+
+                <div class="col-12 col-md-2">
+                  <label class="form-label fw-semibold" for="dm_zipcode">
+                    Zip Code <span class="text-danger">*</span>
+                  </label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_zipcode"
+                         name="zipcode"
+                         maxlength="20"
+                         value="<%= d.zipcode || '' %>"
+                         placeholder="e.g. 10301"
+                         required>
+                </div>
+
+                <div class="col-12">
+                  <label class="form-label fw-semibold" for="dm_service_zipcodes">
+                    Service Area Zip Codes <span class="text-muted fw-normal">(Optional — comma-separated)</span>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-map-pin text-muted"></i></span>
+                    <input type="text"
+                           class="form-control"
+                           id="dm_service_zipcodes"
+                           name="service_zipcodes"
+                           value="<%= d.service_zipcodes || '' %>"
+                           placeholder="e.g. 10301, 10302, 10304, 10312">
+                  </div>
+                  <small class="text-muted">List additional zip codes covered by this driver on daily pick-up and delivery routes.</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==========================================
+               SECTION 3: VEHICLE, STORE & EMPLOYMENT
+               ========================================== -->
+          <div class="col-12">
+            <div class="settings-section-card mb-0">
+              <div class="settings-card-header">
+                <div class="d-flex align-items-center">
+                  <div class="settings-icon-badge badge-currency-glass">
+                    <i class="fas fa-truck"></i>
+                  </div>
+                  <div>
+                    <h5 class="settings-card-title">Vehicle, Store &amp; Employment Details</h5>
+                    <p class="settings-card-subtitle">Assigned branch, delivery vehicle, joining date, availability, emergency contact, and notes</p>
+                  </div>
+                </div>
+                <span class="badge bg-warning-subtle text-warning">FLEET &amp; HR</span>
+              </div>
+
+              <div class="row g-3">
+                <% if (showMultiBranch) { %>
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_store_id">
+                    Assigned Store <span class="text-danger">*</span>
+                  </label>
+                  <select class="form-select" id="dm_store_id" name="store_id" required>
+                    <option value="" disabled <%= !defaultStoreId ? 'selected' : '' %>>Select Store</option>
+                    <% safeStores.forEach(function(st) { %>
+                    <option value="<%= st.id %>" <%= Number(st.id) === defaultStoreId ? 'selected' : '' %>>
+                      <%= st.name %><%= st.city ? ' (' + st.city + ')' : '' %>
+                    </option>
+                    <% }) %>
+                  </select>
+                </div>
+                <% } %>
+
+                <div class="col-6 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_vehicle_type">Vehicle Type</label>
+                  <select class="form-select" id="dm_vehicle_type" name="vehicle_type">
+                    <% safeVehicleTypes.forEach(function(vt) { %>
+                    <option value="<%= vt %>" <%= (d.vehicle_type || 'Van') === vt ? 'selected' : '' %>><%= vt %></option>
+                    <% }) %>
+                  </select>
+                </div>
+
+                <div class="col-6 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_vehicle_number">Vehicle Plate / Number</label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_vehicle_number"
+                         name="vehicle_number"
+                         maxlength="40"
+                         value="<%= d.vehicle_number || '' %>"
+                         placeholder="e.g. NY-KTR-4821">
+                </div>
+
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_vehicle_model">Vehicle Make / Model</label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_vehicle_model"
+                         name="vehicle_model"
+                         maxlength="80"
+                         value="<%= d.vehicle_model || '' %>"
+                         placeholder="e.g. Ford Transit Connect 2024">
+                </div>
+
+                <div class="col-6 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_joining_date">Joining Date</label>
+                  <input type="date"
+                         class="form-control"
+                         id="dm_joining_date"
+                         name="joining_date"
+                         value="<%= d.joining_date_iso || '' %>">
+                </div>
+
+                <div class="col-6 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_availability_status">Availability Status</label>
+                  <select class="form-select" id="dm_availability_status" name="availability_status">
+                    <% safeAvail.forEach(function(av) { %>
+                    <option value="<%= av.value %>" <%= (d.availability_status || 'available') === av.value ? 'selected' : '' %>>
+                      <%= av.label %>
+                    </option>
+                    <% }) %>
+                  </select>
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_emergency_contact_name">Emergency Contact Name</label>
+                  <input type="text"
+                         class="form-control"
+                         id="dm_emergency_contact_name"
+                         name="emergency_contact_name"
+                         maxlength="120"
+                         value="<%= d.emergency_contact_name || '' %>"
+                         placeholder="Spouse, family member, or emergency contact">
+                </div>
+
+                <div class="col-12 col-md-6">
+                  <label class="form-label fw-semibold" for="dm_emergency_contact_phone">Emergency Contact Phone</label>
+                  <input type="tel"
+                         class="form-control"
+                         id="dm_emergency_contact_phone"
+                         name="emergency_contact_phone"
+                         maxlength="30"
+                         inputmode="tel"
+                         value="<%= d.emergency_contact_phone || '' %>"
+                         placeholder="Emergency phone number">
+                </div>
+
+                <div class="col-12">
+                  <label class="form-label fw-semibold" for="dm_notes">Internal Notes</label>
+                  <textarea class="form-control"
+                            id="dm_notes"
+                            name="notes"
+                            rows="2"
+                            maxlength="500"
+                            placeholder="Shift preferences, route familiarity, special instructions..."><%= d.notes || '' %></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ==========================================
+               SECTION 4: LOGIN CREDENTIALS & ACCOUNT STATUS
+               ========================================== -->
+          <div class="col-12">
+            <div class="settings-section-card mb-0">
+              <div class="settings-card-header">
+                <div class="d-flex align-items-center">
+                  <div class="settings-icon-badge badge-primary-glass">
+                    <i class="fas fa-user-shield"></i>
+                  </div>
+                  <div>
+                    <h5 class="settings-card-title">Login Credentials &amp; Account Status</h5>
+                    <p class="settings-card-subtitle">Synchronized login account with Route Driver / Dispatcher role permissions</p>
+                  </div>
+                </div>
+                <span class="badge bg-info-subtle text-info">ACCESS</span>
+              </div>
+
+              <div class="alert alert-info py-2 px-3 small d-flex align-items-start gap-2 mb-3">
+                <i class="fas fa-info-circle mt-1 flex-shrink-0"></i>
+                <div>
+                  This delivery man is automatically linked to a store-scoped <strong>Route Driver / Dispatcher</strong> login account (Route Calendar, Pick-ups, Deliveries, Orders, Racks, and Customers). Drivers sign in using their <strong>username</strong> and password.
+                </div>
+              </div>
+
+              <div class="row g-3">
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_username">
+                    Login Username <% if (!isEditMode) { %><span class="text-danger">*</span><% } %>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle">@</span>
+                    <% if (isEditMode) { %>
+                    <input type="text"
+                           class="form-control bg-light-subtle"
+                           id="dm_username"
+                           value="<%= d.username || '' %>"
+                           readonly
+                           tabindex="-1">
+                    <span class="input-group-text bg-light-subtle text-muted" title="Username is immutable"><i class="fa fa-lock"></i></span>
+                    <% } else { %>
+                    <input type="text"
+                           class="form-control dm-remote-unique"
+                           id="dm_username"
+                           name="username"
+                           data-unique-field="username"
+                           data-status-target="#dm_username_status"
+                           minlength="3"
+                           maxlength="80"
+                           value="<%= d.username || '' %>"
+                           placeholder="e.g. driver_marcus"
+                           autocomplete="off"
+                           required>
+                    <% } %>
+                  </div>
+                  <% if (isEditMode) { %>
+                  <small class="text-muted">Login username cannot be changed after creation.</small>
+                  <% } else { %>
+                  <div id="dm_username_status" class="small mt-1 d-none" aria-live="polite"></div>
+                  <% } %>
+                </div>
+
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_password">
+                    <%= isEditMode ? 'New Password (Optional)' : 'Login Password' %>
+                    <% if (!isEditMode) { %><span class="text-danger">*</span><% } %>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-lock text-muted"></i></span>
+                    <input type="password"
+                           class="form-control"
+                           id="dm_password"
+                           name="password"
+                           minlength="6"
+                           autocomplete="new-password"
+                           placeholder="<%= isEditMode ? 'Leave blank to keep current password' : 'Minimum 6 characters' %>"
+                           <%= isEditMode ? '' : 'required' %>>
+                    <button type="button" class="btn btn-outline-secondary btn-toggle-form-pwd" data-target="#dm_password" aria-label="Toggle password visibility">
+                      <i class="fa fa-eye"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="col-12 col-md-4">
+                  <label class="form-label fw-semibold" for="dm_confirm_password">
+                    <%= isEditMode ? 'Confirm New Password' : 'Confirm Password' %>
+                    <% if (!isEditMode) { %><span class="text-danger">*</span><% } %>
+                  </label>
+                  <div class="input-group">
+                    <span class="input-group-text bg-light-subtle"><i class="fa fa-check-double text-muted"></i></span>
+                    <input type="password"
+                           class="form-control"
+                           id="dm_confirm_password"
+                           name="confirm_password"
+                           minlength="6"
+                           autocomplete="new-password"
+                           placeholder="<%= isEditMode ? 'Re-enter if changing password' : 'Re-enter password' %>"
+                           <%= isEditMode ? '' : 'required' %>>
+                    <button type="button" class="btn btn-outline-secondary btn-toggle-form-pwd" data-target="#dm_confirm_password" aria-label="Toggle confirm password visibility">
+                      <i class="fa fa-eye"></i>
+                    </button>
+                  </div>
+                  <div id="dm_confirm_pwd_status" class="small mt-1 d-none" aria-live="polite"></div>
+                </div>
+
+                <div class="col-12 pt-2">
+                  <div class="settings-toggle-row d-flex align-items-center justify-content-between gap-3 p-3 rounded-3 border">
+                    <div>
+                      <label class="form-check-label fw-bold mb-0 d-block" for="dm_status_toggle">
+                        Active Delivery Man Account
+                      </label>
+                      <small class="text-muted">When inactive, this driver cannot sign in and will be hidden from active route assignments.</small>
+                    </div>
+                    <div class="form-check form-switch m-0 flex-shrink-0">
+                      <input class="form-check-input" type="checkbox" role="switch" id="dm_status_toggle" <%= isActive ? 'checked' : '' %>>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Sticky Glass Save Footer Bar -->
+        <div class="settings-sticky-footer">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary d-none d-md-inline-flex align-items-center gap-1">
+              <i class="fas fa-id-card"></i>
+              <span><%= isEditMode ? ('Editing Driver #' + Number(d.id || 0)) : 'New Delivery Man' %></span>
+            </span>
+            <small class="text-muted d-none d-sm-inline">Fields marked with <span class="text-danger">*</span> are required.</small>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <a href="/delivery-men" class="btn btn-secondary px-3">
+              <i class="fa fa-times me-1"></i>Cancel
+            </a>
+            <button type="submit" id="btnSaveDeliveryMan" class="btn btn-primary px-4 fw-semibold">
+              <i class="fa fa-save me-2"></i><%= isEditMode ? 'Save Changes' : 'Create Delivery Man' %>
+            </button>
+          </div>
+        </div>
+
+      </form>
+
+    </div>
+  </div>
+  <!--********** Content body end **********-->
+
+  <%- include('templet/footer') -%>
+  </div>
+  <%- include('templet/script') -%>
+
+  <script>
+    $(document).ready(function () {
+      const isEditMode = <%= isEditMode ? 'true' : 'false' %>;
+      const editId = Number($('#dm_edit_id').val() || 0);
+      const MAX_IMG_BYTES = 2 * 1024 * 1024;
+      const remoteTimers = {};
+      const remoteSeqs = {};
+      const remoteValidity = {
+        username: isEditMode ? true : null,
+        mobile_number: null,
+        id_card_number: null,
+        driving_license_number: null
+      };
+      const remoteMessages = {};
+
+      function showFormError(msg) {
+        $('#dm_form_error').text(msg || 'Please fix the highlighted fields and try again.').removeClass('d-none');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function clearFormError() {
+        $('#dm_form_error').addClass('d-none').text('');
+      }
+
+      // Sync active status toggle to hidden field
+      function syncStatusHidden() {
+        $('#dm_status_hidden').val($('#dm_status_toggle').is(':checked') ? '1' : '0');
+      }
+      $('#dm_status_toggle').on('change', syncStatusHidden);
+      syncStatusHidden();
+
+      // Same as Mobile shortcut for WhatsApp
+      $('#btn_copy_mobile_to_wa').on('click', function () {
+        const mob = String($('#dm_mobile_number').val() || '').trim();
+        if (mob) {
+          $('#dm_whatsapp_number').val(mob).trigger('input');
+        } else {
+          $('#dm_mobile_number').focus();
+        }
+      });
+
+      // Password visibility toggles
+      $(document).on('click', '.btn-toggle-form-pwd', function () {
+        const sel = $(this).attr('data-target');
+        const $inp = $(sel);
+        const $icon = $(this).find('i');
+        if (!$inp.length) return;
+        if ($inp.attr('type') === 'password') {
+          $inp.attr('type', 'text');
+          $icon.removeClass('fa-eye').addClass('fa-eye-slash');
+        } else {
+          $inp.attr('type', 'password');
+          $icon.removeClass('fa-eye-slash').addClass('fa-eye');
+        }
+      });
+
+      // Live password match hint
+      function validatePasswordMatch() {
+        const pwd = String($('#dm_password').val() || '');
+        const cpwd = String($('#dm_confirm_password').val() || '');
+        const $status = $('#dm_confirm_pwd_status');
+        if (!pwd && !cpwd) {
+          $status.addClass('d-none').text('');
+          $('#dm_confirm_password').removeClass('is-invalid is-valid');
+          return true;
+        }
+        if (cpwd && pwd !== cpwd) {
+          $('#dm_confirm_password').removeClass('is-valid').addClass('is-invalid');
+          $status.removeClass('d-none text-success').addClass('text-danger').html('<i class="fa fa-times-circle me-1"></i>Passwords do not match.');
+          return false;
+        }
+        if (pwd.length >= 6 && pwd === cpwd) {
+          $('#dm_confirm_password').removeClass('is-invalid').addClass('is-valid');
+          $status.removeClass('d-none text-danger').addClass('text-success').html('<i class="fa fa-check-circle me-1"></i>Passwords match.');
+          return true;
+        }
+        $status.addClass('d-none').text('');
+        $('#dm_confirm_password').removeClass('is-invalid is-valid');
+        return true;
+      }
+      $('#dm_password, #dm_confirm_password').on('input blur', validatePasswordMatch);
+
+      // Instant image preview + 2MB client guard
+      $('.dm-img-input').on('change', function () {
+        const input = this;
+        const $preview = $($(this).attr('data-preview'));
+        const $empty = $($(this).attr('data-empty'));
+        const file = input.files && input.files[0];
+        if (!file) return;
+
+        if (file.size > MAX_IMG_BYTES) {
+          showFormError('Selected file "' + file.name + '" exceeds the 2 MB maximum size limit.');
+          input.value = '';
+          return;
+        }
+        if (!/^image\/(png|jpeg|jpg)$/i.test(file.type)) {
+          showFormError('Only PNG, JPG, and JPEG images are allowed.');
+          input.value = '';
+          return;
+        }
+        clearFormError();
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          $preview.attr('src', ev.target.result).removeClass('d-none');
+          $empty.addClass('d-none');
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Remote uniqueness verification helper
+      function setFieldStatus($input, state, msg) {
+        const $target = $($input.attr('data-status-target'));
+        $input.removeClass('is-valid is-invalid');
+        if (state === 'clear') {
+          $target.addClass('d-none').removeClass('text-danger text-success text-muted').text('');
+          return;
+        }
+        if (state === 'checking') {
+          $target.removeClass('d-none text-danger text-success').addClass('text-muted')
+            .html('<span class="spinner-border spinner-border-sm me-1"></span>Checking availability...');
+          return;
+        }
+        if (state === 'valid') {
+          $input.addClass('is-valid');
+          $target.removeClass('d-none text-danger text-muted').addClass('text-success')
+            .html('<i class="fa fa-check-circle me-1"></i>' + window.escapeHtml(msg || 'Available'));
+          return;
+        }
+        $input.addClass('is-invalid');
+        $target.removeClass('d-none text-success text-muted').addClass('text-danger')
+          .html('<i class="fa fa-exclamation-circle me-1"></i>' + window.escapeHtml(msg || 'Already in use'));
+      }
+
+      function checkFieldRemote($input) {
+        return new Promise(function (resolve) {
+          const field = $input.attr('data-unique-field');
+          const val = String($input.val() || '').trim();
+          if (!field || !val) {
+            remoteValidity[field] = null;
+            remoteMessages[field] = '';
+            setFieldStatus($input, 'clear', '');
+            return resolve(true);
+          }
+
+          if (field === 'username' && (val.length < 3 || /\s/.test(val))) {
+            remoteValidity[field] = false;
+            remoteMessages[field] = 'Username must be at least 3 characters with no spaces.';
+            setFieldStatus($input, 'invalid', remoteMessages[field]);
+            return resolve(false);
+          }
+          if (field === 'mobile_number' && val.replace(/\D/g, '').length < 7) {
+            remoteValidity[field] = false;
+            remoteMessages[field] = 'Mobile number must contain at least 7 digits.';
+            setFieldStatus($input, 'invalid', remoteMessages[field]);
+            return resolve(false);
+          }
+
+          const seq = (remoteSeqs[field] || 0) + 1;
+          remoteSeqs[field] = seq;
+          setFieldStatus($input, 'checking', '');
+
+          $.ajax({
+            url: '/delivery-men/check-unique',
+            type: 'GET',
+            data: { field: field, value: val, exclude_id: editId },
+            success: function (res) {
+              if (seq !== remoteSeqs[field]) return resolve(true);
+              if (res && res.success && res.available) {
+                remoteValidity[field] = true;
+                remoteMessages[field] = '';
+                setFieldStatus($input, 'valid', 'Available');
+                return resolve(true);
+              }
+              const errMsg = (res && res.message) || 'This value is already in use.';
+              remoteValidity[field] = false;
+              remoteMessages[field] = errMsg;
+              setFieldStatus($input, 'invalid', errMsg);
+              return resolve(false);
+            },
+            error: function () {
+              if (seq !== remoteSeqs[field]) return resolve(false);
+              remoteValidity[field] = false;
+              remoteMessages[field] = 'Unable to verify uniqueness right now. Please try again.';
+              setFieldStatus($input, 'invalid', remoteMessages[field]);
+              return resolve(false);
+            }
+          });
+        });
+      }
+
+      $('.dm-remote-unique').on('input', function () {
+        const $inp = $(this);
+        const field = $inp.attr('data-unique-field');
+        remoteValidity[field] = null;
+        clearTimeout(remoteTimers[field]);
+        remoteTimers[field] = setTimeout(function () {
+          checkFieldRemote($inp);
+        }, 350);
+      });
+
+      $('.dm-remote-unique').on('blur', function () {
+        const $inp = $(this);
+        const field = $inp.attr('data-unique-field');
+        clearTimeout(remoteTimers[field]);
+        checkFieldRemote($inp);
+      });
+
+      // Fail-closed form submission handler
+      let isSubmitting = false;
+      $('#deliveryManForm').on('submit', function (e) {
+        if (isSubmitting) return true;
+        e.preventDefault();
+        clearFormError();
+        syncStatusHidden();
+
+        const formEl = this;
+        const fullName = String($('#dm_full_name').val() || '').trim();
+        const idCard = String($('#dm_id_card_number').val() || '').trim();
+        const licenseNo = String($('#dm_driving_license_number').val() || '').trim();
+        const mobile = String($('#dm_mobile_number').val() || '').trim();
+        const whatsapp = String($('#dm_whatsapp_number').val() || '').trim();
+        const email = String($('#dm_email').val() || '').trim();
+        const zipcode = String($('#dm_zipcode').val() || '').trim();
+        const username = String($('#dm_username').val() || '').trim();
+        const pwd = String($('#dm_password').val() || '');
+        const cpwd = String($('#dm_confirm_password').val() || '');
+
+        if (!fullName) return showFormError('Full Name is required.');
+        if (!idCard) return showFormError('ID Card Number is required.');
+        if (!licenseNo) return showFormError('Driving License Number is required.');
+        if (!mobile || mobile.replace(/\D/g, '').length < 7) return showFormError('A valid Mobile Number (at least 7 digits) is required.');
+        if (whatsapp && whatsapp.replace(/\D/g, '').length < 7) return showFormError('WhatsApp Number must contain at least 7 digits.');
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showFormError('Please enter a valid Email Address.');
+        if (!zipcode) return showFormError('Zip Code is required.');
+
+        if ($('#dm_store_id').length && !$('#dm_store_id').val()) {
+          return showFormError('Please select an Assigned Store.');
+        }
+
+        if (!isEditMode) {
+          if (!username || username.length < 3 || /\s/.test(username)) {
+            return showFormError('Login Username is required (at least 3 characters, no spaces).');
+          }
+          if (!pwd || pwd.length < 6) {
+            return showFormError('Login Password must be at least 6 characters.');
+          }
+          if (pwd !== cpwd) {
+            return showFormError('Login Password and Confirm Password do not match.');
+          }
+        } else if (pwd || cpwd) {
+          if (pwd.length < 6) return showFormError('New Password must be at least 6 characters.');
+          if (pwd !== cpwd) return showFormError('New Password and Confirm New Password do not match.');
+        }
+
+        // Verify all remote-unique inputs (fail-closed)
+        const $btn = $('#btnSaveDeliveryMan');
+        $btn.prop('disabled', true);
+
+        const checks = [];
+        $('.dm-remote-unique').each(function () {
+          const $inp = $(this);
+          const field = $inp.attr('data-unique-field');
+          if (remoteValidity[field] === true) {
+            checks.push(Promise.resolve(true));
+          } else {
+            checks.push(checkFieldRemote($inp));
+          }
+        });
+
+        Promise.all(checks).then(function (results) {
+          const allOk = results.every(Boolean);
+          if (!allOk) {
+            $btn.prop('disabled', false);
+            const firstErr = Object.values(remoteMessages).find(Boolean) || 'Please resolve the duplicate field errors highlighted below.';
+            showFormError(firstErr);
+            return;
+          }
+          isSubmitting = true;
+          HTMLFormElement.prototype.submit.call(formEl);
+        }).catch(function () {
+          $btn.prop('disabled', false);
+          showFormError('Could not verify unique fields. Please try again.');
+        });
+      });
+    });
+  </script>
+</body>
+
+</html>

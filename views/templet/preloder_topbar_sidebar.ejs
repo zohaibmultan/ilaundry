@@ -427,6 +427,28 @@
         </li>
         <% } %>
 
+        <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('read') || accessdata?.roll?.delivery_men?.includes('read'))) { %>
+        <li>
+          <a href="/delivery-men/assign" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-user-check"></i>
+            <span class="nav-text">
+              <%= language.Assign_Deliveries || 'Assign Deliveries' %>
+            </span>
+          </a>
+        </li>
+        <% } %>
+
+        <% if (accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.delivery_men?.includes('read'))) { %>
+        <li>
+          <a href="/delivery-men" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-id-card"></i>
+            <span class="nav-text">
+              <%= language.Delivery_Men || 'Delivery Men' %>
+            </span>
+          </a>
+        </li>
+        <% } %>
+
         <% if ((accessdata?.logas === 'custmor' && accessdata?.roll?.orders?.includes('read')) || accessdata?.roll?.orders?.includes('read')) { %>
         <li>
           <a href="/order/list" class="has-arrow ai-icon" aria-expanded="false">

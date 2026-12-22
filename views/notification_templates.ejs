@@ -151,7 +151,7 @@
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
                 <div class="d-flex flex-wrap gap-2" role="group" aria-label="Template category filter">
                     <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 tpl-cat-btn" data-cat="all" onclick="filterTemplateCategory('all', this)">
-                        <i class="fas fa-th-large me-1"></i> All 12 Event Templates
+                        <i class="fas fa-th-large me-1"></i> All <%= eventsList.length %> Event Templates
                     </button>
                     <% categories.forEach(function(cat) { %>
                         <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 tpl-cat-btn" data-cat="<%= cat.id %>" onclick="filterTemplateCategory('<%= cat.id %>', this)">
@@ -611,7 +611,16 @@
             document.getElementById('preview_wa_length').textContent = renderedWa.length + ' chars';
             document.getElementById('preview_email_subject').textContent = renderedSubj;
             document.getElementById('preview_email_headline').textContent = renderedHead;
-            document.getElementById('preview_email_body').innerHTML = renderedBody.replace(/\r?\n/g, '<br>');
+            const safeEmailHtml = renderedBody
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/https:\/\/www\.google\.com\/maps\/dir\/\?[^\s<"]+/g, function (m) {
+                    const cleanHref = m.replace(/&amp;/g, '&');
+                    return '<a href="' + cleanHref + '" target="_blank" rel="noopener" class="fw-semibold text-primary text-decoration-underline">🗺️ Get Directions (Google Maps)</a>';
+                })
+                .replace(/\r?\n/g, '<br>');
+            document.getElementById('preview_email_body').innerHTML = safeEmailHtml;
             document.getElementById('preview_email_footer').innerHTML =
                 '<strong>' + sampleMap.store_name + '</strong><br>' +
                 sampleMap.store_address + '<br>Phone: ' + sampleMap.store_phone + ' | Email: ' + sampleMap.store_email;
@@ -653,7 +662,7 @@
 
         async function resetEventTemplate(eventKey) {
             const confirmMsg = eventKey === 'all'
-                ? 'Are you sure you want to reset ALL 12 notification templates to their default wording?'
+                ? 'Are you sure you want to reset ALL notification templates to their default wording?'
                 : 'Reset this event template back to default wording?';
             if (!confirm(confirmMsg)) return;
 

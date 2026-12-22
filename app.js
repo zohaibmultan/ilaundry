@@ -165,6 +165,7 @@ app.use("/app", require("./routers/app_login"));
 app.use("/admin", require("./routers/pos"));
 app.use("/coupon", require("./routers/coupon"));
 app.use("/order", require("./routers/order"));
+app.use("/delivery-men", require("./routers/delivery_men"));
 app.use("/job-types", require("./routers/job_types"));
 app.use("/pos-2", require("./routers/pos2"));
 

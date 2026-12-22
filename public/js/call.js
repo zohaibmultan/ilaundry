@@ -413,6 +413,11 @@
             $('#update_delivery_settings_edit').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('edit')))
             $('#update_delivery_settings_delete').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('delete')))
 
+            $('#update_delivery_men_read').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('read')))
+            $('#update_delivery_men_write').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('write')))
+            $('#update_delivery_men_edit').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('edit')))
+            $('#update_delivery_men_delete').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('delete')))
+
             $('#update_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#update_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))
             $('#update_racks_edit').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('edit')))
@@ -566,6 +571,11 @@
             $('#updatestore_delivery_settings_write').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('write')))
             $('#updatestore_delivery_settings_edit').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('edit')))
             $('#updatestore_delivery_settings_delete').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('delete')))
+
+            $('#updatestore_delivery_men_read').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('read')))
+            $('#updatestore_delivery_men_write').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('write')))
+            $('#updatestore_delivery_men_edit').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('edit')))
+            $('#updatestore_delivery_men_delete').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('delete')))
 
             $('#updatestore_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#updatestore_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))
@@ -7162,6 +7172,11 @@
             $('#update_delivery_settings_edit').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('edit')))
             $('#update_delivery_settings_delete').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('delete')))
 
+            $('#update_delivery_men_read').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('read')))
+            $('#update_delivery_men_write').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('write')))
+            $('#update_delivery_men_edit').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('edit')))
+            $('#update_delivery_men_delete').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('delete')))
+
             $('#update_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#update_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))
             $('#update_racks_edit').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('edit')))
@@ -7313,6 +7328,11 @@
             $('#updatestore_delivery_settings_write').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('write')))
             $('#updatestore_delivery_settings_edit').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('edit')))
             $('#updatestore_delivery_settings_delete').prop('checked', Boolean(rolldata.delivery_settings && rolldata.delivery_settings.includes('delete')))
+
+            $('#updatestore_delivery_men_read').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('read')))
+            $('#updatestore_delivery_men_write').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('write')))
+            $('#updatestore_delivery_men_edit').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('edit')))
+            $('#updatestore_delivery_men_delete').prop('checked', Boolean(rolldata.delivery_men && rolldata.delivery_men.includes('delete')))
 
             $('#updatestore_racks_read').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('read')))
             $('#updatestore_racks_write').prop('checked', Boolean(rolldata.racks && rolldata.racks.includes('write')))

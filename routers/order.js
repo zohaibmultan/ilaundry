@@ -52,6 +52,13 @@ const {
   validateCustomerDeliverySelection,
   loadLatestDeliveryRequestsByOrderIds,
 } = require("../middelwer/deliveryRequestHelper");
+const {
+  ensureDeliveryAssignmentSchema,
+  extractZipCodeFromAddress,
+  findBestDeliveryManByZip,
+  getStoreDriversWithMatchMeta,
+  assignDeliveryManToOrder,
+} = require("../middelwer/deliveryAssignmentHelper");
 
 const {
   addClient,
@@ -100,6 +107,7 @@ const {
   formatWhatsAppDeliveryAcceptedMessage,
   notifyStoreOfNewPickupRequest,
   notifyStoreOfNewDeliveryRequest,
+  notifyAssignedDeliveryMan,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
   getOrderCommunicationLogs,
@@ -941,6 +949,25 @@ router.get("/view/:id", auth, async (req, res) => {
     const canVoidPayment = canVoidOrderPayment(accessdata, viewScope);
     const depositInfo = await hasOrderEverReceivedDeposit(order[0]);
 
+    await ensureDeliveryAssignmentSchema();
+    let assignedDeliveryMan = null;
+    if (order[0].delivery_man_id && Number(order[0].delivery_man_id) > 0) {
+      const dmRows = await mySqlQury(
+        `SELECT id, full_name, mobile_number, whatsapp_number, vehicle_type, vehicle_number, availability_status
+         FROM tbl_delivery_men
+         WHERE id = ? AND delet_flage = 0
+         LIMIT 1`,
+        [Number(order[0].delivery_man_id)]
+      ).catch(() => []);
+      if (dmRows && dmRows[0]) {
+        assignedDeliveryMan = {
+          ...dmRows[0],
+          assignment_mode: order[0].delivery_assignment_mode || "manual",
+          assigned_at: order[0].delivery_assigned_at || null,
+        };
+      }
+    }
+
     const deliveryReqMap = await loadLatestDeliveryRequestsByOrderIds([order[0].id]).catch(() => ({}));
     const deliveryRequest = deliveryReqMap[String(order[0].id)] || null;
     const deliveryEligibility = isOrderEligibleForDeliveryRequest(order[0]);
@@ -977,6 +1004,7 @@ router.get("/view/:id", auth, async (req, res) => {
       transferredFromStore,
       storeRacks,
       assignedRacks,
+      assignedDeliveryMan,
       deliveryRequest,
       canRequestDelivery,
       canModifyDeliveryRequest,
@@ -1960,6 +1988,7 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
 
     await ensurePickupAddressSchema();
     await ensureDeliveryRequestsSchema();
+    await ensureDeliveryAssignmentSchema();
 
     // Exclude Counter & Counter per Rule 1: "Counter & Counter: don't show any event on calendar"
     const query = `
@@ -1975,6 +2004,8 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         o.delivery_date,
         o.delivery_address,
         o.delivery_time_window,
+        o.delivery_man_id,
+        o.delivery_assignment_mode,
         o.order_status,
         o.is_picked_up,
         o.picked_up_at,
@@ -1995,10 +2026,15 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
         c.address,
         c.city,
         c.state,
-        c.zipcode AS zip_code
+        c.zipcode AS zip_code,
+        COALESCE(dm.full_name, '') AS delivery_man_name,
+        COALESCE(dm.mobile_number, '') AS delivery_man_phone,
+        COALESCE(dm.vehicle_type, '') AS delivery_man_vehicle_type,
+        COALESCE(dm.vehicle_number, '') AS delivery_man_vehicle_number
       FROM tbl_order o
       LEFT JOIN tbl_customer c ON o.customer_id = c.id
       LEFT JOIN tbl_store s ON o.store_id = s.id
+      LEFT JOIN tbl_delivery_men dm ON o.delivery_man_id = dm.id AND dm.delet_flage = 0
       WHERE o.order_type NOT IN ('Counter • Counter', 'Counter & Counter', 'Customer drop-off & Store collection')
         AND COALESCE(o.order_status, 1) NOT IN (6, ${ORDER_STATUS_SUBMITTED})
         ${storeCondition}
@@ -2072,6 +2108,11 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
           (ord.delivery_address && String(ord.delivery_address).trim() !== "")
             ? String(ord.delivery_address).trim()
             : customerAddress,
+        deliveryManId: ord.delivery_man_id ? Number(ord.delivery_man_id) : null,
+        deliveryManName: ord.delivery_man_name || "",
+        deliveryManPhone: ord.delivery_man_phone || "",
+        deliveryManVehicle: [ord.delivery_man_vehicle_type, ord.delivery_man_vehicle_number].filter(Boolean).join(" • "),
+        deliveryAssignmentMode: ord.delivery_assignment_mode || "",
       };
 
       // 1. Pick-up Event (for Route & Route and Route & Counter)
@@ -2123,13 +2164,14 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
           if (includeStatus && deliveryStart) {
             const deliveryTs = new Date(ord.delivery_date).getTime() || 0;
             const deliveryWindowSuffix = ord.delivery_time_window ? ` (${ord.delivery_time_window})` : "";
+            const deliveryDriverSuffix = ord.delivery_man_name ? ` · ${ord.delivery_man_name}` : "";
             const deliveryDetails = {
               ...commonDetails,
               customerAddress: commonDetails.deliveryAddress || commonDetails.customerAddress,
             };
             events.push({
               id: `delivery_${ord.id}`,
-              title: `🚚 Delivery: #${ord.order_id} - ${customerName}${deliveryWindowSuffix}`,
+              title: `🚚 Delivery: #${ord.order_id} - ${customerName}${deliveryWindowSuffix}${deliveryDriverSuffix}`,
               start: deliveryStart,
               startTimestamp: deliveryTs,
               eventTypeOrder: 2,
@@ -4532,6 +4574,8 @@ router.get("/pickup-requests/data", auth, async (req, res) => {
             ...r,
             customerDisplayName,
             effectiveAddress,
+            customerZipResolved,
+            assignedDriverVehicle: [r.assigned_driver_vehicle_type, r.assigned_driver_vehicle_number].filter(Boolean).join(" • "),
             orderTypeDisplay: OrderTypes.formatDisplay(r.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY),
             pickupDateIso: extractLocalDateIso(r.pickup_date),
             pickupTimeIso: extractLocalTimeIso(r.pickup_date) || "10:00",
@@ -5780,6 +5824,7 @@ router.get("/delivery-requests", auth, async (req, res) => {
 router.get("/delivery-requests/data", auth, async (req, res) => {
   try {
     await ensureDeliveryRequestsSchema();
+    await ensureDeliveryAssignmentSchema();
     const scope = await resolveAdminDeliveryRequestsScope(req);
     if (!scope.authorized) {
       return res.status(403).json({
@@ -5853,6 +5898,13 @@ router.get("/delivery-requests/data", auth, async (req, res) => {
         dr.decided_by_name,
         dr.decided_at,
         dr.created_at,
+        COALESCE(tbl_order.delivery_man_id, dr.assigned_delivery_man_id) AS assigned_delivery_man_id,
+        COALESCE(tbl_order.delivery_assignment_mode, dr.assignment_mode) AS assignment_mode,
+        dr.matched_zipcode,
+        COALESCE(dm.full_name, '') AS assigned_driver_name,
+        COALESCE(dm.mobile_number, '') AS assigned_driver_phone,
+        COALESCE(dm.vehicle_type, '') AS assigned_driver_vehicle_type,
+        COALESCE(dm.vehicle_number, '') AS assigned_driver_vehicle_number,
         COALESCE(tbl_order.order_type, 'Route • Route') AS order_type,
         COALESCE(tbl_order.order_status, 3) AS order_status,
         COALESCE(tbl_order.gross_total, 0) AS gross_total,
@@ -5876,6 +5928,7 @@ router.get("/delivery-requests/data", auth, async (req, res) => {
         LEFT JOIN tbl_orderstatus ON tbl_order.order_status = tbl_orderstatus.id
         LEFT JOIN tbl_customer ON dr.customer_id = tbl_customer.id
         LEFT JOIN tbl_store ON dr.store_id = tbl_store.id
+        LEFT JOIN tbl_delivery_men dm ON COALESCE(tbl_order.delivery_man_id, dr.assigned_delivery_man_id) = dm.id AND dm.delet_flage = 0
       `,
       searchColumns: [
         "dr.order_code",
@@ -5887,6 +5940,7 @@ router.get("/delivery-requests/data", auth, async (req, res) => {
         "dr.delivery_address",
         "tbl_store.name",
         "dr.customer_note",
+        "dm.full_name",
       ],
       baseWhere,
       filterWhere,
@@ -5915,6 +5969,10 @@ router.get("/delivery-requests/data", auth, async (req, res) => {
           });
           const effectiveAddress =
             (r.delivery_address && String(r.delivery_address).trim()) || profileAddr || "No address provided";
+          const customerZipResolved = extractZipCodeFromAddress(
+            effectiveAddress === "No address provided" ? "" : effectiveAddress,
+            r.customer_zipcode || ""
+          );
           const reqIso = toLocalIsoDate(r.requested_date);
           const reqDt = reqIso
             ? `${reqIso} ${String(r.requested_start_time || "09:00").slice(0, 5)}:00`
@@ -5927,6 +5985,8 @@ router.get("/delivery-requests/data", auth, async (req, res) => {
             ...r,
             customerDisplayName,
             effectiveAddress,
+            customerZipResolved,
+            assignedDriverVehicle: [r.assigned_driver_vehicle_type, r.assigned_driver_vehicle_number].filter(Boolean).join(" • "),
             orderTypeDisplay: OrderTypes.formatDisplay(r.order_type || OrderTypes.CANONICAL.PICKUP_DELIVERY),
             requestedDateIso: reqIso,
             requestedStartTime: String(r.requested_start_time || "09:00").slice(0, 5),
@@ -6100,13 +6160,110 @@ router.get("/delivery-requests/store-schedules/:storeId", auth, async (req, res)
   }
 });
 
-// 8. Admin / Staff: Accept a pending Delivery Request, update tbl_order, and notify via Email + SMS + WhatsApp
+// 7b. Admin / Staff: Live Zip-Code Driver Auto-Match Preview for Accept Delivery Request modal
+router.get("/delivery-requests/:id/driver-preview", auth, async (req, res) => {
+  try {
+    await ensureDeliveryRequestsSchema();
+    await ensureDeliveryAssignmentSchema();
+    const scope = await resolveAdminDeliveryRequestsScope(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({
+        success: false,
+        message: scope.message || "You are not authorized to preview delivery drivers.",
+      });
+    }
+
+    const reqId = parseInt(req.params.id, 10) || 0;
+    if (reqId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid delivery request ID." });
+    }
+
+    const rows = await mySqlQury(
+      `SELECT dr.id, dr.order_id, dr.store_id, dr.customer_id, dr.requested_date, dr.delivery_address,
+              COALESCE(c.zipcode, '') AS customer_zipcode,
+              COALESCE(c.address, '') AS customer_address,
+              COALESCE(c.city, '') AS customer_city,
+              COALESCE(c.state, '') AS customer_state,
+              o.delivery_man_id
+       FROM tbl_delivery_requests dr
+       LEFT JOIN tbl_order o ON dr.order_id = o.id
+       LEFT JOIN tbl_customer c ON dr.customer_id = c.id
+       WHERE dr.id = ?
+       LIMIT 1`,
+      [reqId]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Delivery request not found." });
+    }
+    const r = rows[0];
+    if (scope.login !== "master" && scope.scopedStoreId && String(r.store_id) !== String(scope.scopedStoreId)) {
+      return res.status(403).json({ success: false, message: "Access denied for another store." });
+    }
+
+    const overrideAddress =
+      req.query.address !== undefined && String(req.query.address).trim() !== ""
+        ? String(req.query.address).trim()
+        : String(r.delivery_address || "").trim();
+    const resolvedZip = extractZipCodeFromAddress(overrideAddress, r.customer_zipcode || "");
+    const targetDateIso =
+      req.query.delivery_date && /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.delivery_date).trim())
+        ? String(req.query.delivery_date).trim()
+        : toLocalIsoDate(r.requested_date);
+
+    const [autoMatch, driverGroups] = await Promise.all([
+      findBestDeliveryManByZip({
+        storeId: Number(r.store_id),
+        zipcode: resolvedZip,
+        deliveryDateIso: targetDateIso,
+      }),
+      getStoreDriversWithMatchMeta({
+        storeId: Number(r.store_id),
+        customerZip: resolvedZip,
+        deliveryDateIso: targetDateIso,
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      resolvedZip,
+      currentAssignedDriverId: r.delivery_man_id ? Number(r.delivery_man_id) : null,
+      autoMatch: {
+        matched: Boolean(autoMatch.matched),
+        matchType: autoMatch.matchType || null,
+        matchedZipcode: autoMatch.matchedZipcode || resolvedZip || null,
+        reason: autoMatch.reason || null,
+        driver: autoMatch.driver
+          ? {
+              id: autoMatch.driver.id,
+              full_name: autoMatch.driver.full_name,
+              mobile_number: autoMatch.driver.mobile_number,
+              vehicle_type: autoMatch.driver.vehicle_type,
+              vehicle_number: autoMatch.driver.vehicle_number,
+              zipcode: autoMatch.driver.zipcode,
+              availability_status: autoMatch.driver.availability_status,
+              availabilityMeta: autoMatch.driver.availabilityMeta,
+              openDeliveryCount: autoMatch.driver.openDeliveryCount,
+              dateDeliveryCount: autoMatch.driver.dateDeliveryCount,
+            }
+          : null,
+      },
+      zipMatches: driverGroups.zipMatches,
+      otherDrivers: driverGroups.otherDrivers,
+    });
+  } catch (error) {
+    console.error("GET /order/delivery-requests/:id/driver-preview error:", error);
+    return res.status(500).json({ success: false, message: "Failed to preview delivery man match." });
+  }
+});
+
+// 8. Admin / Staff: Accept a pending Delivery Request, update tbl_order, auto-assign Delivery Man by ZIP, and notify
 router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {
       return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
     }
     await ensureDeliveryRequestsSchema();
+    await ensureDeliveryAssignmentSchema();
     const scope = await resolveAdminDeliveryRequestsScope(req);
     if (!scope.authorized) {
       return res.status(scope.status || 403).json({ success: false, message: scope.message });
@@ -6262,7 +6419,31 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
     const staffName = scope.accessdata?.topbardata?.name || "Staff";
     const senderActorId = scope.accessdata?.topbardata?.id || scope.userId;
 
-    // Atomic transaction: accept delivery request + update tbl_order delivery schedule (keep order_status intact!)
+    // Pre-fetch customer so we have customer.zipcode ready for zip-code auto-matching inside transaction
+    const preCustRows =
+      order.customer_id && String(order.customer_id) !== "0"
+        ? await DataFind("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [order.customer_id])
+        : [];
+    const preCustomer = (preCustRows && preCustRows[0]) || null;
+    const resolvedCustomerZip = extractZipCodeFromAddress(finalAddress, preCustomer?.zipcode || "");
+    const finalDeliveryDateIso = toLocalIsoDate(finalDeliveryDateTime);
+
+    const rawOverrideDriver =
+      req.body.delivery_man_id !== undefined && req.body.delivery_man_id !== null
+        ? String(req.body.delivery_man_id).trim()
+        : "auto";
+    const isExplicitManualDriver =
+      rawOverrideDriver !== "" &&
+      rawOverrideDriver.toLowerCase() !== "auto" &&
+      rawOverrideDriver !== "0";
+    const isExplicitUnassigned = rawOverrideDriver === "0";
+
+    let assignedDriver = null;
+    let assignmentMode = "unassigned";
+    let assignmentReason = null;
+    let assignmentMatchType = null;
+
+    // Atomic transaction: accept delivery request + update tbl_order delivery schedule + auto/manual driver assignment
     const txConn = await conn.promise().getConnection();
     try {
       await txConn.beginTransaction();
@@ -6313,6 +6494,79 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
         ]
       );
 
+      if (isExplicitManualDriver) {
+        const manualDriverId = parseInt(rawOverrideDriver, 10) || 0;
+        const [manualRows] = await txConn.query(
+          `SELECT * FROM tbl_delivery_men
+           WHERE id = ? AND store_id = ? AND delet_flage = 0 AND status = 1
+           LIMIT 1`,
+          [manualDriverId, Number(order.store_id)]
+        );
+        if (!manualRows || manualRows.length === 0) {
+          await txConn.rollback();
+          return res.status(400).json({
+            success: false,
+            message: "Selected delivery man is inactive or does not belong to this store.",
+          });
+        }
+        assignedDriver = manualRows[0];
+        assignmentMode = "manual";
+        await assignDeliveryManToOrder({
+          orderId: order.id,
+          deliveryManId: assignedDriver.id,
+          mode: "manual",
+          assignedById: senderActorId,
+          matchedZipcode: resolvedCustomerZip || null,
+          deliveryRequestId: reqId,
+          txConn,
+        });
+      } else if (isExplicitUnassigned) {
+        assignmentMode = "unassigned";
+        assignmentReason = "Left unassigned by admin.";
+        await assignDeliveryManToOrder({
+          orderId: order.id,
+          deliveryManId: null,
+          mode: "manual",
+          assignedById: senderActorId,
+          matchedZipcode: resolvedCustomerZip || null,
+          deliveryRequestId: reqId,
+          txConn,
+        });
+      } else {
+        // Default: Auto-assign Delivery Man by matching Customer Zip Code
+        const autoMatch = await findBestDeliveryManByZip({
+          storeId: Number(order.store_id),
+          zipcode: resolvedCustomerZip,
+          deliveryDateIso: finalDeliveryDateIso,
+          txConn,
+        });
+        if (autoMatch.matched && autoMatch.driver) {
+          assignedDriver = autoMatch.driver;
+          assignmentMode = "auto_zip";
+          assignmentMatchType = autoMatch.matchType;
+          await assignDeliveryManToOrder({
+            orderId: order.id,
+            deliveryManId: assignedDriver.id,
+            mode: "auto_zip",
+            assignedById: senderActorId,
+            matchedZipcode: autoMatch.matchedZipcode || resolvedCustomerZip || null,
+            deliveryRequestId: reqId,
+            txConn,
+          });
+        } else {
+          assignmentMode = "unassigned";
+          assignmentReason = autoMatch.reason || "No active delivery man matched the customer's zip code.";
+          await txConn.query(
+            `UPDATE tbl_delivery_requests
+             SET assigned_delivery_man_id = NULL,
+                 assignment_mode = 'unassigned',
+                 matched_zipcode = ?
+             WHERE id = ?`,
+            [resolvedCustomerZip || null, reqId]
+          );
+        }
+      }
+
       await txConn.commit();
     } catch (txErr) {
       await txConn.rollback().catch(() => {});
@@ -6321,12 +6575,9 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       txConn.release();
     }
 
-    const [updatedOrderRows, updatedReqRows, custRows, storeRows, masterRows] = await Promise.all([
+    const [updatedOrderRows, updatedReqRows, storeRows, masterRows] = await Promise.all([
       DataFind("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [order.id]),
       DataFind("SELECT * FROM tbl_delivery_requests WHERE id = ? LIMIT 1", [reqId]),
-      order.customer_id && String(order.customer_id) !== "0"
-        ? DataFind("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [order.customer_id])
-        : Promise.resolve([]),
       order.store_id
         ? DataFind("SELECT * FROM tbl_store WHERE id = ? LIMIT 1", [order.store_id])
         : Promise.resolve([]),
@@ -6339,6 +6590,8 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       delivery_setting_id: finalDeliverySettingId,
       delivery_time_window: finalDeliveryTimeWindow,
       delivery_address: finalAddress,
+      delivery_man_id: assignedDriver ? assignedDriver.id : null,
+      delivery_assignment_mode: assignedDriver ? assignmentMode : null,
     };
     const acceptedReq = (updatedReqRows && updatedReqRows[0]) || {
       ...delivReq,
@@ -6347,8 +6600,11 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       confirmed_time_window: finalDeliveryTimeWindow,
       delivery_address: finalAddress,
       admin_note: adminNote,
+      assigned_delivery_man_id: assignedDriver ? assignedDriver.id : null,
+      assignment_mode: assignmentMode,
+      matched_zipcode: resolvedCustomerZip || null,
     };
-    const customer = (custRows && custRows[0]) || null;
+    const customer = preCustomer;
     const storeObj = (storeRows && storeRows[0]) || null;
     const masterObj = (masterRows && masterRows[0]) || (scope.accessdata?.masterstore || {});
 
@@ -6365,8 +6621,17 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       todayDateStr,
       senderActorId,
       acceptedOrder.store_id,
-      `Delivery Request for #${acceptedOrder.order_id} accepted by ${staffName} (${humanDeliveryStr}).`
+      `Delivery Request for #${acceptedOrder.order_id} accepted by ${staffName} (${humanDeliveryStr})${assignedDriver ? ` — Assigned to ${assignedDriver.full_name}` : " — Unassigned"}.`
     );
+    if (assignedDriver && assignedDriver.admin_id) {
+      await recordPortalNotification(
+        acceptedOrder.order_id,
+        todayDateStr,
+        senderActorId,
+        assignedDriver.admin_id,
+        `Delivery Assigned: Order #${acceptedOrder.order_id} (${humanDeliveryStr}) — ${finalAddress || "See order details"}.`
+      );
+    }
 
     broadcastCalendarChange({
       action: "order_updated",
@@ -6374,6 +6639,7 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       order_code: acceptedOrder.order_id,
       store_id: acceptedOrder.store_id,
       delivery_request_id: reqId,
+      delivery_man_id: assignedDriver ? assignedDriver.id : null,
       is_delivery_request_accepted: true,
     });
 
@@ -6398,22 +6664,48 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       smsError: null,
       whatsappError: null,
     };
+    let driverNotifResult = null;
     try {
-      notifResult = await dispatchCustomerNotification({
-        eventKey: "delivery_request_accepted",
-        storeId: acceptedOrder.store_id,
-        customerId: acceptedOrder.customer_id,
-        orderId: acceptedOrder.id,
-        accessdata: scope.accessdata,
-        triggeredBy: staffName,
-        sourcePage: "delivery_requests",
-        sendAllChannels: true,
-        extraData: {
-          whatsappText: waMessage,
-          deliveryDateDisplay: humanDeliveryStr,
-          deliveryAddress: finalAddress,
-        },
-      });
+      const [custRes, drvRes] = await Promise.all([
+        dispatchCustomerNotification({
+          eventKey: "delivery_request_accepted",
+          storeId: acceptedOrder.store_id,
+          customerId: acceptedOrder.customer_id,
+          orderId: acceptedOrder.id,
+          accessdata: scope.accessdata,
+          triggeredBy: staffName,
+          sourcePage: "delivery_requests",
+          sendAllChannels: true,
+          extraData: {
+            whatsappText: waMessage,
+            deliveryDateDisplay: humanDeliveryStr,
+            deliveryAddress: finalAddress,
+          },
+        }),
+        assignedDriver
+          ? notifyAssignedDeliveryMan({
+              storeId: acceptedOrder.store_id,
+              storeObj,
+              masterObj,
+              order: acceptedOrder,
+              driver: assignedDriver,
+              customer,
+              deliveryAddress: finalAddress,
+              deliveryDateDisplay: humanDeliveryStr,
+              mode: assignmentMode,
+              matchedZipcode: resolvedCustomerZip,
+              triggeredBy: staffName,
+              sourcePage: "delivery_requests",
+            }).catch((e) => ({
+              whatsappSent: false,
+              emailSent: false,
+              whatsappError: e.message,
+              emailError: e.message,
+            }))
+          : Promise.resolve(null),
+      ]);
+      notifResult = custRes || notifResult;
+      driverNotifResult = drvRes;
     } catch (notifErr) {
       console.error("Delivery acceptance notification dispatch error:", notifErr.message);
       notifResult = {
@@ -6433,13 +6725,35 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `Delivery request for Order #${acceptedOrder.order_id} confirmed for ${humanDeliveryStr}.`,
+      message: assignedDriver
+        ? `Delivery request for Order #${acceptedOrder.order_id} confirmed for ${humanDeliveryStr} and assigned to ${assignedDriver.full_name}.`
+        : `Delivery request for Order #${acceptedOrder.order_id} confirmed for ${humanDeliveryStr} (no driver auto-matched for ZIP ${resolvedCustomerZip || "N/A"}).`,
       deliveryRequestId: reqId,
       orderId: acceptedOrder.id,
       orderCode: acceptedOrder.order_id,
       confirmedDeliveryDisplay: humanDeliveryStr,
       deliveryTimeWindow: finalDeliveryTimeWindow,
       deliverySettingId: finalDeliverySettingId,
+      driverAssignment: {
+        assigned: Boolean(assignedDriver),
+        mode: assignmentMode,
+        matchType: assignmentMatchType,
+        matchedZipcode: resolvedCustomerZip || null,
+        reason: assignmentReason,
+        driver: assignedDriver
+          ? {
+              id: Number(assignedDriver.id),
+              full_name: assignedDriver.full_name,
+              mobile_number: assignedDriver.mobile_number,
+              whatsapp_number: assignedDriver.whatsapp_number || "",
+              email: assignedDriver.email || "",
+              vehicle_type: assignedDriver.vehicle_type || "",
+              vehicle_number: assignedDriver.vehicle_number || "",
+              zipcode: assignedDriver.zipcode || "",
+            }
+          : null,
+        notifications: driverNotifResult,
+      },
       notifications: {
         emailSent: Boolean(notifResult?.sentEmail),
         emailError: notifResult?.emailError || null,

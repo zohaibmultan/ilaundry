@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+  <%- include('templet/meta') -%>
+</head>
+
+<body>
+  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof isDriverSelfView !== 'undefined' && isDriverSelfView) ? 'My Assigned Deliveries' : ((typeof language !== 'undefined' && language && language.Assign_Deliveries) ? language.Assign_Deliveries : 'Assign Deliveries') }) -%>
+
+  <%
+    const safeLang = (typeof language !== 'undefined' && language) ? language : {};
+    const safeStores = (typeof stores !== 'undefined' && Array.isArray(stores)) ? stores : [];
+    const safeDrivers = (typeof activeDrivers !== 'undefined' && Array.isArray(activeDrivers)) ? activeDrivers : [];
+    const safeStats = (typeof stats !== 'undefined' && stats) ? stats : { pendingDeliveries: 0, unassignedCount: 0, assignedCount: 0, activeDrivers: 0 };
+    const showMultiBranch = Boolean(typeof isMultiBranch !== 'undefined' && isMultiBranch && safeStores.length > 0);
+    const driverSelfMode = Boolean(typeof isDriverSelfView !== 'undefined' && isDriverSelfView);
+    const selfDriver = (typeof driverRecord !== 'undefined' && driverRecord) ? driverRecord : null;
+    const allowAssign = Boolean(typeof canAssign !== 'undefined' && canAssign && !driverSelfMode);
+    const initOrderId = Number(typeof preselectOrderId !== 'undefined' ? preselectOrderId : 0) || 0;
+  %>
+
+  <!--********** Content body start **********-->
+  <div class="content-body">
+    <div class="container-fluid min-vh-100 pb-5">
+
+      <!-- Page Header Banner -->
+      <div class="settings-banner mb-4">
+        <div class="d-flex align-items-center gap-3">
+          <div class="settings-icon-badge badge-primary-glass flex-shrink-0">
+            <i class="fas <%= driverSelfMode ? 'fa-truck' : 'fa-user-check' %> fs-4"></i>
+          </div>
+          <div>
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+              <h2 class="settings-card-title fs-4 mb-0">
+                <%= driverSelfMode ? 'My Assigned Deliveries' : (safeLang.Assign_Deliveries || 'Assign Deliveries') %>
+              </h2>
+              <% if (driverSelfMode && selfDriver) { %>
+              <span class="badge bg-primary-subtle text-primary rounded-pill fs-12">
+                <i class="fas fa-id-card me-1"></i><%= selfDriver.full_name %>
+              </span>
+              <% } else { %>
+              <span class="badge <%= safeStats.unassignedCount > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' %> rounded-pill fs-12" id="da_unassigned_badge">
+                <%= safeStats.unassignedCount %> Unassigned
+              </span>
+              <% } %>
+            </div>
+            <p class="settings-card-subtitle mb-0">
+              <%= driverSelfMode
+                ? 'View route deliveries assigned to you, delivery time windows, balances, and Google Maps directions.'
+                : 'Assign or reassign delivery orders to delivery men manually, in bulk, or automatically by matching customer zip codes.' %>
+            </p>
+          </div>
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <% if (allowAssign) { %>
+          <button type="button" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#autoMatchConfirmModal">
+            <i class="fas fa-magic"></i>
+            <span>Auto-Assign by ZIP</span>
+          </button>
+          <% } %>
+          <% if (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('read')) { %>
+          <a href="/order/delivery-requests" class="btn btn-sm btn-outline-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fas fa-shipping-fast"></i>
+            <span>Delivery Requests</span>
+          </a>
+          <% } %>
+          <% if (accessdata?.logas === 'master' || accessdata?.roll?.delivery_men?.includes('read')) { %>
+          <a href="/delivery-men" class="btn btn-sm btn-outline-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fas fa-id-card"></i>
+            <span>Delivery Men</span>
+          </a>
+          <% } %>
+          <% if (accessdata?.logas === 'master' || accessdata?.roll?.route_calendar?.includes('read')) { %>
+          <a href="/order/calendar" class="btn btn-sm btn-outline-secondary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1">
+            <i class="fas fa-calendar-alt"></i>
+            <span>Calendar</span>
+          </a>
+          <% } %>
+        </div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+          <div class="card border-0 shadow-sm rounded-3 mb-0 h-100">
+            <div class="card-body p-3 d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="text-muted small fw-semibold text-uppercase mb-1">Pending Deliveries</div>
+                <h3 class="fw-bold mb-0 text-dark" id="kpi_da_pending"><%= safeStats.pendingDeliveries %></h3>
+              </div>
+              <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary flex-shrink-0" style="width: 46px; height: 46px;">
+                <i class="fas fa-truck fs-5"></i>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+          <div class="card border-0 shadow-sm rounded-3 mb-0 h-100">
+            <div class="card-body p-3 d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="text-muted small fw-semibold text-uppercase mb-1">Unassigned Orders</div>
+                <h3 class="fw-bold mb-0 <%= safeStats.unassignedCount > 0 ? 'text-warning' : 'text-success' %>" id="kpi_da_unassigned"><%= safeStats.unassignedCount %></h3>
+              </div>
+              <span class="d-inline-flex align-items-center justify-content-center rounded-3 <%= safeStats.unassignedCount > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' %> flex-shrink-0" style="width: 46px; height: 46px;">
+                <i class="fas fa-user-clock fs-5"></i>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+          <div class="card border-0 shadow-sm rounded-3 mb-0 h-100">
+            <div class="card-body p-3 d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="text-muted small fw-semibold text-uppercase mb-1">Assigned &amp; Scheduled</div>
+                <h3 class="fw-bold mb-0 text-success" id="kpi_da_assigned"><%= safeStats.assignedCount %></h3>
+              </div>
+              <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-success-subtle text-success flex-shrink-0" style="width: 46px; height: 46px;">
+                <i class="fas fa-user-check fs-5"></i>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-xl-3">
+          <div class="card border-0 shadow-sm rounded-3 mb-0 h-100">
+            <div class="card-body p-3 d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <div class="text-muted small fw-semibold text-uppercase mb-1">Active Drivers</div>
+                <h3 class="fw-bold mb-0 text-info" id="kpi_da_drivers"><%= safeStats.activeDrivers %></h3>
+              </div>
+              <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-info-subtle text-info flex-shrink-0" style="width: 46px; height: 46px;">
+                <i class="fas fa-id-card fs-5"></i>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Table Card -->
+      <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-body p-3 p-md-4">
+
+          <!-- Server-Side DataTable Filter Toolbar -->
+          <div class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-md-6 col-xl-3">
+              <label for="da_search" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Search</label>
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
+                <input type="search" class="form-control" id="da_search" placeholder="Order #, customer, phone, ZIP, driver...">
+              </div>
+            </div>
+
+            <% if (!driverSelfMode) { %>
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_assignment_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Assignment</label>
+              <select class="form-select form-select-sm" id="da_assignment_filter">
+                <option value="all" selected>All Orders</option>
+                <option value="unassigned">Unassigned Only</option>
+                <option value="assigned">Assigned Only</option>
+              </select>
+            </div>
+            <% } %>
+
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_delivery_state" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Delivery State</label>
+              <select class="form-select form-select-sm" id="da_delivery_state">
+                <option value="pending" selected>Pending Delivery</option>
+                <option value="delivered">Delivered</option>
+                <option value="all">All</option>
+              </select>
+            </div>
+
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_order_status_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Order Status</label>
+              <select class="form-select form-select-sm" id="da_order_status_filter">
+                <option value="all" selected>All Statuses</option>
+                <option value="3">Ready To deliver</option>
+                <option value="2">Processing</option>
+                <option value="1">Pending</option>
+                <option value="10">Accepted</option>
+              </select>
+            </div>
+
+            <% if (!driverSelfMode) { %>
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_driver_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Delivery Man</label>
+              <select class="form-select form-select-sm" id="da_driver_filter">
+                <option value="all" selected>All Drivers</option>
+                <% safeDrivers.forEach(function(drv) { %>
+                <option value="<%= drv.id %>"><%= drv.full_name %><%= drv.zipcode ? (' (' + drv.zipcode + ')') : '' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <% } %>
+
+            <% if (showMultiBranch) { %>
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_store_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Store</label>
+              <select class="form-select form-select-sm" id="da_store_filter">
+                <option value="all" selected>All Stores</option>
+                <% safeStores.forEach(function(st) { %>
+                <option value="<%= st.id %>"><%= st.name %><%= st.city ? (' (' + st.city + ')') : '' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <% } %>
+
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_start_date" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">From Date</label>
+              <input type="date" class="form-control form-control-sm" id="da_start_date">
+            </div>
+
+            <div class="col-6 col-md-3 col-xl-2">
+              <label for="da_end_date" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">To Date</label>
+              <input type="date" class="form-control form-control-sm" id="da_end_date">
+            </div>
+
+            <div class="col-6 col-md-3 col-xl-1 ms-xl-auto">
+              <label for="da_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Rows</label>
+              <select class="form-select form-select-sm" id="da_page_length">
+                <option value="10">10</option>
+                <option value="25">25</option>
+                <option value="50">50</option>
+                <option value="100" selected>100</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bulk Assignment Action Bar (Shown when 1+ rows selected) -->
+          <% if (allowAssign) { %>
+          <div id="da_bulk_bar" class="p-3 mb-3 rounded-3 border border-primary bg-primary-subtle d-none">
+            <div class="row g-2 align-items-center">
+              <div class="col-12 col-md-auto">
+                <span class="badge bg-primary text-white fs-12 px-3 py-2">
+                  <i class="fas fa-check-square me-1"></i>
+                  <span id="da_bulk_count">0</span> selected
+                </span>
+              </div>
+              <div class="col-12 col-md-4 col-lg-3">
+                <select class="form-select form-select-sm" id="da_bulk_driver_select" aria-label="Select delivery man for bulk assign">
+                  <option value="">Select Delivery Man...</option>
+                  <% safeDrivers.forEach(function(drv) { %>
+                  <option value="<%= drv.id %>">
+                    <%= drv.full_name %><%= drv.zipcode ? (' [ZIP ' + drv.zipcode + ']') : '' %><%= showMultiBranch && drv.store_name ? (' · ' + drv.store_name) : '' %>
+                  </option>
+                  <% }) %>
+                </select>
+              </div>
+              <div class="col-auto">
+                <div class="form-check form-switch m-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="da_bulk_notify" checked>
+                  <label class="form-check-label small fw-semibold" for="da_bulk_notify">Notify Driver</label>
+                </div>
+              </div>
+              <div class="col-auto ms-md-auto d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btn_da_bulk_assign">
+                  <i class="fas fa-user-check me-1"></i>Assign Selected
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn_da_bulk_clear">
+                  <i class="fa fa-times me-1"></i>Clear
+                </button>
+              </div>
+            </div>
+          </div>
+          <% } %>
+
+          <!-- Delivery Assignments Server-Side DataTable -->
+          <div class="table-responsive">
+            <table id="deliveryAssignmentsTable" class="table display server-side-dt" style="width: 100%;">
+              <thead>
+                <tr>
+                  <th class="<%= allowAssign ? 'text-center' : 'd-none' %>" style="width: 40px;">
+                    <% if (allowAssign) { %>
+                    <input type="checkbox" class="form-check-input" id="da_select_all" aria-label="Select all visible orders">
+                    <% } %>
+                  </th>
+                  <th>Order # &amp; Status</th>
+                  <th>Customer</th>
+                  <th>Delivery Address &amp; ZIP</th>
+                  <th>Delivery Schedule</th>
+                  <th>Assigned Delivery Man</th>
+                  <th class="text-center" style="width: 145px;">Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+  <!--********** Content body end **********-->
+
+  <!-- Modal 1: Assign / Reassign Delivery Man to Order -->
+  <% if (allowAssign) { %>
+  <div class="modal fade" id="assignDeliveryManModal" tabindex="-1" aria-labelledby="assignDeliveryManModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <form id="assignDeliveryManForm" class="modal-content border-0 shadow rounded-4" action="" method="post">
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold mb-0" id="assignDeliveryManModalLabel">
+            <i class="fas fa-user-check text-primary me-2"></i>Assign Delivery Man <span class="text-primary" id="assign_ord_code"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+
+        <div class="modal-body p-4">
+          <div id="assign_modal_loading" class="text-center py-4">
+            <div class="spinner-border text-primary mb-2" role="status"></div>
+            <div class="text-muted small">Loading zip-matched delivery men...</div>
+          </div>
+
+          <div id="assign_modal_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+          <div id="assign_modal_body" class="d-none">
+            <!-- Order Context Card -->
+            <div class="p-3 rounded-3 border bg-light-subtle mb-3 small">
+              <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+                <strong class="fs-14" id="assign_ord_customer">—</strong>
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                  <span class="badge bg-primary-subtle text-primary border" id="assign_ord_zip_badge">ZIP: —</span>
+                  <span class="badge rounded-pill" id="assign_ord_balance"></span>
+                </div>
+              </div>
+              <div class="text-muted mb-1" id="assign_ord_phone"></div>
+              <div class="mb-1"><i class="fas fa-calendar-day text-primary me-1"></i><span id="assign_ord_window">—</span></div>
+              <div class="text-break"><i class="fas fa-map-marker-alt text-danger me-1"></i><span id="assign_ord_address">—</span></div>
+            </div>
+
+            <!-- Zip Match Status Note -->
+            <div id="assign_zip_hint" class="small mb-2"></div>
+
+            <!-- Driver Dropdown (Grouped: Recommended ZIP Matches vs Other Store Drivers) -->
+            <div class="mb-3">
+              <label for="assign_driver_select" class="form-label fw-semibold small">
+                Select Delivery Man <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" id="assign_driver_select" name="delivery_man_id" required>
+                <option value="">Choose a Delivery Man...</option>
+              </select>
+            </div>
+
+            <!-- Driver Metadata Box -->
+            <div id="assign_driver_meta_box" class="p-2 px-3 rounded-3 border bg-light-subtle small mb-3 d-none"></div>
+
+            <!-- Notify Driver Switch -->
+            <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between gap-2">
+              <div>
+                <label class="form-check-label fw-semibold d-block mb-0 small" for="assign_notify_driver">
+                  <i class="fab fa-whatsapp text-success me-1"></i>Notify Delivery Man
+                </label>
+                <small class="text-muted">Send WhatsApp (Open-WA) &amp; Email alert with Google Maps directions</small>
+              </div>
+              <div class="form-check form-switch m-0 flex-shrink-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="assign_notify_driver" checked>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer border-top justify-content-between">
+          <div>
+            <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btn_da_unassign">
+              <i class="fas fa-user-times me-1"></i>Unassign
+            </button>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-sm btn-primary fw-semibold" id="btn_submit_da_assign">
+              <i class="fa fa-save me-1"></i>Save Assignment
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 2: Batch Auto-Assign Unassigned Orders by ZIP -->
+  <div class="modal fade" id="autoMatchConfirmModal" tabindex="-1" aria-labelledby="autoMatchConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content border-0 shadow rounded-4">
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold mb-0" id="autoMatchConfirmModalLabel">
+            <i class="fas fa-magic text-primary me-2"></i>Auto-Assign Unassigned Deliveries by ZIP
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <p class="small mb-3">
+            Automatically match all currently <strong>unassigned pending delivery orders</strong> to active <strong>Available / On Route</strong> delivery men in the same store by matching each customer's delivery zip code against each driver's primary zip code and service area zip codes.
+          </p>
+          <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center justify-content-between gap-2 mb-3">
+            <div>
+              <label class="form-check-label fw-semibold d-block mb-0 small" for="auto_match_notify_drivers">
+                Notify Matched Delivery Men
+              </label>
+              <small class="text-muted">Send WhatsApp &amp; Email dispatch alerts to newly assigned drivers</small>
+            </div>
+            <div class="form-check form-switch m-0 flex-shrink-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="auto_match_notify_drivers" checked>
+            </div>
+          </div>
+          <div id="auto_match_result" class="d-none"></div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btn_run_auto_match">
+            <i class="fas fa-magic me-1"></i>Run Auto-Match Now
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <% } %>
+
+  <%- include('templet/footer') -%>
+  </div>
+  <%- include('templet/script') -%>
+
+  <script>
+    $(document).ready(function () {
+      const showMultiBranch = <%= showMultiBranch ? 'true' : 'false' %>;
+      const allowAssign = <%= allowAssign ? 'true' : 'false' %>;
+      const driverSelfMode = <%= driverSelfMode ? 'true' : 'false' %>;
+      const preselectOrderId = <%= initOrderId %>;
+      const selectedOrderIds = new Set();
+      let assignModalSeq = 0;
+      let activeModalDriversById = {};
+      let activeAssignOrderId = 0;
+
+      function notifySuccess(msg) {
+        if (typeof toastr !== 'undefined' && toastr.success) toastr.success(msg);
+      }
+      function notifyError(msg) {
+        if (typeof toastr !== 'undefined' && toastr.error) toastr.error(msg);
+      }
+
+      function refreshBulkBar() {
+        if (!allowAssign) return;
+        const count = selectedOrderIds.size;
+        $('#da_bulk_count').text(count);
+        $('#da_bulk_bar').toggleClass('d-none', count === 0);
+      }
+
+      function renderOrderStatusPill(statusId, statusName) {
+        const s = Number(statusId || 1);
+        let cls = 'status-pending';
+        if (s === 2) cls = 'status-processing';
+        else if (s === 3) cls = 'status-ready';
+        else if (s === 4) cls = 'status-delivered';
+        else if (s === 10) cls = 'status-accepted';
+        return '<span class="badge-status-pill ' + cls + '">' + window.escapeHtml(statusName || 'Pending') + '</span>';
+      }
+
+      const columns = [
+        {
+          data: 'id',
+          visible: allowAssign,
+          orderable: false,
+          searchable: false,
+          className: 'text-center',
+          render: function (id, type, row) {
+            if (!row.canAssign) return '';
+            const checked = selectedOrderIds.has(Number(id)) ? ' checked' : '';
+            return '<input type="checkbox" class="form-check-input da-row-check" value="' + Number(id) + '"' + checked + '>';
+          }
+        },
+        {
+          data: 'order_id',
+          render: function (data, type, row) {
+            const storeBadge = (showMultiBranch && row.store_name)
+              ? ' <span class="badge bg-secondary-subtle text-secondary border">' + window.escapeHtml(row.store_name) + '</span>'
+              : '';
+            const balBadge = Number(row.balanceNum || 0) > 0.009
+              ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Due: ' + window.escapeHtml(row.balanceFormatted) + '</span>'
+              : '<span class="badge bg-success-subtle text-success border border-success-subtle">Paid</span>';
+            return '<div class="d-flex flex-column gap-1">' +
+              '<div class="fw-bold"><a href="/order/view/' + Number(row.id) + '" class="text-primary text-decoration-none">#' + window.escapeHtml(data || row.id) + '</a>' + storeBadge + '</div>' +
+              '<div class="d-flex flex-wrap gap-1 align-items-center">' +
+                renderOrderStatusPill(row.order_status, row.order_status_name) +
+                '<span class="badge bg-info-subtle text-info border">' + window.escapeHtml(row.orderTypeDisplay || '') + '</span>' +
+                balBadge +
+              '</div>' +
+            '</div>';
+          }
+        },
+        {
+          data: 'customerDisplayName',
+          render: function (data, type, row) {
+            return '<div class="d-flex flex-column gap-1 small">' +
+              '<div class="fw-bold">' + window.escapeHtml(data || 'Customer') + '</div>' +
+              (row.customer_phone ? '<div class="text-muted"><i class="fa fa-phone me-1"></i>' + window.escapeHtml(row.customer_phone) + '</div>' : '') +
+            '</div>';
+          }
+        },
+        {
+          data: 'resolvedZip',
+          render: function (data, type, row) {
+            const zipBadge = data
+              ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle"><i class="fa fa-map-pin me-1"></i>ZIP ' + window.escapeHtml(data) + '</span>'
+              : '<span class="badge bg-secondary-subtle text-muted border">No ZIP</span>';
+            const mapsBtn = row.googleMapsUrl
+              ? ' <a href="' + window.escapeHtml(row.googleMapsUrl) + '" target="_blank" rel="noopener noreferrer" class="small text-primary text-decoration-none ms-1"><i class="fas fa-directions me-1"></i>Maps</a>'
+              : '';
+            return '<div class="d-flex flex-column gap-1 small">' +
+              '<div>' + zipBadge + mapsBtn + '</div>' +
+              '<div class="text-muted">' + window.escapeHtml(row.effectiveAddress || 'No address provided') + '</div>' +
+            '</div>';
+          }
+        },
+        {
+          data: 'delivery_date',
+          render: function (data, type, row) {
+            const statePill = row.isDelivered
+              ? '<span class="badge bg-success-subtle text-success border"><i class="fa fa-check-circle me-1"></i>Delivered</span>'
+              : '<span class="badge bg-info-subtle text-info border"><i class="fa fa-clock me-1"></i>Pending Delivery</span>';
+            return '<div class="d-flex flex-column gap-1 small">' +
+              '<div class="fw-semibold"><i class="fas fa-calendar-day text-primary me-1"></i>' + window.escapeHtml(row.formattedDeliveryWindow || 'Not Scheduled') + '</div>' +
+              '<div>' + statePill + '</div>' +
+            '</div>';
+          }
+        },
+        {
+          data: 'driver_name',
+          render: function (data, type, row) {
+            if (row.delivery_man_id && data) {
+              const modeBadge = row.delivery_assignment_mode === 'auto_zip'
+                ? '<span class="badge bg-success-subtle text-success border">Auto (ZIP)</span>'
+                : '<span class="badge bg-info-subtle text-info border">Manual</span>';
+              return '<div class="d-flex flex-column gap-1 small">' +
+                '<div class="d-flex align-items-center flex-wrap gap-1">' +
+                  '<span class="fw-bold"><i class="fas fa-id-card text-primary me-1"></i>' + window.escapeHtml(data) + '</span>' +
+                  modeBadge +
+                '</div>' +
+                (row.driver_phone ? '<div class="text-muted"><i class="fa fa-phone me-1"></i>' + window.escapeHtml(row.driver_phone) + (row.driverVehicle ? (' · ' + window.escapeHtml(row.driverVehicle)) : '') + '</div>' : '') +
+              '</div>';
+            }
+            let sugHtml = '';
+            if (row.suggestedDriver && row.suggestedDriver.full_name) {
+              sugHtml = '<div class="fs-11 text-success mt-1"><i class="fas fa-magic me-1"></i>ZIP match: ' + window.escapeHtml(row.suggestedDriver.full_name) + '</div>';
+            }
+            return '<div class="d-flex flex-column gap-1 small">' +
+              '<div><span class="badge bg-warning-subtle text-warning border border-warning-subtle"><i class="fas fa-user-clock me-1"></i>Unassigned</span></div>' +
+              sugHtml +
+            '</div>';
+          }
+        },
+        {
+          data: null,
+          orderable: false,
+          searchable: false,
+          className: 'text-center',
+          render: function (data, type, row) {
+            let html = '<div class="server-dt-actions justify-content-center">';
+            if (row.canAssign) {
+              const btnTitle = row.delivery_man_id ? 'Reassign Delivery Man' : 'Assign Delivery Man';
+              const btnIcon = row.delivery_man_id ? 'fa-exchange-alt' : 'fa-user-plus';
+              html += '<button type="button" class="btn-dt-action btn-accept btn-da-assign" ' +
+                'data-bs-toggle="modal" data-bs-target="#assignDeliveryManModal" ' +
+                'data-order-id="' + Number(row.id) + '" title="' + btnTitle + '"><i class="fas ' + btnIcon + '"></i></button>';
+            }
+            if (row.googleMapsUrl) {
+              html += '<a href="' + window.escapeHtml(row.googleMapsUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-dt-action btn-print" title="Google Maps Directions">' +
+                '<i class="fas fa-map-marked-alt"></i></a>';
+            }
+            html += '<a href="/order/view/' + Number(row.id) + '" class="btn-dt-action btn-view" title="View Order Details">' +
+              '<i class="fa fa-eye"></i></a>';
+            html += '</div>';
+            return html;
+          }
+        }
+      ];
+
+      const filterSelectors = {
+        delivery_state: '#da_delivery_state',
+        order_status_filter: '#da_order_status_filter',
+        start_date: '#da_start_date',
+        end_date: '#da_end_date'
+      };
+      if (!driverSelfMode) {
+        filterSelectors.assignment_filter = '#da_assignment_filter';
+        filterSelectors.driver_filter = '#da_driver_filter';
+      }
+      if (showMultiBranch) {
+        filterSelectors.store_filter = '#da_store_filter';
+      }
+
+      window.deliveryAssignmentsTable = window.initServerDataTable('#deliveryAssignmentsTable', {
+        ajaxUrl: '/delivery-men/assign/data',
+        searchInput: '#da_search',
+        pageLengthSelect: '#da_page_length',
+        pageLength: 100,
+        filterSelectors: filterSelectors,
+        order: [],
+        columns: columns,
+        onDraw: function () {
+          $('#da_select_all').prop('checked', false);
+        }
+      });
+
+      // Row checkbox selection for Bulk Assign
+      $(document).on('change', '.da-row-check', function () {
+        const id = Number($(this).val() || 0);
+        if (!id) return;
+        if (this.checked) selectedOrderIds.add(id);
+        else selectedOrderIds.delete(id);
+        refreshBulkBar();
+      });
+
+      $('#da_select_all').on('change', function () {
+        const checked = this.checked;
+        $('#deliveryAssignmentsTable .da-row-check').each(function () {
+          const id = Number($(this).val() || 0);
+          $(this).prop('checked', checked);
+          if (id) {
+            if (checked) selectedOrderIds.add(id);
+            else selectedOrderIds.delete(id);
+          }
+        });
+        refreshBulkBar();
+      });
+
+      $('#btn_da_bulk_clear').on('click', function () {
+        selectedOrderIds.clear();
+        $('#deliveryAssignmentsTable .da-row-check, #da_select_all').prop('checked', false);
+        refreshBulkBar();
+      });
+
+      $('#btn_da_bulk_assign').on('click', function () {
+        const orderIds = Array.from(selectedOrderIds);
+        const driverId = Number($('#da_bulk_driver_select').val() || 0);
+        if (orderIds.length === 0) return notifyError('Select at least one order first.');
+        if (!driverId) return notifyError('Please select a Delivery Man for bulk assignment.');
+
+        const $btn = $(this);
+        $btn.prop('disabled', true);
+        $.ajax({
+          url: '/delivery-men/assign/bulk',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({
+            order_ids: orderIds,
+            delivery_man_id: driverId,
+            notify_driver: $('#da_bulk_notify').is(':checked')
+          }),
+          success: function (res) {
+            if (res && res.success) {
+              notifySuccess(res.message || 'Orders assigned.');
+              selectedOrderIds.clear();
+              $('#da_select_all').prop('checked', false);
+              refreshBulkBar();
+              if (window.deliveryAssignmentsTable) window.deliveryAssignmentsTable.ajax.reload(null, false);
+            } else {
+              notifyError((res && res.message) || 'Bulk assignment failed.');
+            }
+          },
+          error: function (xhr) {
+            notifyError((xhr.responseJSON && xhr.responseJSON.message) || 'Bulk assignment failed.');
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // ==========================================
+      // SINGLE-ORDER ASSIGN / REASSIGN MODAL
+      // ==========================================
+      function renderSelectedDriverMeta(driverId) {
+        const drv = activeModalDriversById[String(driverId)];
+        const $box = $('#assign_driver_meta_box');
+        if (!drv) {
+          $box.addClass('d-none').html('');
+          return;
+        }
+        const availCls = (drv.availabilityMeta && drv.availabilityMeta.badgeClass) || 'bg-secondary-subtle text-secondary';
+        const availLbl = (drv.availabilityMeta && drv.availabilityMeta.label) || drv.availability_status || 'Available';
+        const veh = [drv.vehicle_type, drv.vehicle_number].filter(Boolean).join(' • ');
+        const zipMatchBadge = drv.isZipMatch
+          ? '<span class="badge bg-success-subtle text-success border"><i class="fas fa-check-circle me-1"></i>' + (drv.matchType === 'primary' ? 'Primary ZIP Match' : 'Service Area ZIP Match') + '</span>'
+          : '<span class="badge bg-secondary-subtle text-secondary border">Different ZIP (' + window.escapeHtml(drv.zipcode || '—') + ')</span>';
+
+        $box.html(
+          '<div class="d-flex align-items-center flex-wrap gap-2 mb-1">' +
+            '<span class="badge ' + window.escapeHtml(availCls) + '">' + window.escapeHtml(availLbl) + '</span>' +
+            zipMatchBadge +
+            '<span class="badge bg-info-subtle text-info border">' + Number(drv.openDeliveryCount || 0) + ' open deliveries</span>' +
+          '</div>' +
+          '<div class="text-muted">' +
+            (drv.mobile_number ? ('<i class="fa fa-phone me-1"></i>' + window.escapeHtml(drv.mobile_number)) : '') +
+            (veh ? (' &middot; <i class="fas fa-truck me-1"></i>' + window.escapeHtml(veh)) : '') +
+          '</div>'
+        ).removeClass('d-none');
+      }
+
+      function loadAssignModalForOrder(orderId) {
+        if (!orderId) return;
+        const seq = ++assignModalSeq;
+        activeAssignOrderId = Number(orderId);
+        activeModalDriversById = {};
+
+        $('#assignDeliveryManForm').attr('action', '/delivery-men/assign/order/' + encodeURIComponent(orderId));
+        $('#assign_modal_loading').removeClass('d-none');
+        $('#assign_modal_error').addClass('d-none').text('');
+        $('#assign_modal_body').addClass('d-none');
+        $('#btn_da_unassign').addClass('d-none');
+        $('#assign_driver_meta_box').addClass('d-none').html('');
+        $('#assign_ord_code').text('');
+
+        $.ajax({
+          url: '/delivery-men/assign/order/' + encodeURIComponent(orderId) + '/drivers',
+          type: 'GET',
+          success: function (res) {
+            if (seq !== assignModalSeq) return;
+            $('#assign_modal_loading').addClass('d-none');
+            if (!res || !res.success || !res.order) {
+              $('#assign_modal_error').text((res && res.message) || 'Could not load order details.').removeClass('d-none');
+              return;
+            }
+
+            const o = res.order;
+            $('#assign_ord_code').text('#' + (o.orderCode || o.id));
+            $('#assign_ord_customer').text(o.customerName || 'Customer');
+            $('#assign_ord_phone').text(o.customerPhone ? ('Phone: ' + o.customerPhone) : 'No phone on file');
+            $('#assign_ord_window').text(o.formattedDeliveryWindow || 'Not Scheduled');
+            $('#assign_ord_address').text(o.effectiveAddress || 'No address provided');
+            $('#assign_ord_zip_badge').text(o.resolvedZip ? ('ZIP ' + o.resolvedZip) : 'No ZIP');
+
+            if (Number(o.balanceNum || 0) > 0.009) {
+              $('#assign_ord_balance')
+                .attr('class', 'badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle')
+                .text('Balance Due: ' + o.balanceFormatted);
+            } else {
+              $('#assign_ord_balance')
+                .attr('class', 'badge rounded-pill bg-success-subtle text-success border border-success-subtle')
+                .text('Paid in Full');
+            }
+
+            const zipMatches = Array.isArray(res.zipMatches) ? res.zipMatches : [];
+            const otherDrivers = Array.isArray(res.otherDrivers) ? res.otherDrivers : [];
+            zipMatches.concat(otherDrivers).forEach(function (d) {
+              activeModalDriversById[String(d.id)] = d;
+            });
+
+            if (zipMatches.length > 0) {
+              $('#assign_zip_hint').html(
+                '<span class="text-success fw-semibold"><i class="fas fa-magic me-1"></i>' +
+                zipMatches.length + ' delivery ' + (zipMatches.length === 1 ? 'man matches' : 'men match') +
+                ' customer ZIP ' + window.escapeHtml(o.resolvedZip) + ' (shown first below).</span>'
+              );
+            } else if (o.resolvedZip) {
+              $('#assign_zip_hint').html(
+                '<span class="text-warning"><i class="fas fa-info-circle me-1"></i>No active driver matches ZIP ' +
+                window.escapeHtml(o.resolvedZip) + '. You can select any store driver below.</span>'
+              );
+            } else {
+              $('#assign_zip_hint').html('<span class="text-muted">Select an active store driver below.</span>');
+            }
+
+            let opts = '<option value="">Choose a Delivery Man...</option>';
+            if (zipMatches.length > 0) {
+              opts += '<optgroup label="Recommended — Matches ZIP ' + window.escapeHtml(o.resolvedZip || '') + '">';
+              zipMatches.forEach(function (d) {
+                const av = d.availabilityMeta ? d.availabilityMeta.label : d.availability_status;
+                const tier = d.matchType === 'primary' ? 'Primary ZIP' : 'Service ZIP';
+                opts += '<option value="' + Number(d.id) + '">' +
+                  window.escapeHtml(d.full_name + ' — ' + av + ' · ' + tier + ' (' + Number(d.openDeliveryCount || 0) + ' open)') +
+                  '</option>';
+              });
+              opts += '</optgroup>';
+            }
+            if (otherDrivers.length > 0) {
+              opts += '<optgroup label="Other Active Drivers in Store">';
+              otherDrivers.forEach(function (d) {
+                const av = d.availabilityMeta ? d.availabilityMeta.label : d.availability_status;
+                opts += '<option value="' + Number(d.id) + '">' +
+                  window.escapeHtml(d.full_name + (d.zipcode ? (' [ZIP ' + d.zipcode + ']') : '') + ' — ' + av + ' (' + Number(d.openDeliveryCount || 0) + ' open)') +
+                  '</option>';
+              });
+              opts += '</optgroup>';
+            }
+
+            const $sel = $('#assign_driver_select');
+            $sel.html(opts);
+            if (o.currentDriverId && $sel.find('option[value="' + o.currentDriverId + '"]').length) {
+              $sel.val(String(o.currentDriverId));
+              renderSelectedDriverMeta(o.currentDriverId);
+              $('#btn_da_unassign').removeClass('d-none');
+            } else if (zipMatches.length > 0) {
+              $sel.val(String(zipMatches[0].id));
+              renderSelectedDriverMeta(zipMatches[0].id);
+            } else {
+              $sel.val('');
+            }
+
+            $('#assign_notify_driver').prop('checked', true);
+            $('#assign_modal_body').removeClass('d-none');
+          },
+          error: function (xhr) {
+            if (seq !== assignModalSeq) return;
+            $('#assign_modal_loading').addClass('d-none');
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to load driver options.';
+            $('#assign_modal_error').text(msg).removeClass('d-none');
+          }
+        });
+      }
+
+      $('#assign_driver_select').on('change', function () {
+        renderSelectedDriverMeta($(this).val());
+      });
+
+      $(document).on('click', '.btn-da-assign', function () {
+        const orderId = Number($(this).attr('data-order-id') || 0);
+        if (orderId) loadAssignModalForOrder(orderId);
+      });
+
+      $('#assignDeliveryManModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const $btn = $(e.relatedTarget).closest('.btn-da-assign, [data-bs-toggle="modal"], a, button');
+          const orderId = Number($btn.attr('data-order-id') || 0);
+          if (orderId) loadAssignModalForOrder(orderId);
+        }
+      });
+
+      $('#assignDeliveryManForm').on('submit', function (e) {
+        e.preventDefault();
+        const $err = $('#assign_modal_error');
+        $err.addClass('d-none').text('');
+
+        const actionUrl = $(this).attr('action');
+        if (!actionUrl || actionUrl === '' || actionUrl.endsWith('/') || actionUrl.includes('undefined')) {
+          $err.text('Invalid destination: please close and reopen the dialog.').removeClass('d-none');
+          return false;
+        }
+
+        const driverId = Number($('#assign_driver_select').val() || 0);
+        if (!driverId) {
+          $err.text('Please choose a Delivery Man to assign.').removeClass('d-none');
+          return false;
+        }
+
+        const $btn = $('#btn_submit_da_assign');
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: actionUrl,
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({
+            delivery_man_id: driverId,
+            notify_driver: $('#assign_notify_driver').is(':checked')
+          }),
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('assignDeliveryManModal');
+              const inst = bootstrap.Modal.getInstance(modalEl);
+              if (inst) inst.hide();
+              notifySuccess(res.message || 'Delivery man assigned.');
+              if (window.deliveryAssignmentsTable) window.deliveryAssignmentsTable.ajax.reload(null, false);
+            } else {
+              $err.text((res && res.message) || 'Failed to save assignment.').removeClass('d-none');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to save assignment.';
+            $err.text(msg).removeClass('d-none');
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      $('#btn_da_unassign').on('click', function () {
+        const actionUrl = $('#assignDeliveryManForm').attr('action');
+        if (!actionUrl || actionUrl.includes('undefined')) return;
+        const $btn = $(this);
+        $btn.prop('disabled', true);
+
+        $.ajax({
+          url: actionUrl,
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({ delivery_man_id: null, notify_driver: false }),
+          success: function (res) {
+            if (res && res.success) {
+              const modalEl = document.getElementById('assignDeliveryManModal');
+              const inst = bootstrap.Modal.getInstance(modalEl);
+              if (inst) inst.hide();
+              notifySuccess(res.message || 'Order unassigned.');
+              if (window.deliveryAssignmentsTable) window.deliveryAssignmentsTable.ajax.reload(null, false);
+            } else {
+              $('#assign_modal_error').text((res && res.message) || 'Failed to unassign.').removeClass('d-none');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Failed to unassign.';
+            $('#assign_modal_error').text(msg).removeClass('d-none');
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // ==========================================
+      // BATCH AUTO-MATCH BY ZIP MODAL
+      // ==========================================
+      $('#autoMatchConfirmModal').on('show.bs.modal', function () {
+        $('#auto_match_result').addClass('d-none').html('');
+      });
+
+      $('#btn_run_auto_match').on('click', function () {
+        const $btn = $(this);
+        const $resBox = $('#auto_match_result');
+        $btn.prop('disabled', true);
+        $resBox.removeClass('d-none').html('<div class="text-center text-muted small py-2"><span class="spinner-border spinner-border-sm me-1"></span>Matching unassigned orders by zip code...</div>');
+
+        const payload = {
+          notify_drivers: $('#auto_match_notify_drivers').is(':checked')
+        };
+        if (showMultiBranch && $('#da_store_filter').val() && $('#da_store_filter').val() !== 'all') {
+          payload.store_id = $('#da_store_filter').val();
+        }
+
+        $.ajax({
+          url: '/delivery-men/assign/auto-match',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify(payload),
+          success: function (res) {
+            if (res && res.success) {
+              let html = '<div class="alert ' + (res.assignedCount > 0 ? 'alert-success' : 'alert-warning') + ' py-2 px-3 small mb-2">' +
+                '<i class="fas ' + (res.assignedCount > 0 ? 'fa-check-circle' : 'fa-info-circle') + ' me-1"></i>' +
+                window.escapeHtml(res.message || 'Auto-match complete.') +
+                '</div>';
+              if (Array.isArray(res.assigned) && res.assigned.length > 0) {
+                html += '<div class="small fw-semibold mb-1">Auto-Assigned (' + res.assigned.length + '):</div><ul class="small mb-2 ps-3">';
+                res.assigned.slice(0, 10).forEach(function (a) {
+                  html += '<li>#' + window.escapeHtml(a.orderCode) + ' (ZIP ' + window.escapeHtml(a.zipcode) + ') &rarr; <strong>' + window.escapeHtml(a.driverName) + '</strong></li>';
+                });
+                if (res.assigned.length > 10) html += '<li class="text-muted">...and ' + (res.assigned.length - 10) + ' more</li>';
+                html += '</ul>';
+              }
+              if (Array.isArray(res.unmatched) && res.unmatched.length > 0) {
+                html += '<div class="small text-warning fw-semibold mb-1">Unmatched (' + res.unmatched.length + '):</div><ul class="small text-muted mb-0 ps-3">';
+                res.unmatched.slice(0, 8).forEach(function (u) {
+                  html += '<li>#' + window.escapeHtml(u.orderCode) + ' — ' + window.escapeHtml(u.reason) + '</li>';
+                });
+                html += '</ul>';
+              }
+              $resBox.html(html);
+              if (res.assignedCount > 0) {
+                notifySuccess(res.message);
+                if (window.deliveryAssignmentsTable) window.deliveryAssignmentsTable.ajax.reload(null, false);
+              }
+            } else {
+              $resBox.html('<div class="alert alert-danger py-2 px-3 small mb-0">' + window.escapeHtml((res && res.message) || 'Auto-match failed.') + '</div>');
+            }
+          },
+          error: function (xhr) {
+            const msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Auto-match failed.';
+            $resBox.html('<div class="alert alert-danger py-2 px-3 small mb-0">' + window.escapeHtml(msg) + '</div>');
+          },
+          complete: function () {
+            $btn.prop('disabled', false);
+          }
+        });
+      });
+
+      // Auto-open Assign Modal when navigated via ?order_id=<id>
+      if (allowAssign && preselectOrderId > 0) {
+        const modalEl = document.getElementById('assignDeliveryManModal');
+        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+          loadAssignModalForOrder(preselectOrderId);
+          bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+      }
+    });
+  </script>
+</body>
+
+</html>

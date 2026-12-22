@@ -110,6 +110,7 @@ function buildRoleCopyFields(roleRow, fallbacks = {}) {
     delivery_requests: r.delivery_requests || fallbacks.delivery_requests || "",
     pickup_settings: r.pickup_settings || fallbacks.pickup_settings || "",
     delivery_settings: r.delivery_settings || fallbacks.delivery_settings || "",
+    delivery_men: r.delivery_men || fallbacks.delivery_men || "",
     racks: r.racks || fallbacks.racks || "",
     route_calendar: r.route_calendar || fallbacks.route_calendar || "",
     pos_price_discount_override: r.pos_price_discount_override || fallbacks.pos_price_discount_override || "",
@@ -315,6 +316,7 @@ router.post("/addroll", auth, async (req, res) => {
         delivery_requests,
         pickup_settings,
         delivery_settings,
+        delivery_men,
         racks,
         route_calendar,
         pos_price_discount_override,
@@ -352,6 +354,7 @@ router.post("/addroll", auth, async (req, res) => {
       delivery_requests = normalizePermValue(delivery_requests);
       pickup_settings = normalizePermValue(pickup_settings);
       delivery_settings = normalizePermValue(delivery_settings);
+      delivery_men = normalizePermValue(delivery_men);
       racks = normalizePermValue(racks);
       route_calendar = normalizePermValue(route_calendar);
       pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -365,8 +368,8 @@ router.post("/addroll", auth, async (req, res) => {
 
       const newroll = await DataInsert(
         `tbl_roll`,
-        `roll, rollType, customers,orders,  expense, service, reports, tools,  mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, delivery_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, roll_status, delet_flage`,
-        `'${String(name || "").replace(/'/g, "\\'")}','${safeRollType}','${customers}','${orders}','${expense}','${service}','${reports}','${tools}','${mail}','${master}','${sms}','${staff}','${pos}','${rollname}','${accountname}','${couponname}','${branch_n_store}','${master_setting}','${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}', '${all_staff_records}', '${customer_credentials}', '${pickup_requests}', '${delivery_requests}', '${pickup_settings}', '${delivery_settings}', '${racks}', '${route_calendar}', '${pos_price_discount_override}', '${order_payment_collect}', '${financial_reports}', 'active', 0`,
+        `roll, rollType, customers,orders,  expense, service, reports, tools,  mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, delivery_requests, pickup_settings, delivery_settings, delivery_men, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, roll_status, delet_flage`,
+        `'${String(name || "").replace(/'/g, "\\'")}','${safeRollType}','${customers}','${orders}','${expense}','${service}','${reports}','${tools}','${mail}','${master}','${sms}','${staff}','${pos}','${rollname}','${accountname}','${couponname}','${branch_n_store}','${master_setting}','${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}', '${all_staff_records}', '${customer_credentials}', '${pickup_requests}', '${delivery_requests}', '${pickup_settings}', '${delivery_settings}', '${delivery_men}', '${racks}', '${route_calendar}', '${pos_price_discount_override}', '${order_payment_collect}', '${financial_reports}', 'active', 0`,
         req.hostname,
         req.protocol,
       );
@@ -506,6 +509,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
         delivery_requests,
         pickup_settings,
         delivery_settings,
+        delivery_men,
         racks,
         route_calendar,
         pos_price_discount_override,
@@ -540,6 +544,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
       delivery_requests = normalizePermValue(delivery_requests);
       pickup_settings = normalizePermValue(pickup_settings);
       delivery_settings = normalizePermValue(delivery_settings);
+      delivery_men = normalizePermValue(delivery_men);
       racks = normalizePermValue(racks);
       route_calendar = normalizePermValue(route_calendar);
       pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -583,6 +588,7 @@ router.post("/updateroll/:id", auth, async (req, res) => {
      delivery_requests='${delivery_requests}',
      pickup_settings='${pickup_settings}',
      delivery_settings='${delivery_settings}',
+     delivery_men='${delivery_men}',
      racks='${racks}',
      route_calendar='${route_calendar}',
      pos_price_discount_override='${pos_price_discount_override}',
@@ -1478,6 +1484,7 @@ router.post(
                 delivery_requests: "read,edit",
                 pickup_settings: "read,write,edit,delete",
                 delivery_settings: "read,write,edit,delete",
+                delivery_men: "read,write,edit,delete",
                 racks: "read,write,edit,delete",
                 route_calendar: "read,edit",
                 pos_price_discount_override: "edit",
@@ -1486,8 +1493,8 @@ router.post(
               });
               const RollAdd = await DataInsert(
                 `tbl_staff_roll`,
-                `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, delivery_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
-                `'${rc.customers}', '${rc.orders}', '${rc.expense}', '${rc.service}', '${rc.reports}', '${rc.tools}', '${rc.mail}', '${rc.master}', '${rc.sms}', '${rc.staff}', '${rc.pos}', '', '${rc.account}', '${rc.coupon}', '', '', '', '${rc.notification_setting}', '${rc.notification_templates}', '${rc.store_setting}', '${rc.printer_setting}', '${rc.all_staff_records}', '${rc.customer_credentials}', '${rc.pickup_requests}', '${rc.delivery_requests}', '${rc.pickup_settings}', '${rc.delivery_settings}', '${rc.racks}', '${rc.route_calendar}', '${rc.pos_price_discount_override}', '${rc.order_payment_collect}', '${rc.financial_reports}', '${RollFind[0].id}', '${adminid[0].admin_id}', '0'`,
+                `customers, orders, expense, service, reports, tools, mail, master, sms, staff, pos, rollaccess, account, coupon, branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, delivery_requests, pickup_settings, delivery_settings, delivery_men, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id, is_staff`,
+                `'${rc.customers}', '${rc.orders}', '${rc.expense}', '${rc.service}', '${rc.reports}', '${rc.tools}', '${rc.mail}', '${rc.master}', '${rc.sms}', '${rc.staff}', '${rc.pos}', '', '${rc.account}', '${rc.coupon}', '', '', '', '${rc.notification_setting}', '${rc.notification_templates}', '${rc.store_setting}', '${rc.printer_setting}', '${rc.all_staff_records}', '${rc.customer_credentials}', '${rc.pickup_requests}', '${rc.delivery_requests}', '${rc.pickup_settings}', '${rc.delivery_settings}', '${rc.delivery_men}', '${rc.racks}', '${rc.route_calendar}', '${rc.pos_price_discount_override}', '${rc.order_payment_collect}', '${rc.financial_reports}', '${RollFind[0].id}', '${adminid[0].admin_id}', '0'`,
                 req.hostname,
                 req.protocol,
               );
@@ -1794,6 +1801,7 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         delivery_requests: "read,edit",
         pickup_settings: "read,write,edit,delete",
         delivery_settings: "read,write,edit,delete",
+        delivery_men: "read,write,edit,delete",
         racks: "read,write,edit,delete",
         route_calendar: "read,edit",
         pos_price_discount_override: "edit",
@@ -1804,8 +1812,8 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
       const RollAdd = await DataInsert(
         `tbl_staff_roll`,
         `customers, orders, expense, service, reports, tools, mail,master, sms, staff, pos, rollaccess, account, coupon,
-                                         branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, delivery_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
-        `'${rcShop.customers}', '${rcShop.orders}', '${rcShop.expense}', '${rcShop.service}', '${rcShop.reports}', '${rcShop.tools}', '${rcShop.mail}','${rcShop.master}', '${rcShop.sms}', '${rcShop.staff}', '${rcShop.pos}', '${rcShop.rollaccess}', '${rcShop.account}', '${rcShop.coupon}','${rcShop.branch_n_store}', '${rcShop.master_setting}', '${rcShop.Pay_Out}','${rcShop.notification_setting}','${rcShop.notification_templates}','${rcShop.store_setting}','${rcShop.printer_setting}','${rcShop.all_staff_records}','${rcShop.customer_credentials}','${rcShop.pickup_requests}','${rcShop.delivery_requests}','${rcShop.pickup_settings}','${rcShop.delivery_settings}','${rcShop.racks}','${rcShop.route_calendar}','${rcShop.pos_price_discount_override}','${rcShop.order_payment_collect}','${rcShop.financial_reports}','${RollFind[0].id}','${newid}','0'`,
+                                         branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials, pickup_requests, delivery_requests, pickup_settings, delivery_settings, delivery_men, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+        `'${rcShop.customers}', '${rcShop.orders}', '${rcShop.expense}', '${rcShop.service}', '${rcShop.reports}', '${rcShop.tools}', '${rcShop.mail}','${rcShop.master}', '${rcShop.sms}', '${rcShop.staff}', '${rcShop.pos}', '${rcShop.rollaccess}', '${rcShop.account}', '${rcShop.coupon}','${rcShop.branch_n_store}', '${rcShop.master_setting}', '${rcShop.Pay_Out}','${rcShop.notification_setting}','${rcShop.notification_templates}','${rcShop.store_setting}','${rcShop.printer_setting}','${rcShop.all_staff_records}','${rcShop.customer_credentials}','${rcShop.pickup_requests}','${rcShop.delivery_requests}','${rcShop.pickup_settings}','${rcShop.delivery_settings}','${rcShop.delivery_men}','${rcShop.racks}','${rcShop.route_calendar}','${rcShop.pos_price_discount_override}','${rcShop.order_payment_collect}','${rcShop.financial_reports}','${RollFind[0].id}','${newid}','0'`,
         req.hostname,
         req.protocol,
       );
@@ -2263,10 +2271,10 @@ router.post("/addstaff", auth, async (req, res) => {
         `customers, orders, expense, service, reports, tools, mail,
            master, sms, staff, pos, rollaccess, account, coupon,
            branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials,
-           pickup_requests, delivery_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+           pickup_requests, delivery_requests, pickup_settings, delivery_settings, delivery_men, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
         `'${rcStaff.customers}', '${rcStaff.orders}', '${rcStaff.expense}', '${rcStaff.service}', '${rcStaff.reports}', '${rcStaff.tools}', '${rcStaff.mail}',
            '${rcStaff.master}', '${rcStaff.sms}', '${rcStaff.staff}', '${rcStaff.pos}', '${rcStaff.rollaccess}', '${rcStaff.account}', '${rcStaff.coupon}','${rcStaff.branch_n_store}', '${rcStaff.master_setting}', '${rcStaff.Pay_Out}','${rcStaff.notification_setting}','${rcStaff.notification_templates}','${rcStaff.store_setting}','${rcStaff.printer_setting}','${rcStaff.all_staff_records}','${rcStaff.customer_credentials}',
-           '${rcStaff.pickup_requests}','${rcStaff.delivery_requests}','${rcStaff.pickup_settings}','${rcStaff.delivery_settings}','${rcStaff.racks}','${rcStaff.route_calendar}','${rcStaff.pos_price_discount_override}','${rcStaff.order_payment_collect}','${rcStaff.financial_reports}','${RollFind[0].id}','${newroll.insertId}','1'`,
+           '${rcStaff.pickup_requests}','${rcStaff.delivery_requests}','${rcStaff.pickup_settings}','${rcStaff.delivery_settings}','${rcStaff.delivery_men}','${rcStaff.racks}','${rcStaff.route_calendar}','${rcStaff.pos_price_discount_override}','${rcStaff.order_payment_collect}','${rcStaff.financial_reports}','${RollFind[0].id}','${newroll.insertId}','1'`,
         req.hostname,
         req.protocol,
       );
@@ -3610,6 +3618,7 @@ router.post("/rollUp/:id", async (req, res) => {
       delivery_requests,
       pickup_settings,
       delivery_settings,
+      delivery_men,
       racks,
       route_calendar,
       pos_price_discount_override,
@@ -3644,6 +3653,7 @@ router.post("/rollUp/:id", async (req, res) => {
     delivery_requests = normalizePermValue(delivery_requests);
     pickup_settings = normalizePermValue(pickup_settings);
     delivery_settings = normalizePermValue(delivery_settings);
+    delivery_men = normalizePermValue(delivery_men);
     racks = normalizePermValue(racks);
     route_calendar = normalizePermValue(route_calendar);
     pos_price_discount_override = normalizePermValue(pos_price_discount_override);
@@ -3691,6 +3701,7 @@ router.post("/rollUp/:id", async (req, res) => {
   delivery_requests = '${delivery_requests}',
   pickup_settings = '${pickup_settings}',
   delivery_settings = '${delivery_settings}',
+  delivery_men = '${delivery_men}',
   racks = '${racks}',
   route_calendar = '${route_calendar}',
   pos_price_discount_override = '${pos_price_discount_override}',
@@ -3738,11 +3749,11 @@ router.post("/rollUp/:id", async (req, res) => {
         `customers, orders, expense, service, reports, tools, mail,
          master, sms, staff, pos, rollaccess, account, coupon,
          branch_n_store, master_setting, Pay_Out, notification_setting, notification_templates, store_setting, printer_setting, all_staff_records, customer_credentials,
-         pickup_requests, delivery_requests, pickup_settings, delivery_settings, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
+         pickup_requests, delivery_requests, pickup_settings, delivery_settings, delivery_men, racks, route_calendar, pos_price_discount_override, order_payment_collect, financial_reports, main_roll_id, staff_id,is_staff`,
         `'${customers}', '${orders}', '${expense}', '${service}', '${reports}', '${tools}', '${mail}',
          '${master}', '${sms}', '${staff}', '${pos}', '${rollaccess}', '${account}', '${coupon}',
          '${branch_n_store}', '${master_setting}', '${Pay_Out}', '${notification_setting}', '${notification_templates}', '${store_setting}', '${printer_setting}','${all_staff_records}','${customer_credentials}',
-         '${pickup_requests}','${delivery_requests}','${pickup_settings}','${delivery_settings}','${racks}','${route_calendar}','${pos_price_discount_override}','${order_payment_collect}','${financial_reports}','${fallbackMainId}','${req.params.id}','1'`,
+         '${pickup_requests}','${delivery_requests}','${pickup_settings}','${delivery_settings}','${delivery_men}','${racks}','${route_calendar}','${pos_price_discount_override}','${order_payment_collect}','${financial_reports}','${fallbackMainId}','${req.params.id}','1'`,
         req.hostname,
         req.protocol,
       );
@@ -3789,7 +3800,7 @@ router.get("/rolldetailstaff/:id", async (req, res) => {
               r.notification_setting AS ceiling_notification_setting, r.notification_templates AS ceiling_notification_templates,
               r.store_setting AS ceiling_store_setting, r.printer_setting AS ceiling_printer_setting,
               r.all_staff_records AS ceiling_all_staff_records, r.customer_credentials AS ceiling_customer_credentials,
-              r.pickup_requests AS ceiling_pickup_requests, r.delivery_requests AS ceiling_delivery_requests, r.pickup_settings AS ceiling_pickup_settings, r.delivery_settings AS ceiling_delivery_settings, r.racks AS ceiling_racks,
+              r.pickup_requests AS ceiling_pickup_requests, r.delivery_requests AS ceiling_delivery_requests, r.pickup_settings AS ceiling_pickup_settings, r.delivery_settings AS ceiling_delivery_settings, r.delivery_men AS ceiling_delivery_men, r.racks AS ceiling_racks,
               r.route_calendar AS ceiling_route_calendar, r.pos_price_discount_override AS ceiling_pos_price_discount_override,
               r.order_payment_collect AS ceiling_order_payment_collect, r.financial_reports AS ceiling_financial_reports
        FROM tbl_staff_roll sr

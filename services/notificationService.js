@@ -315,7 +315,12 @@ const TEMPLATE_VARIABLES = [
   { tag: "{paid_now}", label: "Payment Just Received", sample: "$20.00" },
   { tag: "{payment_method}", label: "Payment Method", sample: "Cash" },
   { tag: "{cancel_reason}", label: "Cancellation / Decline Reason", sample: "Customer request" },
+  { tag: "{customer_address}", label: "Customer Address", sample: "123 Main St, NY 10001" },
+  { tag: "{pickup_address}", label: "Pick-up Address", sample: "123 Main St, NY 10001" },
   { tag: "{delivery_address}", label: "Delivery Address", sample: "123 Main St, NY 10001" },
+  { tag: "{customer_maps_link}", label: "Customer Google Maps Directions Link", sample: "https://www.google.com/maps/dir/?api=1&destination=123%20Main%20St%2C%20NY%2010001" },
+  { tag: "{pickup_maps_link}", label: "Pick-up Google Maps Directions Link", sample: "https://www.google.com/maps/dir/?api=1&destination=123%20Main%20St%2C%20NY%2010001" },
+  { tag: "{delivery_maps_link}", label: "Delivery Google Maps Directions Link", sample: "https://www.google.com/maps/dir/?api=1&destination=123%20Main%20St%2C%20NY%2010001" },
   { tag: "{items_summary}", label: "Itemized Garments with Gender", sample: "Shirt (Male) x1, Trousers (None) x2" },
 ];
 
@@ -355,10 +360,10 @@ const NOTIFICATION_EVENTS = [
     defaultWhatsapp: true,
     defaultEmailSubject: "Route Pick-up Scheduled (#{order_id}) - {store_name}",
     defaultEmailHeadline: "Your Garment Pick-up is Scheduled",
-    defaultEmailBody: "Hi {customer_name}, your route garment pick-up with {store_name} has been scheduled for {pickup_date}. Once our driver brings your garments to the store, we will inspect, itemize, and send you your updated order total.",
-    defaultSmsBody: "Hi {customer_name}, your garment pick-up (#{order_id}) with {store_name} is scheduled for {pickup_date}. Call {store_phone} for any special instructions.",
-    defaultWhatsappBody: "🚚 *ROUTE PICK-UP SCHEDULED (#{order_id})*\nHello *{customer_name}*, your garment pick-up with *{store_name}* is scheduled for *{pickup_date}*.\nOnce our driver collects your garments, we will inspect, itemize, and send your updated receipt.",
-    sampleSms: "Hi {customer_name}, your garment pick-up (#{order_id}) with {store_name} is scheduled for {pickup_date}. Call {store_phone} for any special instructions."
+    defaultEmailBody: "Hi {customer_name}, your route garment pick-up with {store_name} has been scheduled for {pickup_date}.\nPick-up Address: {pickup_address}\nDirections: {pickup_maps_link}\nOnce our driver brings your garments to the store, we will inspect, itemize, and send you your updated order total.",
+    defaultSmsBody: "Hi {customer_name}, your garment pick-up (#{order_id}) with {store_name} is scheduled for {pickup_date}. Address: {pickup_address}. Directions: {pickup_maps_link} Call {store_phone} for any special instructions.",
+    defaultWhatsappBody: "🚚 *ROUTE PICK-UP SCHEDULED (#{order_id})*\nHello *{customer_name}*, your garment pick-up with *{store_name}* is scheduled for *{pickup_date}*.\n📍 *Pick-up Address:* {pickup_address}\n🗺️ *Directions:* {pickup_maps_link}\nOnce our driver collects your garments, we will inspect, itemize, and send your updated receipt.",
+    sampleSms: "Hi {customer_name}, your garment pick-up (#{order_id}) with {store_name} is scheduled for {pickup_date}. Address: {pickup_address}. Directions: {pickup_maps_link} Call {store_phone} for any special instructions."
   },
   {
     key: "pickup_request_accepted",
@@ -373,10 +378,10 @@ const NOTIFICATION_EVENTS = [
     defaultWhatsapp: true,
     defaultEmailSubject: "Pick-up Request Accepted (#{order_id}) - {store_name}",
     defaultEmailHeadline: "Your Pick-up Request Has Been Accepted!",
-    defaultEmailBody: "Hi {customer_name}, great news! Your clothes pick-up request #{order_id} with {store_name} has been accepted and scheduled for {pickup_date}. Our driver will collect your garments at the scheduled time.",
-    defaultSmsBody: "Hi {customer_name}, your pick-up request #{order_id} at {store_name} has been ACCEPTED! Confirmed pick-up: {pickup_date}. Call {store_phone} for any questions.",
-    defaultWhatsappBody: "✅ *PICK-UP REQUEST ACCEPTED (#{order_id})*\nHello *{customer_name}*, great news! Your pick-up request with *{store_name}* has been accepted.\n📅 *Confirmed Pick-up:* {pickup_date}\n⏰ *Est. Ready Target:* {ready_date}\nOur driver will collect your garments at the scheduled window.",
-    sampleSms: "Hi {customer_name}, your pick-up request #{order_id} at {store_name} has been ACCEPTED! Confirmed pick-up: {pickup_date}. Call {store_phone} for any questions."
+    defaultEmailBody: "Hi {customer_name}, great news! Your clothes pick-up request #{order_id} with {store_name} has been accepted and scheduled for {pickup_date}.\nPick-up Address: {pickup_address}\nDirections: {pickup_maps_link}\nOur driver will collect your garments at the scheduled time.",
+    defaultSmsBody: "Hi {customer_name}, your pick-up request #{order_id} at {store_name} has been ACCEPTED! Confirmed pick-up: {pickup_date}. Address: {pickup_address}. Directions: {pickup_maps_link} Call {store_phone} for any questions.",
+    defaultWhatsappBody: "✅ *PICK-UP REQUEST ACCEPTED (#{order_id})*\nHello *{customer_name}*, great news! Your pick-up request with *{store_name}* has been accepted.\n📅 *Confirmed Pick-up:* {pickup_date}\n📍 *Pick-up Address:* {pickup_address}\n🗺️ *Directions:* {pickup_maps_link}\n⏰ *Est. Ready Target:* {ready_date}\nOur driver will collect your garments at the scheduled window.",
+    sampleSms: "Hi {customer_name}, your pick-up request #{order_id} at {store_name} has been ACCEPTED! Confirmed pick-up: {pickup_date}. Address: {pickup_address}. Directions: {pickup_maps_link} Call {store_phone} for any questions."
   },
   {
     key: "route_intake_priced",
@@ -485,10 +490,10 @@ const NOTIFICATION_EVENTS = [
     defaultWhatsapp: true,
     defaultEmailSubject: "Your Order #{order_id} is Ready for Route Delivery - {store_name}",
     defaultEmailHeadline: "Scheduled for Route Delivery",
-    defaultEmailBody: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} piece(s)) are ready and scheduled for route delivery on {delivery_date}.",
-    defaultSmsBody: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} pcs) from {store_name} are ready for delivery on {delivery_date}. Balance Due: {balance_due}.",
-    defaultWhatsappBody: "🚐 *READY FOR ROUTE DELIVERY (#{order_id})*\nHello *{customer_name}*, your clean garments ({total_pieces} pcs) from *{store_name}* are ready and scheduled for delivery on *{delivery_date}*.",
-    sampleSms: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} pcs) from {store_name} are ready for delivery on {delivery_date}. Balance Due: {balance_due}."
+    defaultEmailBody: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} piece(s)) are ready and scheduled for route delivery on {delivery_date}.\nDelivery Address: {delivery_address}\nDirections: {delivery_maps_link}",
+    defaultSmsBody: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} pcs) from {store_name} are ready for delivery on {delivery_date}. Address: {delivery_address}. Directions: {delivery_maps_link} Balance Due: {balance_due}.",
+    defaultWhatsappBody: "🚐 *READY FOR ROUTE DELIVERY (#{order_id})*\nHello *{customer_name}*, your clean garments ({total_pieces} pcs) from *{store_name}* are ready and scheduled for delivery on *{delivery_date}*.\n📍 *Delivery Address:* {delivery_address}\n🗺️ *Directions:* {delivery_maps_link}",
+    sampleSms: "Hi {customer_name}, your clean garments for Order #{order_id} ({total_pieces} pcs) from {store_name} are ready for delivery on {delivery_date}. Address: {delivery_address}. Directions: {delivery_maps_link} Balance Due: {balance_due}."
   },
   {
     key: "delivery_request_submitted",
@@ -503,10 +508,10 @@ const NOTIFICATION_EVENTS = [
     defaultWhatsapp: true,
     defaultEmailSubject: "Delivery Request Received (#{order_id}) - {store_name}",
     defaultEmailHeadline: "We Received Your Delivery Request!",
-    defaultEmailBody: "Hi {customer_name}, we have received your route delivery request for Order #{order_id} at {store_name}.\nRequested Delivery Window: {delivery_date}\nDelivery Address: {delivery_address}\nOur team will review and confirm your delivery slot shortly.",
-    defaultSmsBody: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} ({delivery_date}) has been received and is pending confirmation. Call {store_phone} for questions.",
-    defaultWhatsappBody: "📦 *DELIVERY REQUEST RECEIVED (#{order_id})*\nHello *{customer_name}*, we received your delivery request at *{store_name}*.\n📅 *Requested Delivery:* {delivery_date}\n📍 *Address:* {delivery_address}\nWe will notify you once the store confirms your driver slot.",
-    sampleSms: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} ({delivery_date}) has been received and is pending confirmation. Call {store_phone} for questions."
+    defaultEmailBody: "Hi {customer_name}, we have received your route delivery request for Order #{order_id} at {store_name}.\nRequested Delivery Window: {delivery_date}\nDelivery Address: {delivery_address}\nDirections: {delivery_maps_link}\nOur team will review and confirm your delivery slot shortly.",
+    defaultSmsBody: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} ({delivery_date}) has been received. Address: {delivery_address}. Directions: {delivery_maps_link} Call {store_phone} for questions.",
+    defaultWhatsappBody: "📦 *DELIVERY REQUEST RECEIVED (#{order_id})*\nHello *{customer_name}*, we received your delivery request at *{store_name}*.\n📅 *Requested Delivery:* {delivery_date}\n📍 *Address:* {delivery_address}\n🗺️ *Directions:* {delivery_maps_link}\nWe will notify you once the store confirms your driver slot.",
+    sampleSms: "Hi {customer_name}, your delivery request for Order #{order_id} at {store_name} ({delivery_date}) has been received. Address: {delivery_address}. Directions: {delivery_maps_link} Call {store_phone} for questions."
   },
   {
     key: "delivery_request_accepted",
@@ -521,10 +526,10 @@ const NOTIFICATION_EVENTS = [
     defaultWhatsapp: true,
     defaultEmailSubject: "Delivery Request Confirmed (#{order_id}) - {store_name}",
     defaultEmailHeadline: "Your Delivery Request Has Been Confirmed!",
-    defaultEmailBody: "Hi {customer_name}, great news! Your route delivery request for Order #{order_id} with {store_name} has been confirmed.\nConfirmed Delivery Window: {delivery_date}\nDelivery Address: {delivery_address}\nBalance Due: {balance_due}\nOur driver will deliver your garments during the confirmed window.",
-    defaultSmsBody: "Hi {customer_name}, your delivery for Order #{order_id} from {store_name} is CONFIRMED for {delivery_date}. Balance Due: {balance_due}. Call {store_phone} for any questions.",
-    defaultWhatsappBody: "✅ *DELIVERY REQUEST CONFIRMED (#{order_id})*\nHello *{customer_name}*, great news! Your route delivery with *{store_name}* is confirmed.\n📅 *Confirmed Delivery:* {delivery_date}\n📍 *Address:* {delivery_address}\n💰 *Balance Due:* {balance_due}\nOur driver will deliver your garments during the scheduled window.",
-    sampleSms: "Hi {customer_name}, your delivery for Order #{order_id} from {store_name} is CONFIRMED for {delivery_date}. Balance Due: {balance_due}. Call {store_phone} for any questions."
+    defaultEmailBody: "Hi {customer_name}, great news! Your route delivery request for Order #{order_id} with {store_name} has been confirmed.\nConfirmed Delivery Window: {delivery_date}\nDelivery Address: {delivery_address}\nDirections: {delivery_maps_link}\nBalance Due: {balance_due}\nOur driver will deliver your garments during the confirmed window.",
+    defaultSmsBody: "Hi {customer_name}, your delivery for Order #{order_id} from {store_name} is CONFIRMED for {delivery_date}. Address: {delivery_address}. Directions: {delivery_maps_link} Balance Due: {balance_due}. Call {store_phone} for any questions.",
+    defaultWhatsappBody: "✅ *DELIVERY REQUEST CONFIRMED (#{order_id})*\nHello *{customer_name}*, great news! Your route delivery with *{store_name}* is confirmed.\n📅 *Confirmed Delivery:* {delivery_date}\n📍 *Address:* {delivery_address}\n🗺️ *Directions:* {delivery_maps_link}\n💰 *Balance Due:* {balance_due}\nOur driver will deliver your garments during the scheduled window.",
+    sampleSms: "Hi {customer_name}, your delivery for Order #{order_id} from {store_name} is CONFIRMED for {delivery_date}. Address: {delivery_address}. Directions: {delivery_maps_link} Balance Due: {balance_due}. Call {store_phone} for any questions."
   },
   {
     key: "delivery_request_declined",
@@ -1906,11 +1911,25 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
     ? String(extraData.deliveryDateDisplay).trim()
     : formatOrderDeliveryDisplay(order, "TBD");
   const pickupDateStr = formatOrderPickupDisplay(order, "TBD");
+  const profileAddressStr = [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+  const pickupAddressStr = (extraData && extraData.pickupAddress)
+    ? String(extraData.pickupAddress).trim()
+    : ((order && order.pickup_address && String(order.pickup_address).trim())
+        ? String(order.pickup_address).trim()
+        : profileAddressStr);
   const deliveryAddressStr = (extraData && extraData.deliveryAddress)
     ? String(extraData.deliveryAddress).trim()
     : ((order && order.delivery_address && String(order.delivery_address).trim())
         ? String(order.delivery_address).trim()
-        : [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", "));
+        : profileAddressStr);
+  const customerAddressStr =
+    (eventKey === "route_pickup_scheduled" || eventKey === "pickup_request_accepted")
+      ? (pickupAddressStr || deliveryAddressStr || profileAddressStr)
+      : (deliveryAddressStr || pickupAddressStr || profileAddressStr);
+
+  const pickupMapsUrl = buildGoogleMapsDirectionsUrl(pickupAddressStr);
+  const deliveryMapsUrl = buildGoogleMapsDirectionsUrl(deliveryAddressStr);
+  const customerMapsUrl = buildGoogleMapsDirectionsUrl(customerAddressStr);
 
   let totalPieces = 0;
   if (Array.isArray(items) && items.length > 0) {
@@ -1947,7 +1966,12 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
     paid_now: paidNowFormatted,
     payment_method: paymentMethodStr,
     cancel_reason: cancelReasonStr,
+    customer_address: customerAddressStr || "On file",
+    pickup_address: pickupAddressStr || "On file",
     delivery_address: deliveryAddressStr || "On file",
+    customer_maps_link: customerMapsUrl,
+    pickup_maps_link: pickupMapsUrl,
+    delivery_maps_link: deliveryMapsUrl,
     items_summary: itemsSummary
   };
 
@@ -2036,10 +2060,24 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
         whatsappBody: "Hi *{customer_name}*, update from *{store_name}* regarding Order *#{order_id}*."
       });
 
+  const resolveAutoMapsUrlForTemplate = (tplText) => {
+    const raw = String(tplText || "");
+    if (/\{delivery_address\}/.test(raw)) return deliveryMapsUrl;
+    if (/\{pickup_address\}/.test(raw)) return pickupMapsUrl;
+    if (/\{customer_address\}/.test(raw)) return customerMapsUrl;
+    return "";
+  };
+
   const subject = interpolateTemplate(activeTpl.emailSubject, varsMap);
   const headline = interpolateTemplate(activeTpl.emailHeadline, varsMap);
-  const rawEmailBody = interpolateTemplate(activeTpl.emailBody, varsMap);
-  const introHtml = `<p style="line-height:1.6;margin-top:0;">${rawEmailBody.replace(/\r?\n/g, "<br>")}</p>`;
+
+  let rawEmailBody = stripEmptyMapsLines(interpolateTemplate(activeTpl.emailBody, varsMap));
+  const autoEmailMapsUrl = resolveAutoMapsUrlForTemplate(activeTpl.emailBody);
+  if (autoEmailMapsUrl && !rawEmailBody.includes("google.com/maps/dir")) {
+    rawEmailBody += `\nDirections: ${autoEmailMapsUrl}`;
+  }
+  const introHtml = `<p style="line-height:1.6;margin-top:0;">${linkifyGoogleMapsUrlsForEmailHtml(rawEmailBody)}</p>`;
+
   const smsItemizedEvents = new Set([
     "order_placed",
     "route_intake_priced",
@@ -2048,12 +2086,22 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
     "order_out_for_delivery",
     "order_delivered"
   ]);
-  const rawSmsBody = interpolateTemplate(activeTpl.smsBody, varsMap);
+  let rawSmsBody = stripEmptyMapsLines(interpolateTemplate(activeTpl.smsBody, varsMap));
+  const autoSmsMapsUrl = resolveAutoMapsUrlForTemplate(activeTpl.smsBody);
+  if (autoSmsMapsUrl && !rawSmsBody.includes("google.com/maps/dir")) {
+    rawSmsBody += `\nDirections: ${autoSmsMapsUrl}`;
+  }
   const templateHasItemsTag = String(activeTpl.smsBody || "").includes("{items_summary}");
   const smsBody = (order && itemsSummary && smsItemizedEvents.has(eventKey) && !templateHasItemsTag)
     ? `${rawSmsBody}\nItems: ${itemsSummary}`
     : rawSmsBody;
-  const rawWaBody = interpolateTemplate(activeTpl.whatsappBody || activeTpl.smsBody, varsMap);
+
+  const rawWaTpl = activeTpl.whatsappBody || activeTpl.smsBody;
+  let rawWaBody = stripEmptyMapsLines(interpolateTemplate(rawWaTpl, varsMap));
+  const autoWaMapsUrl = resolveAutoMapsUrlForTemplate(rawWaTpl);
+  if (autoWaMapsUrl && !rawWaBody.includes("google.com/maps/dir")) {
+    rawWaBody += `\n🗺️ *Directions:* ${autoWaMapsUrl}`;
+  }
   const waSummaryBlock = buildWhatsAppOrderSummaryBlock({
     eventKey,
     order,
@@ -2116,6 +2164,35 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
       ? `<div><span style="color:#64748b;font-size:12px;">PICK-UP SCHEDULE</span><div style="font-weight:700;font-size:13px;color:#0284c7;">${pickupDateStr}</div></div>`
       : "";
 
+    const showPickupAddrInCard = isRoutePickupOrderType(orderType) && Boolean(pickupMapsUrl);
+    const showDeliveryAddrInCard = isRouteDeliveryOrderType(orderType) && Boolean(deliveryMapsUrl);
+    let routeAddressCardHtml = "";
+    if (showPickupAddrInCard && showDeliveryAddrInCard && pickupAddressStr.toLowerCase() === deliveryAddressStr.toLowerCase()) {
+      routeAddressCardHtml = `
+        <div style="margin-bottom:12px;padding:10px 12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;">
+          <div style="color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:2px;">Customer Pick-up &amp; Delivery Address</div>
+          <div style="color:#0f172a;font-weight:600;">${escapeHtmlEmail(deliveryAddressStr)}</div>
+          <div style="margin-top:4px;">${formatEmailGoogleMapsLinkHtml(deliveryMapsUrl)}</div>
+        </div>`;
+    } else {
+      if (showPickupAddrInCard) {
+        routeAddressCardHtml += `
+          <div style="margin-bottom:10px;padding:10px 12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;">
+            <div style="color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:2px;">Pick-up Address</div>
+            <div style="color:#0f172a;font-weight:600;">${escapeHtmlEmail(pickupAddressStr)}</div>
+            <div style="margin-top:4px;">${formatEmailGoogleMapsLinkHtml(pickupMapsUrl)}</div>
+          </div>`;
+      }
+      if (showDeliveryAddrInCard) {
+        routeAddressCardHtml += `
+          <div style="margin-bottom:10px;padding:10px 12px;background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;">
+            <div style="color:#64748b;font-size:11px;font-weight:700;text-transform:uppercase;margin-bottom:2px;">Delivery Address</div>
+            <div style="color:#0f172a;font-weight:600;">${escapeHtmlEmail(deliveryAddressStr)}</div>
+            <div style="margin-top:4px;">${formatEmailGoogleMapsLinkHtml(deliveryMapsUrl)}</div>
+          </div>`;
+      }
+    }
+
     orderDetailsHtml = `
       <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:18px 0;">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;">
@@ -2125,6 +2202,7 @@ function buildNotificationContent({ eventKey, customer, store, master, order, it
           <div><span style="color:#64748b;font-size:12px;">READY / DELIVERY SCHEDULE</span><div style="font-weight:700;font-size:13px;color:#2563eb;">${readyDateStr}</div></div>
           ${rackBadgeRow}
         </div>
+        ${routeAddressCardHtml}
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
           <thead>
             <tr style="background:#eff6ff;color:#1e3a8a;text-align:left;">
@@ -3011,6 +3089,19 @@ function formatWhatsAppInvoiceMessage({ order, items, customer, store, master, r
     lines.push(`📍 *Storage Rack:* ${rackNames}`);
   }
 
+  const orderTypeForWa = order && order.order_type ? order.order_type : "";
+  if (isRoutePickupOrderType(orderTypeForWa) || isRouteDeliveryOrderType(orderTypeForWa)) {
+    const routeAddr =
+      (order && order.delivery_address && String(order.delivery_address).trim()) ||
+      (order && order.pickup_address && String(order.pickup_address).trim()) ||
+      [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+    const routeMapsUrl = buildGoogleMapsDirectionsUrl(routeAddr);
+    if (routeAddr && routeMapsUrl) {
+      lines.push(`📍 *Customer Address:* ${routeAddr}`);
+      lines.push(`🗺️ *Directions:* ${routeMapsUrl}`);
+    }
+  }
+
   if (itemsLines.length > 0) {
     lines.push(``);
     lines.push(`*ITEMIZED SERVICES:*`);
@@ -3740,6 +3831,10 @@ function formatWhatsAppPickupAcceptedMessage({ order, customer, store, master })
 
   if (pickupAddress) {
     lines.push(`📍 *Pick-up Address:* ${pickupAddress}`);
+    const pickupMapsUrl = buildGoogleMapsDirectionsUrl(pickupAddress);
+    if (pickupMapsUrl) {
+      lines.push(`🗺️ *Directions:* ${pickupMapsUrl}`);
+    }
   }
   lines.push(`⏰ *Est. Ready Target:* ${readyDateStr}`);
 
@@ -3775,6 +3870,66 @@ function escapeHtmlEmail(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/**
+ * Build an official Google Maps Directions link pointing to the customer's address.
+ * Omits `origin` so Google Maps automatically navigates from the driver's / recipient's current GPS location.
+ */
+function buildGoogleMapsDirectionsUrl(address, { origin = "" } = {}) {
+  const cleanDest = String(address || "").trim();
+  if (!cleanDest || /^(n\/a|none|null|undefined|on file|no address provided|-|—)$/i.test(cleanDest)) {
+    return "";
+  }
+  let url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanDest)}`;
+  const cleanOrigin = String(origin || "").trim();
+  if (cleanOrigin) {
+    url += `&origin=${encodeURIComponent(cleanOrigin)}`;
+  }
+  return url;
+}
+
+/**
+ * Render an inline clickable Google Maps Directions anchor for HTML emails.
+ */
+function formatEmailGoogleMapsLinkHtml(mapsUrl, label = "Get Directions (Google Maps)") {
+  if (!mapsUrl) return "";
+  return `<a href="${escapeHtmlEmail(mapsUrl)}" target="_blank" rel="noopener" style="color:#0284c7;font-weight:600;text-decoration:underline;">&#x1F5FA;&#xFE0F; ${escapeHtmlEmail(label)}</a>`;
+}
+
+/**
+ * Strip empty "Directions:" / "Map:" placeholders when a customer has no address on file.
+ */
+function stripEmptyMapsLines(text) {
+  if (!text) return "";
+  return String(text)
+    .replace(/(^|\r?\n)[^\r\n]*?\b(?:Directions|Google Maps|Map)\*?\s*:\*?\s*(?=\r?\n|$)/gi, "")
+    .replace(/\s*\b(?:Directions|Map):\s+(?=(?:Call|Balance)\b)/gi, " ")
+    .replace(/\s*\b(?:Directions|Map):\s*(?=\.|$)/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Convert raw Google Maps Directions URLs in plain email text into clean clickable HTML links.
+ */
+function linkifyGoogleMapsUrlsForEmailHtml(rawText) {
+  const urlRegex = /https:\/\/www\.google\.com\/maps\/dir\/\?[^\s<"]+/g;
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+  const src = String(rawText || "");
+  while ((match = urlRegex.exec(src)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(escapeHtmlEmail(src.slice(lastIndex, match.index)).replace(/\r?\n/g, "<br>"));
+    }
+    parts.push(formatEmailGoogleMapsLinkHtml(match[0]));
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < src.length) {
+    parts.push(escapeHtmlEmail(src.slice(lastIndex)).replace(/\r?\n/g, "<br>"));
+  }
+  return parts.join("");
 }
 
 /**
@@ -3815,6 +3970,10 @@ function formatStorePickupRequestWhatsAppMessage({
 
   if (cleanAddress) {
     lines.push(`📍 *Pick-up Address:* ${cleanAddress}`);
+    const pickupMapsUrl = buildGoogleMapsDirectionsUrl(cleanAddress);
+    if (pickupMapsUrl) {
+      lines.push(`🗺️ *Directions:* ${pickupMapsUrl}`);
+    }
   }
   lines.push(`⏰ *Est. Ready Target:* ${readyDateStr}`);
   if (cleanNote) {
@@ -3855,14 +4014,19 @@ function buildStorePickupRequestEmailHtml({
     rows.push(["Customer Note", note]);
   }
 
+  const pickupMapsUrl = buildGoogleMapsDirectionsUrl(pickupAddress);
   const rowsHtml = rows
-    .map(
-      ([label, val]) => `
+    .map(([label, val]) => {
+      const valueHtml =
+        label === "Pick-up Address" && pickupMapsUrl
+          ? `<div>${escapeHtmlEmail(val)}</div><div style="margin-top:6px;"><a href="${escapeHtmlEmail(pickupMapsUrl)}" target="_blank" rel="noopener" style="display:inline-block;background:#026002;color:#ffffff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">&#x1F5FA;&#xFE0F; Get Directions (Google Maps) &rarr;</a></div>`
+          : escapeHtmlEmail(val);
+      return `
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#475569;font-weight:600;width:38%;vertical-align:top;">${escapeHtmlEmail(label)}</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:top;">${escapeHtmlEmail(val)}</td>
-        </tr>`
-    )
+          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:top;">${valueHtml}</td>
+        </tr>`;
+    })
     .join("");
 
   return `
@@ -4197,6 +4361,10 @@ function formatWhatsAppDeliveryAcceptedMessage({ order, deliveryRequest = null, 
 
   if (deliveryAddress) {
     lines.push(`📍 *Delivery Address:* ${deliveryAddress}`);
+    const deliveryMapsUrl = buildGoogleMapsDirectionsUrl(deliveryAddress);
+    if (deliveryMapsUrl) {
+      lines.push(`🗺️ *Directions:* ${deliveryMapsUrl}`);
+    }
   }
   lines.push(`💰 *Balance Due:* ${balanceStr}`);
   if (adminNote) {
@@ -4253,6 +4421,10 @@ function formatStoreDeliveryRequestWhatsAppMessage({
 
   if (cleanAddress) {
     lines.push(`📍 *Delivery Address:* ${cleanAddress}`);
+    const deliveryMapsUrl = buildGoogleMapsDirectionsUrl(cleanAddress);
+    if (deliveryMapsUrl) {
+      lines.push(`🗺️ *Directions:* ${deliveryMapsUrl}`);
+    }
   }
   if (balanceDue) {
     lines.push(`💰 *Balance Due:* ${balanceDue}`);
@@ -4298,14 +4470,19 @@ function buildStoreDeliveryRequestEmailHtml({
     rows.push(["Customer Note", note]);
   }
 
+  const deliveryMapsUrl = buildGoogleMapsDirectionsUrl(deliveryAddress);
   const rowsHtml = rows
-    .map(
-      ([label, val]) => `
+    .map(([label, val]) => {
+      const valueHtml =
+        label === "Delivery Address" && deliveryMapsUrl
+          ? `<div>${escapeHtmlEmail(val)}</div><div style="margin-top:6px;"><a href="${escapeHtmlEmail(deliveryMapsUrl)}" target="_blank" rel="noopener" style="display:inline-block;background:#026002;color:#ffffff;padding:6px 12px;border-radius:6px;text-decoration:none;font-size:12px;font-weight:600;">&#x1F5FA;&#xFE0F; Get Directions (Google Maps) &rarr;</a></div>`
+          : escapeHtmlEmail(val);
+      return `
         <tr>
           <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#475569;font-weight:600;width:38%;vertical-align:top;">${escapeHtmlEmail(label)}</td>
-          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:top;">${escapeHtmlEmail(val)}</td>
-        </tr>`
-    )
+          <td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#0f172a;vertical-align:top;">${valueHtml}</td>
+        </tr>`;
+    })
     .join("");
 
   const heading = isUpdate
@@ -4609,6 +4786,342 @@ async function notifyStoreOfNewDeliveryRequest({
   return result;
 }
 
+/**
+ * Formats a structured UTF-8 WhatsApp dispatch alert for an assigned Delivery Man,
+ * including customer name (Last, First), phone, confirmed delivery window, balance due,
+ * delivery address, and a clickable Google Maps Directions URL.
+ */
+function formatDriverDeliveryAssignedWhatsAppMessage({
+  order,
+  driver,
+  customer,
+  store,
+  master,
+  deliveryAddress = "",
+  deliveryDateDisplay = "",
+  mode = "manual",
+  matchedZipcode = "",
+} = {}) {
+  const storeName =
+    (store && store.name) ||
+    (master && master.app_name) ||
+    "Green Process";
+  const sym = (master && master.currency_symbol) || "$";
+  const orderCode = String((order && (order.order_id || order.id)) || "").trim();
+  const driverName = (driver && driver.full_name) ? String(driver.full_name).trim() : "Driver";
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const cleanAddr =
+    String(deliveryAddress || (order && order.delivery_address) || "").trim() ||
+    [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+  const mapsUrl = buildGoogleMapsDirectionsUrl(cleanAddr);
+  const balNum = Number(parseFloat((order && order.balance_amount) || 0).toFixed(2));
+  const balanceText = balNum > 0.009 ? `${sym}${balNum.toFixed(2)} (Collect on Delivery)` : "Paid in Full";
+  const assignTag =
+    mode === "auto_zip"
+      ? `Auto-Assigned (ZIP ${matchedZipcode || customer?.zipcode || "Match"})`
+      : "Assigned by Dispatch";
+
+  const lines = [
+    `*${storeName}*`,
+    `🚚 *DELIVERY ASSIGNED TO YOU*`,
+    `--------------------------------`,
+    `Hello ${driverName},`,
+    `A customer delivery has been assigned to your route (${assignTag}).`,
+    ``,
+    `🧾 *Order #:* #${orderCode}`,
+    `👤 *Customer:* ${custName}`,
+  ];
+  if (custPhone) lines.push(`📞 *Customer Phone:* ${custPhone}`);
+  if (deliveryDateDisplay) lines.push(`📅 *Delivery Window:* ${deliveryDateDisplay}`);
+  lines.push(`💳 *Balance Due:* ${balanceText}`);
+  if (cleanAddr) lines.push(`📍 *Delivery Address:* ${cleanAddr}`);
+  if (mapsUrl) lines.push(`🗺️ *Directions:* ${mapsUrl}`);
+  if (order && order.note && String(order.note).trim()) {
+    lines.push(`📝 *Order Note:* ${String(order.note).trim()}`);
+  }
+  lines.push(`--------------------------------`);
+  lines.push(`Please log in to view your assigned deliveries and mark completed once handed off.`);
+
+  return lines.join("\n");
+}
+
+/**
+ * Builds an HTML email dispatch alert for an assigned Delivery Man with a green
+ * Google Maps Directions CTA button when an address is present.
+ */
+function buildDriverDeliveryAssignedEmailHtml({
+  storeName = "Green Process",
+  driverName = "Driver",
+  orderCode = "",
+  customerName = "Customer",
+  customerPhone = "",
+  deliveryDateDisplay = "",
+  deliveryAddress = "",
+  balanceText = "Paid in Full",
+  assignTag = "Assigned by Dispatch",
+  note = "",
+} = {}) {
+  const esc = (v) =>
+    String(v === undefined || v === null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  const mapsUrl = buildGoogleMapsDirectionsUrl(deliveryAddress);
+  const mapsCta = mapsUrl
+    ? `<div style="margin-top:8px;"><a href="${esc(mapsUrl)}" target="_blank" rel="noopener" style="display:inline-block;padding:7px 14px;background:#0f766e;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:600;">Get Directions (Google Maps) &rarr;</a></div>`
+    : "";
+
+  const row = (label, valueHtml) =>
+    `<tr><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#475569;font-weight:600;width:36%;vertical-align:top;">${esc(label)}</td><td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#0f172a;">${valueHtml}</td></tr>`;
+
+  return `<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:20px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+    <div style="background:#082050;color:#ffffff;padding:18px 22px;">
+      <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.85;">${esc(storeName)}</div>
+      <h2 style="margin:6px 0 0;font-size:19px;">Delivery Assigned: Order #${esc(orderCode)}</h2>
+    </div>
+    <div style="padding:20px 22px;font-size:14px;line-height:1.5;">
+      <p style="margin-top:0;">Hello <strong>${esc(driverName)}</strong>,</p>
+      <p>A customer delivery has been assigned to your route (<strong>${esc(assignTag)}</strong>).</p>
+      <table style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin:14px 0;">
+        ${row("Order #", `<strong>#${esc(orderCode)}</strong>`)}
+        ${row("Customer", esc(customerName))}
+        ${customerPhone ? row("Customer Phone", `<a href="tel:${esc(customerPhone)}" style="color:#082050;text-decoration:none;">${esc(customerPhone)}</a>`) : ""}
+        ${deliveryDateDisplay ? row("Delivery Window", `<strong>${esc(deliveryDateDisplay)}</strong>`) : ""}
+        ${row("Balance Due", `<strong>${esc(balanceText)}</strong>`)}
+        ${deliveryAddress ? row("Delivery Address", `${esc(deliveryAddress)}${mapsCta}`) : ""}
+        ${note ? row("Notes", esc(note)) : ""}
+      </table>
+      <p style="margin-bottom:0;color:#64748b;font-size:12px;">Sent automatically by ${esc(storeName)} Dispatch.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Non-blocking dispatch notification to an assigned Delivery Man via Open-WA WhatsApp
+ * (`whatsapp_number || mobile_number`) and SMTP Email (`driver.email`).
+ */
+async function notifyAssignedDeliveryMan({
+  storeId,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  driver = null,
+  customer = null,
+  deliveryAddress = "",
+  deliveryDateDisplay = "",
+  mode = "manual",
+  matchedZipcode = "",
+  triggeredBy = "System",
+  sourcePage = "delivery_assignments",
+} = {}) {
+  const result = {
+    whatsappSent: false,
+    whatsappSkipped: false,
+    whatsappError: null,
+    whatsappMessageId: null,
+    waUrl: "",
+    waText: "",
+    emailSent: false,
+    emailSkipped: false,
+    emailError: null,
+  };
+
+  if (!driver || !order) {
+    result.whatsappSkipped = true;
+    result.emailSkipped = true;
+    return result;
+  }
+
+  let fullStore = storeObj;
+  const effectiveStoreId = Number(storeId || (fullStore && fullStore.id) || order.store_id || 0);
+  if (!fullStore && effectiveStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effectiveStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  let master = masterObj;
+  if (!master) {
+    const mRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    master = mRows && mRows[0] ? mRows[0] : {};
+  }
+
+  const storeName =
+    (fullStore && fullStore.name) ||
+    (master && master.app_name) ||
+    "Green Process";
+  const sym = (master && master.currency_symbol) || "$";
+  const orderCode = String(order.order_id || order.id || "").trim();
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const cleanAddr =
+    String(deliveryAddress || order.delivery_address || "").trim() ||
+    [customer?.address, customer?.city, customer?.state, customer?.zipcode].filter(Boolean).join(", ");
+  const balNum = Number(parseFloat(order.balance_amount || 0).toFixed(2));
+  const balanceText = balNum > 0.009 ? `${sym}${balNum.toFixed(2)} (Collect on Delivery)` : "Paid in Full";
+  const assignTag =
+    mode === "auto_zip"
+      ? `Auto-Assigned (ZIP ${matchedZipcode || customer?.zipcode || "Match"})`
+      : "Assigned by Dispatch";
+
+  const waText = formatDriverDeliveryAssignedWhatsAppMessage({
+    order,
+    driver,
+    customer,
+    store: fullStore,
+    master,
+    deliveryAddress: cleanAddr,
+    deliveryDateDisplay,
+    mode,
+    matchedZipcode,
+  });
+  result.waText = waText;
+
+  const driverWaPhone = String(driver.whatsapp_number || driver.mobile_number || "").trim();
+  const openwaCfg = await resolveOpenWaConfig(fullStore || effectiveStoreId, master);
+  const driverWaDigits = formatWhatsAppNumber(driverWaPhone, openwaCfg.defaultCountryCode);
+  result.waUrl = driverWaDigits ? buildWhatsAppSendUrl(driverWaDigits, waText) : "";
+
+  const emailSubject = `Delivery Assigned: Order #${orderCode} (${custName})`;
+  const emailHtml = buildDriverDeliveryAssignedEmailHtml({
+    storeName,
+    driverName: driver.full_name || "Driver",
+    orderCode,
+    customerName: custName,
+    customerPhone: custPhone,
+    deliveryDateDisplay,
+    deliveryAddress: cleanAddr,
+    balanceText,
+    assignTag,
+    note: order.note || "",
+  });
+
+  const sendWaTask = async () => {
+    if (!driverWaPhone) {
+      result.whatsappSkipped = true;
+      return;
+    }
+    try {
+      const waRes = await sendOpenWaTextMessage({
+        storeId: effectiveStoreId,
+        storeObj: fullStore,
+        masterObj: master,
+        recipientPhone: driverWaPhone,
+        text: waText,
+      });
+      if (waRes && waRes.success) {
+        result.whatsappSent = true;
+        result.whatsappMessageId = waRes.messageId || null;
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId: order.id,
+          orderCode,
+          customerId: customer ? customer.id : null,
+          customerName: driver.full_name || custName,
+          eventKey: "driver_delivery_assigned",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: driverWaPhone,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "sent",
+          provider: "openwa",
+          providerMessageId: waRes.messageId || null,
+          triggeredBy,
+          sourcePage,
+        });
+      } else {
+        result.whatsappError = (waRes && waRes.message) || "Open-WA unavailable for driver alert.";
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId: order.id,
+          orderCode,
+          customerId: customer ? customer.id : null,
+          customerName: driver.full_name || custName,
+          eventKey: "driver_delivery_assigned",
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: driverWaPhone,
+          subject: emailSubject,
+          messagePreview: waText,
+          status: "failed",
+          provider: "openwa",
+          errorMessage: result.whatsappError,
+          triggeredBy,
+          sourcePage,
+        });
+      }
+    } catch (err) {
+      result.whatsappError = err.message || "Unexpected error sending driver WhatsApp alert.";
+      console.error("[NotificationService] Driver WhatsApp dispatch error:", result.whatsappError);
+    }
+  };
+
+  const sendEmailTask = async () => {
+    const driverEmail = driver.email ? String(driver.email).trim() : "";
+    if (!driverEmail) {
+      result.emailSkipped = true;
+      return;
+    }
+    try {
+      const smtp = await resolveSmtpConfig(effectiveStoreId);
+      if (!smtp || !smtp.host || !smtp.port || !smtp.username || !smtp.password || !smtp.frommail || String(smtp.status) === "0") {
+        result.emailError = (smtp && String(smtp.status) === "0")
+          ? "SMTP mail server is paused."
+          : "SMTP mail server is not configured.";
+        return;
+      }
+      const port = Number(smtp.port) || 465;
+      const transporter = nodemailer.createTransport({
+        host: smtp.host,
+        port,
+        secure: port === 465,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: { user: smtp.username, pass: smtp.password },
+        tls: { rejectUnauthorized: false },
+      });
+      await transporter.sendMail({
+        from: `"${storeName.replace(/"/g, "'")}" <${smtp.frommail}>`,
+        to: driverEmail,
+        subject: emailSubject,
+        text: waText,
+        html: emailHtml,
+      });
+      result.emailSent = true;
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId: order.id,
+        orderCode,
+        customerId: customer ? customer.id : null,
+        customerName: driver.full_name || custName,
+        eventKey: "driver_delivery_assigned",
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: driverEmail,
+        subject: emailSubject,
+        messagePreview: waText,
+        status: "sent",
+        provider: "smtp",
+        triggeredBy,
+        sourcePage,
+      });
+    } catch (err) {
+      result.emailError = err.message || "Failed to send driver assignment email.";
+      console.error("[NotificationService] Driver email dispatch error:", result.emailError);
+    }
+  };
+
+  await Promise.allSettled([sendWaTask(), sendEmailTask()]);
+  return result;
+}
+
 module.exports = {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
@@ -4645,13 +5158,19 @@ module.exports = {
   formatWhatsAppDeliveryAcceptedMessage,
   formatStorePickupRequestWhatsAppMessage,
   formatStoreDeliveryRequestWhatsAppMessage,
+  buildStorePickupRequestEmailHtml,
+  buildStoreDeliveryRequestEmailHtml,
+  formatDriverDeliveryAssignedWhatsAppMessage,
+  buildDriverDeliveryAssignedEmailHtml,
   formatOrderPickupDisplay,
   formatOrderDeliveryDisplay,
   formatCustomerDisplayName,
   notifyStoreOfNewPickupRequest,
   notifyStoreOfNewDeliveryRequest,
+  notifyAssignedDeliveryMan,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
+  buildGoogleMapsDirectionsUrl,
   isRouteDeliveryOrderType,
   isRoutePickupOrderType,
   ensureCommunicationLogsTable,
