@@ -113,6 +113,7 @@ const {
   notifyAssignedPickupDriver,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
+  buildGoogleMapsDirectionsUrl,
   getOrderCommunicationLogs,
   hasOrderChannelAlreadySent,
   recordCommunicationLog,
@@ -405,6 +406,14 @@ router.get("/list/data", auth, async (req, res) => {
     if (loginas == 0) {
       login = "customer";
       scopeConditions.push(`tbl_order.customer_id = ${id}`);
+    } else if (accessdata && accessdata.isDriver && accessdata.driverProfile) {
+      login = "store";
+      const drvId = Number(accessdata.driverProfile.id);
+      const drvStoreId = Number(accessdata.driverProfile.store_id || staffStoreId || store || 0);
+      if (drvStoreId > 0) {
+        scopeConditions.push(`tbl_order.store_id = '${drvStoreId}'`);
+      }
+      scopeConditions.push(`(tbl_order.pickup_man_id = ${drvId} OR tbl_order.delivery_man_id = ${drvId})`);
     } else {
       const rolldetail = await DataFind(`
         SELECT sr.*, r.roll_status, r.rollType 
@@ -897,6 +906,19 @@ router.get("/view/:id", auth, async (req, res) => {
 
     const accessdata = await access(req.user);
 
+    const isDriverView = Boolean(accessdata && accessdata.isDriver && accessdata.driverProfile);
+    if (isDriverView) {
+      const drvId = Number(accessdata.driverProfile.id);
+      const drvStoreId = Number(accessdata.driverProfile.store_id || 0);
+      const isAssignedToDriver =
+        Number(order[0].pickup_man_id || 0) === drvId ||
+        Number(order[0].delivery_man_id || 0) === drvId;
+      if ((drvStoreId > 0 && Number(order[0].store_id) !== drvStoreId) || !isAssignedToDriver) {
+        req.flash("error", "You are not authorized to view an order that is not assigned to you.");
+        return res.redirect("/driver/orders");
+      }
+    }
+
     // Fetch active stores (excluding current store) for 'Deliver to Store' transfer
     const availableStores = await DataFind(
       "SELECT id, name, mobile_number, city FROM tbl_store WHERE status = '1' AND delete_flage = '0' AND id != " +
@@ -1005,6 +1027,40 @@ router.get("/view/:id", auth, async (req, res) => {
       : "";
     const customerDefaultAddress = formatCustomerProfileAddress(customerData);
 
+    const effPickupAddr =
+      (order[0].pickup_address && String(order[0].pickup_address).trim()) || customerDefaultAddress || "";
+    const effDeliveryAddr =
+      (order[0].delivery_address && String(order[0].delivery_address).trim()) || customerDefaultAddress || "";
+    const pickupMapsUrl = effPickupAddr ? buildGoogleMapsDirectionsUrl(effPickupAddr) : "";
+    const deliveryMapsUrl = effDeliveryAddr ? buildGoogleMapsDirectionsUrl(effDeliveryAddr) : "";
+    const customerMapsUrl = customerDefaultAddress ? buildGoogleMapsDirectionsUrl(customerDefaultAddress) : (pickupMapsUrl || deliveryMapsUrl || "");
+
+    const actorIds = Array.from(
+      new Set(
+        [order[0].picked_up_by, order[0].delivered_by]
+          .map((x) => parseInt(x, 10))
+          .filter((n) => !isNaN(n) && n > 0)
+      )
+    );
+    let pickedUpByName = "";
+    let deliveredByName = "";
+    if (actorIds.length > 0) {
+      const actorRows = await mySqlQury(
+        `SELECT id, name FROM tbl_admin WHERE id IN (${actorIds.map(() => "?").join(",")})`,
+        actorIds
+      ).catch(() => []);
+      const actorMap = new Map((actorRows || []).map((a) => [Number(a.id), a.name || ""]));
+      if (order[0].picked_up_by) pickedUpByName = actorMap.get(Number(order[0].picked_up_by)) || "";
+      if (order[0].delivered_by) deliveredByName = actorMap.get(Number(order[0].delivered_by)) || "";
+    }
+
+    const canDriverTogglePickup = Boolean(
+      isDriverView && Number(order[0].pickup_man_id || 0) === Number(accessdata.driverProfile.id)
+    );
+    const canDriverToggleDelivery = Boolean(
+      isDriverView && Number(order[0].delivery_man_id || 0) === Number(accessdata.driverProfile.id)
+    );
+
     res.render("order_details", {
       order: order[0],
       Ordersatus,
@@ -1032,6 +1088,14 @@ router.get("/view/:id", auth, async (req, res) => {
       canModifyDeliveryRequest,
       formattedDeliveryDateTime,
       customerDefaultAddress,
+      pickupMapsUrl,
+      deliveryMapsUrl,
+      customerMapsUrl,
+      pickedUpByName,
+      deliveredByName,
+      isDriverView,
+      canDriverTogglePickup,
+      canDriverToggleDelivery,
       language: req.language_data,
       language_name: req.language_name,
       splite_id,
@@ -1955,14 +2019,84 @@ router.get("/live-alerts/poll", auth, async (req, res) => {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
+    const sinceId = Math.max(0, parseInt(req.query.since_notif_id, 10) || 0);
+    const initialized = String(req.query.initialized || "") === "1";
+
+    // Dedicated personal live alerts & counters for logged-in Route Drivers
+    if (accessdata.isDriver && accessdata.driverProfile) {
+      const drvId = Number(accessdata.driverProfile.id);
+      const drvStoreId = Number(accessdata.driverProfile.store_id || accessdata.topbardata.store_ID || 0);
+      const drvAdminId = String(accessdata.topbardata.id);
+
+      const [drvCountRows, drvNotifRows] = await Promise.all([
+        mySqlQury(
+          `SELECT
+             SUM(CASE WHEN pickup_man_id = ? AND COALESCE(is_picked_up, '0') != '1' AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9) THEN 1 ELSE 0 END) AS pending_pickups,
+             SUM(CASE WHEN delivery_man_id = ? AND COALESCE(is_delivered, '0') != '1' AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9) THEN 1 ELSE 0 END) AS pending_deliveries
+           FROM tbl_order
+           WHERE store_id = ? AND (pickup_man_id = ? OR delivery_man_id = ?)`,
+          [drvId, drvId, drvStoreId, drvId, drvId]
+        ).catch(() => [{ pending_pickups: 0, pending_deliveries: 0 }]),
+        mySqlQury(
+          `SELECT n.id, n.invoice, n.date, n.sender, n.received, n.notification, o.id AS order_primary_id
+           FROM tbl_notification n
+           LEFT JOIN tbl_order o ON n.invoice = o.order_id
+           WHERE n.received = ?
+           ORDER BY n.id DESC
+           LIMIT 10`,
+          [drvAdminId]
+        ).catch(() => []),
+      ]);
+
+      const driverPendingPickups = drvCountRows && drvCountRows[0] ? Number(drvCountRows[0].pending_pickups || 0) : 0;
+      const driverPendingDeliveries = drvCountRows && drvCountRows[0] ? Number(drvCountRows[0].pending_deliveries || 0) : 0;
+      const latestNotifId =
+        drvNotifRows && drvNotifRows.length > 0 ? Number(drvNotifRows[0].id || 0) : sinceId;
+
+      const newNotifications =
+        sinceId > 0 || initialized
+          ? (drvNotifRows || [])
+              .filter((r) => Number(r.id) > sinceId)
+              .map((row) => {
+                const msg = String(row.notification || "");
+                const lower = msg.toLowerCase();
+                let kind = "driver_order";
+                if (lower.includes("pick-up assigned") || lower.includes("pick-up auto-assigned")) {
+                  kind = "driver_pickup_assigned";
+                } else if (lower.includes("delivery assigned") || lower.includes("delivery auto-assigned")) {
+                  kind = "driver_delivery_assigned";
+                }
+                return {
+                  id: Number(row.id),
+                  invoice: row.invoice || "",
+                  date: row.date || "",
+                  notification: msg,
+                  order_id: row.order_primary_id ? Number(row.order_primary_id) : null,
+                  kind,
+                  target_url: row.order_primary_id ? `/order/view/${row.order_primary_id}` : "/driver/orders",
+                };
+              })
+              .reverse()
+          : [];
+
+      return res.status(200).json({
+        success: true,
+        isDriver: true,
+        driverPendingPickups,
+        driverPendingDeliveries,
+        submittedPickupCount: 0,
+        submittedDeliveryCount: 0,
+        latestNotifId,
+        newNotifications,
+      });
+    }
+
     const isMaster = accessdata.logas === "master";
     const isMultiBranch = Boolean(isMaster && accessdata.mutibranch);
     const rawStoreId = isMaster
       ? (isMultiBranch ? "" : String(accessdata.masterstore?.fromStore || accessdata.topbardata.store_ID || "").trim())
       : String(accessdata.topbardata.store_ID || "").trim();
     const isGlobalMaster = isMaster && (isMultiBranch || !rawStoreId || rawStoreId === "0");
-
-    const sinceId = Math.max(0, parseInt(req.query.since_notif_id, 10) || 0);
 
     const pickupCountSql = isGlobalMaster
       ? `SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = ${ORDER_STATUS_SUBMITTED}`
@@ -2023,7 +2157,6 @@ router.get("/live-alerts/poll", auth, async (req, res) => {
       };
     };
 
-    const initialized = String(req.query.initialized || "") === "1";
     const newNotifications =
       sinceId > 0 || initialized
         ? (notifRows || [])
@@ -2056,6 +2189,8 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
     } = req.query;
 
     let storeCondition = "";
+    let isDriverCalView = false;
+    let calDriverId = 0;
 
     if (!req.user) {
       // Guest mode: require a specific store_id selected from the dropdown / URL
@@ -2069,14 +2204,20 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
       const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
       const accessdata = await access(req.user);
       const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
+      isDriverCalView = Boolean(accessdata && accessdata.isDriver && accessdata.driverProfile);
+      calDriverId = isDriverCalView ? Number(accessdata.driverProfile.id) : 0;
+
       if (
         accessdata?.logas === "custmor" ||
-        (!isMasterRole && (!accessdata?.roll?.route_calendar || !accessdata.roll.route_calendar.includes("read")))
+        (!isMasterRole && !isDriverCalView && (!accessdata?.roll?.route_calendar || !accessdata.roll.route_calendar.includes("read")))
       ) {
         return res.status(403).json([]);
       }
 
-      if (isStaff && staffStoreId) {
+      if (isDriverCalView && calDriverId > 0) {
+        const drvStoreId = Number(accessdata.driverProfile.store_id || staffStoreId || store || 0);
+        storeCondition = `AND o.store_id = '${drvStoreId}' AND (o.pickup_man_id = ${calDriverId} OR o.delivery_man_id = ${calDriverId})`;
+      } else if (isStaff && staffStoreId) {
         storeCondition = `AND o.store_id = '${staffStoreId}'`;
         const canViewAll = Boolean(
           accessdata.roll?.all_staff_records && accessdata.roll.all_staff_records.includes("read")
@@ -2258,6 +2399,15 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
           (ord.delivery_address && String(ord.delivery_address).trim() !== "")
             ? String(ord.delivery_address).trim()
             : customerAddress,
+        pickupMapsUrl: customerAddress ? buildGoogleMapsDirectionsUrl(customerAddress) : "",
+        deliveryMapsUrl: buildGoogleMapsDirectionsUrl(
+          (ord.delivery_address && String(ord.delivery_address).trim() !== "")
+            ? String(ord.delivery_address).trim()
+            : customerAddress
+        ),
+        isDriverView: isDriverCalView,
+        canTogglePickup: !isDriverCalView || Number(ord.pickup_man_id || 0) === calDriverId,
+        canToggleDelivery: !isDriverCalView || Number(ord.delivery_man_id || 0) === calDriverId,
         pickupManId: ord.pickup_man_id ? Number(ord.pickup_man_id) : null,
         pickupManName: ord.pickup_man_name || "",
         pickupManPhone: ord.pickup_man_phone || "",
@@ -2272,7 +2422,7 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
 
       // 1. Confirmed Pick-up Event (for Route & Route and Route & Counter)
       // Unconfirmed customer pickup requests (order_status = 9), Draft (8), Returned (5), and Cancelled (6) are already excluded.
-      if (isRouteRoute || isRouteCounter) {
+      if ((isRouteRoute || isRouteCounter) && (!isDriverCalView || Number(ord.pickup_man_id || 0) === calDriverId)) {
         if (event_type === "all" || event_type === "pickup") {
           const isDone = String(ord.is_picked_up) === "1";
           let includeStatus = true;
@@ -2312,7 +2462,7 @@ router.get("/calendar/events", optionalAuth, async (req, res) => {
 
       // 2. Confirmed Delivery Event (for Route & Route and Counter & Route)
       // Show ONLY deliveries confirmed by Admin/Staff (accepted delivery request / confirmed delivery slot) or already delivered.
-      if ((isRouteRoute || isCounterRoute) && isDeliveryConfirmed) {
+      if ((isRouteRoute || isCounterRoute) && isDeliveryConfirmed && (!isDriverCalView || Number(ord.delivery_man_id || 0) === calDriverId)) {
         if (event_type === "all" || event_type === "delivery") {
           const isDone = isDeliveryDone;
           let includeStatus = true;
@@ -2378,9 +2528,10 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
   try {
     const accessdata = await access(req.user);
     const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
+    const isDriverActor = Boolean(accessdata && accessdata.isDriver && accessdata.driverProfile);
     const canToggleCalendar = Boolean(
       accessdata?.logas !== "custmor" &&
-      (isMasterRole || Boolean(accessdata?.roll?.route_calendar?.includes("edit")))
+      (isMasterRole || isDriverActor || Boolean(accessdata?.roll?.route_calendar?.includes("edit")))
     );
     if (!canToggleCalendar) {
       return res.status(403).json({
@@ -2427,6 +2578,29 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
       status === "1" || status === 1 || status === true || status === "true"
         ? "1"
         : "0";
+
+    // Strict Driver Ownership & One-Way Completion Guard (Option A)
+    if (isDriverActor) {
+      const drvId = Number(accessdata.driverProfile.id);
+      if (field === "pickup" && Number(order.pickup_man_id || 0) !== drvId) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not assigned as the pick-up driver for this order.",
+        });
+      }
+      if (field === "delivery" && Number(order.delivery_man_id || 0) !== drvId) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not assigned as the delivery driver for this order.",
+        });
+      }
+      if (targetStatus === "0") {
+        return res.status(403).json({
+          success: false,
+          message: "Only a store administrator can revert a completed pick-up or delivery.",
+        });
+      }
+    }
 
     // Business Logic Gating:
     if (field === "delivery") {
@@ -2527,11 +2701,24 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
       action: "status_changed",
       order_id: order.id,
       order_code: order.order_id,
+      store_id: order.store_id,
       field,
       status: targetStatus,
       is_picked_up: updated.is_picked_up,
       is_delivered: updated.is_delivered,
     });
+
+    if (isDriverActor && targetStatus === "1") {
+      const driverName = accessdata.driverProfile.full_name || accessdata.topbardata?.name || "Driver";
+      const todayDateStr = extractLocalDateIso(new Date());
+      await recordPortalNotification(
+        order.order_id,
+        todayDateStr,
+        req.user.id,
+        order.store_id,
+        `Order #${order.order_id} marked ${field === "pickup" ? "Picked Up" : "Delivered"} by Driver ${driverName}.`
+      ).catch(() => {});
+    }
 
     if (field === "delivery" && targetStatus === "1") {
       dispatchCustomerNotification({
@@ -2601,31 +2788,36 @@ router.get(["/calendar", "/calendar/:storeId"], optionalAuth, async (req, res) =
 
     const accessdata = await access(req.user);
     const isMasterRole = accessdata?.logas === "master" || accessdata?.roll?.rollType === "master";
+    const isDriverView = Boolean(accessdata && accessdata.isDriver && accessdata.driverProfile);
     if (
       accessdata?.logas === "custmor" ||
-      (!isMasterRole && (!accessdata?.roll?.route_calendar || !accessdata.roll.route_calendar.includes("read")))
+      (!isMasterRole && !isDriverView && (!accessdata?.roll?.route_calendar || !accessdata.roll.route_calendar.includes("read")))
     ) {
       req.flash("error", "You Are Not Authorized For this");
       return res.redirect("/");
     }
 
     const canEditCalendar = Boolean(
-      isMasterRole || Boolean(accessdata?.roll?.route_calendar?.includes("edit"))
+      isMasterRole || isDriverView || Boolean(accessdata?.roll?.route_calendar?.includes("edit"))
     );
 
     const { id, store, loginas } = req.user;
     const { isStaff, staffStoreId } = await getStaffScope(id, loginas);
-    const effectiveStoreId = isStaff ? staffStoreId : store;
+    const effectiveStoreId = isDriverView
+      ? Number(accessdata.driverProfile.store_id || staffStoreId || store || 0)
+      : (isStaff ? staffStoreId : store);
     const selectedStoreId = isMasterRole
       ? (urlStoreId || "all")
       : String(effectiveStoreId || "");
 
     return res.render("order_calendar", {
-      titel: req.language_data?.Route_Calendar || "Route Calendar",
+      titel: isDriverView ? "My Pick-up & Delivery Calendar" : (req.language_data?.Route_Calendar || "Route Calendar"),
       accessdata,
       storeList: storeList || [],
       isGuest: false,
       isStaff,
+      isDriverView,
+      driverProfile: isDriverView ? accessdata.driverProfile : null,
       canEditCalendar,
       staffStoreId,
       currentStoreId: effectiveStoreId,
@@ -3206,7 +3398,7 @@ router.post("/assign-racks", auth, async (req, res) => {
       });
     }
 
-    const orderRows = await DataFind(`SELECT * FROM tbl_order WHERE id = '${orderId}' LIMIT 1`);
+    const orderRows = await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [orderId]);
     if (!orderRows || orderRows.length === 0) {
       return res.status(404).json({
         status: "error",
@@ -3215,6 +3407,56 @@ router.post("/assign-racks", auth, async (req, res) => {
     }
 
     const order = orderRows[0];
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    if (!assertOrderStoreAccess(order, scope)) {
+      return res.status(403).json({
+        status: "error",
+        message: "You are not authorized to assign storage racks for another store's order.",
+      });
+    }
+
+    if ([4, 5, 6].includes(Number(order.order_status))) {
+      return res.status(400).json({
+        status: "error",
+        message: "Cannot assign storage racks to a Delivered, Returned, or Cancelled order.",
+      });
+    }
+
+    // Validate all submitted rack IDs belong to this order's store and are active
+    const rackPlaceholders = cleanRackIds.map(() => "?").join(",");
+    const validRackRows = await mySqlQury(
+      `SELECT id, rack_name FROM tbl_racks WHERE id IN (${rackPlaceholders}) AND store_id = ? AND delet_flage = '0' ORDER BY rack_name ASC`,
+      [...cleanRackIds, Number(order.store_id)]
+    );
+    if (!validRackRows || validRackRows.length !== cleanRackIds.length) {
+      return res.status(400).json({
+        status: "error",
+        message: "One or more selected racks are invalid, deleted, or belong to another store.",
+      });
+    }
+
+    if (statusId) {
+      const targetStatusRows = await mySqlQury("SELECT id, status FROM tbl_orderstatus WHERE id = ? LIMIT 1", [statusId]);
+      if (!targetStatusRows || targetStatusRows.length === 0) {
+        return res.status(400).json({
+          status: "error",
+          message: "Selected order status does not exist.",
+        });
+      }
+      const depositInfo = Number(statusId) === 6 ? await hasOrderEverReceivedDeposit(order) : null;
+      const transitionCheck = validateStatusTransition({
+        order,
+        targetStatusId: statusId,
+        scope,
+        depositInfo,
+      });
+      if (!transitionCheck.allowed) {
+        return res.status(transitionCheck.code || 400).json({
+          status: "error",
+          message: transitionCheck.message,
+        });
+      }
+    }
 
     // Check for duplicate rack collision across other active/undelivered orders
     const forceConfirm = req.body.force_confirm === "1" || req.body.force_confirm === true || req.body.force_confirm === "true";
@@ -3237,8 +3479,8 @@ router.post("/assign-racks", auth, async (req, res) => {
             return list.includes(String(rackId));
           });
           if (matching.length > 0) {
-            const rackInfo = await DataFind(`SELECT rack_name FROM tbl_racks WHERE id = '${rackId}' LIMIT 1`);
-            const rName = rackInfo && rackInfo.length > 0 ? rackInfo[0].rack_name : `Rack #${rackId}`;
+            const rackInfo = validRackRows.find((vr) => Number(vr.id) === Number(rackId));
+            const rName = rackInfo ? rackInfo.rack_name : `Rack #${rackId}`;
             const ordersDesc = matching.map((m) => {
               const cust = (m.last_name && m.first_name) ? `${m.last_name}, ${m.first_name}` : (m.customer_name || 'Customer');
               return `#${m.order_id} (${cust})`;
@@ -3292,10 +3534,9 @@ router.post("/assign-racks", auth, async (req, res) => {
       releaseReason: "reassigned",
     });
 
-    const assignedRacksRows = await DataFind(
-      `SELECT id, rack_name FROM tbl_racks WHERE id IN (${rackIdsCsv}) AND delet_flage = '0' ORDER BY rack_name ASC`
-    );
+    const assignedRacksRows = validRackRows;
     const assignedNames = (assignedRacksRows || []).map((r) => r.rack_name);
+    let resolvedStatusName = "Ready To deliver";
 
     // If transitioning status (e.g., to Ready To deliver = 3), log notification and dispatch customer Email/SMS
     if (isStatusTransition) {
@@ -3313,10 +3554,13 @@ router.post("/assign-racks", auth, async (req, res) => {
       const fullDate = `${now.getFullYear()}-${month}-${day}`;
 
       if (storedata && storedata.length > 0) {
+        resolvedStatusName = storedata[0].status || resolvedStatusName;
+        const safeStatusName = String(resolvedStatusName).replace(/'/g, "\\'");
+        const safeRackNames = assignedNames.join(", ").replace(/'/g, "\\'");
         await DataInsert(
           "tbl_notification",
           "invoice, date, sender, received, notification",
-          `'${storedata[0].order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${storedata[0].store_id}', 'Order ${storedata[0].order_id} is Ready To deliver on Rack(s): ${assignedNames.join(", ").replace(/'/g, "\\'")}.'`,
+          `'${storedata[0].order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${storedata[0].store_id}', 'Order ${storedata[0].order_id} is ${safeStatusName} on Rack(s): ${safeRackNames}.'`,
           req.hostname,
           req.protocol
         );
@@ -3324,15 +3568,24 @@ router.post("/assign-racks", auth, async (req, res) => {
         await DataInsert(
           "tbl_notification",
           "invoice, date, sender, received, notification",
-          `'${storedata[0].order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${order.customer_id}', 'Your order ${storedata[0].order_id} status has been updated to Ready To deliver.'`,
+          `'${storedata[0].order_id}', '${fullDate}', '${accessdata.topbardata.id}', '${order.customer_id}', 'Your order ${storedata[0].order_id} status has been updated to ${safeStatusName}.'`,
           req.hostname,
           req.protocol
         );
       }
 
-      const statusEventKey = isRouteDeliveryOrderType(order.order_type)
-        ? "order_out_for_delivery"
-        : "order_ready_pickup";
+      broadcastCalendarChange({
+        action: "order_updated",
+        order_id: order.id,
+        order_code: order.order_id,
+        store_id: order.store_id,
+      });
+
+      const statusEventKey = resolveStatusNotificationEventKey(
+        statusId,
+        resolvedStatusName,
+        isRouteDeliveryOrderType(order.order_type)
+      );
 
       dispatchCustomerNotification({
         eventKey: statusEventKey,
@@ -3346,7 +3599,7 @@ router.post("/assign-racks", auth, async (req, res) => {
     return res.status(200).json({
       status: "success",
       message: statusId
-        ? `Order marked Ready To deliver and assigned to rack(s): ${assignedNames.join(", ")}`
+        ? `Order marked ${resolvedStatusName} and assigned to rack(s): ${assignedNames.join(", ")}`
         : `Order racks updated: ${assignedNames.join(", ")}`,
       racks: assignedRacksRows || [],
     });
@@ -5325,13 +5578,16 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       acceptedOrder.store_id,
       `Pick-up Request #${acceptedOrder.order_id} accepted into Orders by ${staffName}${assignedDriver ? ` — Pick-up Driver: ${assignedDriver.full_name}` : " — Pick-up Unassigned"}.`
     );
+    const pickupDriverAlertText = assignedDriver
+      ? `Pick-up Assigned: Order #${acceptedOrder.order_id} (${humanPickupStr}) — ${effectivePickupAddress || "See order details"}.`
+      : "";
     if (assignedDriver && assignedDriver.admin_id) {
       await recordPortalNotification(
         acceptedOrder.order_id,
         todayDateStr,
         senderActorId,
         assignedDriver.admin_id,
-        `Pick-up Assigned: Order #${acceptedOrder.order_id} (${humanPickupStr}) — ${effectivePickupAddress || "See order details"}.`
+        pickupDriverAlertText
       );
     }
 
@@ -5342,6 +5598,17 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
       store_id: acceptedOrder.store_id,
       pickup_man_id: assignedDriver ? assignedDriver.id : null,
       is_pickup_request_accepted: true,
+      ...(assignedDriver && assignedDriver.admin_id
+        ? {
+            is_driver_assignment_alert: true,
+            driver_admin_id: Number(assignedDriver.admin_id),
+            driver_id: Number(assignedDriver.id),
+            assignment_leg: "pickup",
+            notification_text: pickupDriverAlertText,
+            target_url: `/order/view/${acceptedOrder.id}`,
+            date: todayDateStr,
+          }
+        : {}),
     });
 
     const openwaCfg = await resolveOpenWaConfig(storeObj || acceptedOrder.store_id, masterObj);
@@ -7042,13 +7309,16 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       acceptedOrder.store_id,
       `Delivery Request for #${acceptedOrder.order_id} accepted by ${staffName} (${humanDeliveryStr})${assignedDriver ? ` — Assigned to ${assignedDriver.full_name}` : " — Unassigned"}.`
     );
+    const delivDriverAlertText = assignedDriver
+      ? `Delivery Assigned: Order #${acceptedOrder.order_id} (${humanDeliveryStr}) — ${finalAddress || "See order details"}.`
+      : "";
     if (assignedDriver && assignedDriver.admin_id) {
       await recordPortalNotification(
         acceptedOrder.order_id,
         todayDateStr,
         senderActorId,
         assignedDriver.admin_id,
-        `Delivery Assigned: Order #${acceptedOrder.order_id} (${humanDeliveryStr}) — ${finalAddress || "See order details"}.`
+        delivDriverAlertText
       );
     }
 
@@ -7060,6 +7330,17 @@ router.post("/delivery-requests/:id/accept", auth, async (req, res) => {
       delivery_request_id: reqId,
       delivery_man_id: assignedDriver ? assignedDriver.id : null,
       is_delivery_request_accepted: true,
+      ...(assignedDriver && assignedDriver.admin_id
+        ? {
+            is_driver_assignment_alert: true,
+            driver_admin_id: Number(assignedDriver.admin_id),
+            driver_id: Number(assignedDriver.id),
+            assignment_leg: "delivery",
+            notification_text: delivDriverAlertText,
+            target_url: `/order/view/${acceptedOrder.id}`,
+            date: todayDateStr,
+          }
+        : {}),
     });
 
     const openwaCfg = await resolveOpenWaConfig(storeObj || acceptedOrder.store_id, masterObj);

@@ -1081,9 +1081,9 @@ router.post("/direct-add", auth, async (req, res) => {
         await mySqlQury(
           `UPDATE tbl_order
            SET sub_total = ROUND(sub_total + ?, 2),
-               tax_amount = ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (COALESCE(tax, 0) / 100), 2),
-               gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount, 2),
-               balance_amount = ROUND(gross_total - paid_amount, 2),
+               tax_amount = ROUND(GREATEST(0, sub_total + addon_price - coupon_discount) * (COALESCE(tax, 0) / 100), 2),
+               gross_total = ROUND(GREATEST(0, sub_total + tax_amount + addon_price - coupon_discount - extra_discount), 2),
+               balance_amount = ROUND(GREATEST(0, gross_total - paid_amount), 2),
                master_comission = ROUND((gross_total * ?) / 100, 2)
            WHERE id = ?`,
           [priceDelta, shopCommission, editOrderId]
@@ -1118,9 +1118,9 @@ router.post("/direct-add", auth, async (req, res) => {
            SET service_list = ?,
                job_type_id = COALESCE(NULLIF(job_type_id, 0), ?),
                sub_total = ROUND(sub_total + ?, 2),
-               tax_amount = ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (COALESCE(tax, 0) / 100), 2),
-               gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount, 2),
-               balance_amount = ROUND(gross_total - paid_amount, 2),
+               tax_amount = ROUND(GREATEST(0, sub_total + addon_price - coupon_discount) * (COALESCE(tax, 0) / 100), 2),
+               gross_total = ROUND(GREATEST(0, sub_total + tax_amount + addon_price - coupon_discount - extra_discount), 2),
+               balance_amount = ROUND(GREATEST(0, gross_total - paid_amount), 2),
                master_comission = ROUND((gross_total * ?) / 100, 2)
            WHERE id = ?`,
           [updatedListStr, jobTypeId, priceDelta, shopCommission, editOrderId]

@@ -92,11 +92,15 @@ const access = async (user, options = {}) => {
           submitted_pickup_count: 0,
           submitted_delivery_count: 0,
           pending_customer_count: 0,
+          isDriver: false,
+          driverProfile: null,
+          driver_pending_pickup_count: 0,
+          driver_pending_delivery_count: 0,
         };
       }
     } else {
-      // Wave 1: Fetch staff_roll, main_roll, admin+store profile, and cached masterShop in parallel
-      const [staffRollRows, mainRollRows, adminRows, cachedMaster] = await Promise.all([
+      // Wave 1: Fetch staff_roll, main_roll, admin+store profile, cached masterShop, and linked driver profile in parallel
+      const [staffRollRows, mainRollRows, adminRows, cachedMaster, linkedDriverRows] = await Promise.all([
         mySqlQury(
           `SELECT sr.*, r.rollType, r.roll AS roll_name
            FROM tbl_staff_roll sr
@@ -124,6 +128,15 @@ const access = async (user, options = {}) => {
           [id]
         ),
         getMasterShop(),
+        mySqlQury(
+          `SELECT id, store_id, admin_id, full_name, mobile_number, whatsapp_number, email,
+                  zipcode, service_zipcodes, vehicle_type, vehicle_number, vehicle_model,
+                  availability_status, profile_photo, status
+           FROM tbl_delivery_men
+           WHERE admin_id = ? AND delet_flage = 0 AND status = 1
+           LIMIT 1`,
+          [id]
+        ).catch(() => []),
       ]);
 
       topbardata = adminRows;
@@ -165,6 +178,14 @@ const access = async (user, options = {}) => {
         logas = "store";
         mutibranch = false;
       }
+
+      const rawDriverRow = linkedDriverRows && linkedDriverRows[0] ? linkedDriverRows[0] : null;
+      const dmPermStr = String(rolldetail.delivery_men || "");
+      const hasManagerDispatchPerm = Boolean(
+        logas === "master" || isstore || dmPermStr.includes("write") || dmPermStr.includes("edit")
+      );
+      var isDriver = Boolean(rawDriverRow && !hasManagerDispatchPerm);
+      var driverProfile = isDriver ? rawDriverRow : null;
     }
 
     const symbol = masterShop ? masterShop.currency_symbol : "$";
@@ -175,80 +196,109 @@ const access = async (user, options = {}) => {
     let submitted_pickup_count = 0;
     let submitted_delivery_count = 0;
     let pending_customer_count = 0;
+    let driver_pending_pickup_count = 0;
+    let driver_pending_delivery_count = 0;
 
     // Wave 2: Run notification list + sidebar badge counts in parallel (skipped in lightweight mode)
     if (!lightweight && topbardata[0]) {
-      const notifPromise =
-        logas === "master"
-          ? mySqlQury(
-              `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
-               FROM tbl_notification
-               LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
-               WHERE COALESCE(tbl_notification.notification, '') NOT LIKE 'Your %'
-               ORDER BY tbl_notification.id DESC LIMIT 5`
-            )
-          : logas === "store"
-          ? mySqlQury(
-              `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
-               FROM tbl_notification
-               LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
-               WHERE tbl_notification.received = ?
-               ORDER BY tbl_notification.id DESC LIMIT 5`,
-              [String(topbardata[0].store_ID || "")]
-            )
-          : mySqlQury(
-              `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
-               FROM tbl_notification
-               LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
-               WHERE tbl_notification.received = ?
-               ORDER BY tbl_notification.id DESC LIMIT 5`,
-              [String(topbardata[0].id)]
-            );
+      const notifPromise = isDriver
+        ? mySqlQury(
+            `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
+             FROM tbl_notification
+             LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
+             WHERE tbl_notification.received = ?
+             ORDER BY tbl_notification.id DESC LIMIT 5`,
+            [String(topbardata[0].id)]
+          )
+        : logas === "master"
+        ? mySqlQury(
+            `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
+             FROM tbl_notification
+             LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
+             WHERE COALESCE(tbl_notification.notification, '') NOT LIKE 'Your %'
+             ORDER BY tbl_notification.id DESC LIMIT 5`
+          )
+        : logas === "store"
+        ? mySqlQury(
+            `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
+             FROM tbl_notification
+             LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
+             WHERE tbl_notification.received = ?
+             ORDER BY tbl_notification.id DESC LIMIT 5`,
+            [String(topbardata[0].store_ID || "")]
+          )
+        : mySqlQury(
+            `SELECT tbl_notification.*, tbl_order.id AS order_primary_id
+             FROM tbl_notification
+             LEFT JOIN tbl_order ON tbl_notification.invoice = tbl_order.order_id
+             WHERE tbl_notification.received = ?
+             ORDER BY tbl_notification.id DESC LIMIT 5`,
+            [String(topbardata[0].id)]
+          );
 
-      const isMasterGlobal =
-        logas === "master" && (mutibranch || !topbardata[0].store_ID || String(topbardata[0].store_ID) === "0");
-
-      if (isMasterGlobal) {
-        const [notifRows, cntRows, delivCntRows, custCntRows] = await Promise.all([
+      if (isDriver && driverProfile) {
+        const drvId = Number(driverProfile.id);
+        const drvStoreId = Number(driverProfile.store_id || topbardata[0].store_ID || 0);
+        const [notifRows, drvCounts] = await Promise.all([
           notifPromise,
-          mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9`),
-          mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted'`).catch(() => [{ cnt: 0 }]),
           mySqlQury(
-            `SELECT COUNT(*) AS cnt
-             FROM tbl_customer
-             WHERE delet_flage = 0
-               AND approved = 0
-               AND name != 'Walk in customer'
-               AND (username != '' OR number != '' OR email != '')`
-          ),
+            `SELECT
+               SUM(CASE WHEN pickup_man_id = ? AND COALESCE(is_picked_up, '0') != '1' AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9) THEN 1 ELSE 0 END) AS pending_pickups,
+               SUM(CASE WHEN delivery_man_id = ? AND COALESCE(is_delivered, '0') != '1' AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9) THEN 1 ELSE 0 END) AS pending_deliveries
+             FROM tbl_order
+             WHERE store_id = ? AND (pickup_man_id = ? OR delivery_man_id = ?)`,
+            [drvId, drvId, drvStoreId, drvId, drvId]
+          ).catch(() => [{ pending_pickups: 0, pending_deliveries: 0 }]),
         ]);
         notification_data = notifRows;
-        submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
-        submitted_delivery_count = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
-        pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
-      } else if (logas !== "custmor" && topbardata[0].store_ID) {
-        const safeStoreId = String(topbardata[0].store_ID).trim();
-        const [notifRows, cntRows, delivCntRows, custCntRows] = await Promise.all([
-          notifPromise,
-          mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9 AND store_id = ?`, [safeStoreId]),
-          mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted' AND store_id = ?`, [safeStoreId]).catch(() => [{ cnt: 0 }]),
-          mySqlQury(
-            `SELECT COUNT(*) AS cnt
-             FROM tbl_customer
-             WHERE delet_flage = 0
-               AND approved = 0
-               AND (store_ID = ? OR store_ID IS NULL OR TRIM(store_ID) = '' OR TRIM(store_ID) = '0')
-               AND name != 'Walk in customer'
-               AND (username != '' OR number != '' OR email != '')`,
-            [safeStoreId]
-          ),
-        ]);
-        notification_data = notifRows;
-        submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
-        submitted_delivery_count = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
-        pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
+        driver_pending_pickup_count = drvCounts && drvCounts[0] ? Number(drvCounts[0].pending_pickups || 0) : 0;
+        driver_pending_delivery_count = drvCounts && drvCounts[0] ? Number(drvCounts[0].pending_deliveries || 0) : 0;
       } else {
-        notification_data = await notifPromise;
+        const isMasterGlobal =
+          logas === "master" && (mutibranch || !topbardata[0].store_ID || String(topbardata[0].store_ID) === "0");
+
+        if (isMasterGlobal) {
+          const [notifRows, cntRows, delivCntRows, custCntRows] = await Promise.all([
+            notifPromise,
+            mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9`),
+            mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted'`).catch(() => [{ cnt: 0 }]),
+            mySqlQury(
+              `SELECT COUNT(*) AS cnt
+               FROM tbl_customer
+               WHERE delet_flage = 0
+                 AND approved = 0
+                 AND name != 'Walk in customer'
+                 AND (username != '' OR number != '' OR email != '')`
+            ),
+          ]);
+          notification_data = notifRows;
+          submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+          submitted_delivery_count = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
+          pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
+        } else if (logas !== "custmor" && topbardata[0].store_ID) {
+          const safeStoreId = String(topbardata[0].store_ID).trim();
+          const [notifRows, cntRows, delivCntRows, custCntRows] = await Promise.all([
+            notifPromise,
+            mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_order WHERE order_status = 9 AND store_id = ?`, [safeStoreId]),
+            mySqlQury(`SELECT COUNT(*) AS cnt FROM tbl_delivery_requests WHERE status = 'submitted' AND store_id = ?`, [safeStoreId]).catch(() => [{ cnt: 0 }]),
+            mySqlQury(
+              `SELECT COUNT(*) AS cnt
+               FROM tbl_customer
+               WHERE delet_flage = 0
+                 AND approved = 0
+                 AND (store_ID = ? OR store_ID IS NULL OR TRIM(store_ID) = '' OR TRIM(store_ID) = '0')
+                 AND name != 'Walk in customer'
+                 AND (username != '' OR number != '' OR email != '')`,
+              [safeStoreId]
+            ),
+          ]);
+          notification_data = notifRows;
+          submitted_pickup_count = cntRows && cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+          submitted_delivery_count = delivCntRows && delivCntRows[0] ? Number(delivCntRows[0].cnt || 0) : 0;
+          pending_customer_count = custCntRows && custCntRows[0] ? Number(custCntRows[0].cnt || 0) : 0;
+        } else {
+          notification_data = await notifPromise;
+        }
       }
     }
 
@@ -258,6 +308,8 @@ const access = async (user, options = {}) => {
       roll: rolldetail,
       topbardata: topbardata[0],
       isstore,
+      isDriver: Boolean(typeof isDriver !== "undefined" && isDriver),
+      driverProfile: typeof driverProfile !== "undefined" ? driverProfile : null,
       symbol,
       plac,
       thousands_separator,
@@ -266,6 +318,8 @@ const access = async (user, options = {}) => {
       submitted_pickup_count,
       submitted_delivery_count,
       pending_customer_count,
+      driver_pending_pickup_count,
+      driver_pending_delivery_count,
     };
   } catch (error) {
     console.log(error);

@@ -506,6 +506,11 @@ router.get("/assign", auth, async (req, res) => {
       return res.redirect(req.get("Referrer") || "/index");
     }
 
+    if (scope.isDriverSelfView) {
+      const targetTab = req.query.tab ? `?tab=${encodeURIComponent(String(req.query.tab))}` : "";
+      return res.redirect(`/driver/orders${targetTab}`);
+    }
+
     const driverStoreCond = !scope.isMultiBranch && scope.scopedStoreId ? " AND dm.store_id = ?" : "";
     const driverParams = !scope.isMultiBranch && scope.scopedStoreId ? [scope.scopedStoreId] : [];
 
@@ -1062,6 +1067,16 @@ router.post("/assign/order/:orderId", auth, async (req, res) => {
       txConn.release();
     }
 
+    let driverNotif = null;
+    const staffName = scope.accessdata?.topbardata?.name || "Staff";
+    const scheduleDisplay = isPickup
+      ? (order.pickup_date ? formatPickupDateWithWindow(order.pickup_date, order.pickup_time_window) : "Scheduled Pick-up")
+      : (order.delivery_date ? formatDeliveryDateWithWindow(order.delivery_date, order.delivery_time_window) : "Scheduled Delivery");
+
+    const assignNotifText = targetDriver
+      ? `${isPickup ? "Pick-up" : "Delivery"} Assigned: Order #${order.order_id} (${scheduleDisplay}) — ${effectiveAddress || "See order details"}.`
+      : "";
+
     broadcastCalendarChange({
       action: "order_updated",
       order_id: order.id,
@@ -1070,13 +1085,18 @@ router.post("/assign/order/:orderId", auth, async (req, res) => {
       ...(isPickup
         ? { pickup_man_id: targetDriver ? Number(targetDriver.id) : null }
         : { delivery_man_id: targetDriver ? Number(targetDriver.id) : null }),
+      ...(targetDriver && targetDriver.admin_id
+        ? {
+            is_driver_assignment_alert: true,
+            driver_admin_id: Number(targetDriver.admin_id),
+            driver_id: Number(targetDriver.id),
+            assignment_leg: leg,
+            notification_text: assignNotifText,
+            target_url: `/order/view/${order.id}`,
+            date: extractLocalDateIso(new Date()),
+          }
+        : {}),
     });
-
-    let driverNotif = null;
-    const staffName = scope.accessdata?.topbardata?.name || "Staff";
-    const scheduleDisplay = isPickup
-      ? (order.pickup_date ? formatPickupDateWithWindow(order.pickup_date, order.pickup_time_window) : "Scheduled Pick-up")
-      : (order.delivery_date ? formatDeliveryDateWithWindow(order.delivery_date, order.delivery_time_window) : "Scheduled Delivery");
 
     if (targetDriver) {
       if (targetDriver.admin_id) {
@@ -1084,7 +1104,7 @@ router.post("/assign/order/:orderId", auth, async (req, res) => {
           order.order_id,
           scope.userId,
           targetDriver.admin_id,
-          `${isPickup ? "Pick-up" : "Delivery"} Assigned: Order #${order.order_id} (${scheduleDisplay}) — ${effectiveAddress || "See order details"}.`
+          assignNotifText
         );
       }
       if (notifyDriver) {
@@ -1279,19 +1299,31 @@ router.post("/assign/bulk", auth, async (req, res) => {
 
     const staffName = scope.accessdata?.topbardata?.name || "Staff";
     for (const o of eligible) {
+      const bulkNotifText = `${isPickup ? "Pick-up" : "Delivery"} Assigned: Order #${o.order_id} assigned to your route by ${staffName}.`;
       broadcastCalendarChange({
         action: "order_updated",
         order_id: o.id,
         order_code: o.order_id,
         store_id: o.store_id,
         ...(isPickup ? { pickup_man_id: Number(driver.id) } : { delivery_man_id: Number(driver.id) }),
+        ...(driver.admin_id
+          ? {
+              is_driver_assignment_alert: true,
+              driver_admin_id: Number(driver.admin_id),
+              driver_id: Number(driver.id),
+              assignment_leg: leg,
+              notification_text: bulkNotifText,
+              target_url: `/order/view/${o.id}`,
+              date: extractLocalDateIso(new Date()),
+            }
+          : {}),
       });
       if (driver.admin_id) {
         await recordDispatchNotification(
           o.order_id,
           scope.userId,
           driver.admin_id,
-          `${isPickup ? "Pick-up" : "Delivery"} Assigned: Order #${o.order_id} assigned to your route by ${staffName}.`
+          bulkNotifText
         );
       }
       if (notifyDriver) {
@@ -1501,19 +1533,31 @@ router.post("/assign/auto-match", auth, async (req, res) => {
     }
 
     for (const item of assigned) {
+      const autoNotifText = `${isPickup ? "Pick-up" : "Delivery"} Auto-Assigned (ZIP ${item.zipcode}): Order #${item.orderCode} added to your route.`;
       broadcastCalendarChange({
         action: "order_updated",
         order_id: item.orderId,
         order_code: item.orderCode,
         store_id: item.order.store_id,
         ...(isPickup ? { pickup_man_id: item.driverId } : { delivery_man_id: item.driverId }),
+        ...(item.driver.admin_id
+          ? {
+              is_driver_assignment_alert: true,
+              driver_admin_id: Number(item.driver.admin_id),
+              driver_id: Number(item.driverId),
+              assignment_leg: leg,
+              notification_text: autoNotifText,
+              target_url: `/order/view/${item.orderId}`,
+              date: extractLocalDateIso(new Date()),
+            }
+          : {}),
       });
       if (item.driver.admin_id) {
         await recordDispatchNotification(
           item.orderCode,
           scope.userId,
           item.driver.admin_id,
-          `${isPickup ? "Pick-up" : "Delivery"} Auto-Assigned (ZIP ${item.zipcode}): Order #${item.orderCode} added to your route.`
+          autoNotifText
         );
       }
       if (notifyDrivers) {

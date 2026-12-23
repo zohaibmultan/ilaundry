@@ -29,6 +29,7 @@ const {
   findActiveCustomerByPhone,
   findActiveAdminPhoneOrUsernameConflict,
 } = require("../middelwer/customerPhoneHelper");
+const { loadDriverDashboardData } = require("./driver");
 
 router.get("/", async (req, res) => {
   try {
@@ -402,6 +403,15 @@ router.post("/reset-password", async (req, res) => {
       `UPDATE ${table} SET password='${hashedPassword}', reset_token=NULL, reset_token_expires=NULL WHERE id=${user[0].id}`,
     );
 
+    if (table === "tbl_admin") {
+      await mySqlQury(
+        "UPDATE tbl_delivery_men SET password = ? WHERE admin_id = ? AND delet_flage = 0",
+        [hashedPassword, Number(user[0].id)]
+      ).catch((dmSyncErr) => {
+        console.warn("Warning: failed to sync tbl_delivery_men password on reset:", dmSyncErr.message);
+      });
+    }
+
     req.flash(
       "success",
       "Password updated successfully! You can now sign in with your new password.",
@@ -458,6 +468,17 @@ router.post("/login", async (req, res) => {
       if (data.length > 0 && data[0].approved == "0") {
         req.flash("error", `${data[0].name} is not approved`);
         return res.redirect(req.get("Referrer") || "/");
+      }
+
+      if (data.length > 0 && String(data[0].is_staff) !== "0") {
+        const linkedDm = await mySqlQury(
+          "SELECT id, status, delet_flage FROM tbl_delivery_men WHERE admin_id = ? ORDER BY delet_flage ASC, id DESC LIMIT 1",
+          [data[0].id]
+        ).catch(() => []);
+        if (linkedDm && linkedDm[0] && (Number(linkedDm[0].delet_flage) === 1 || Number(linkedDm[0].status) !== 1)) {
+          req.flash("error", "Your driver account is inactive. Please contact the store administrator.");
+          return res.redirect(req.get("Referrer") || "/");
+        }
       }
 
       if (data.length > 0) {
@@ -1216,6 +1237,23 @@ router.get("/index", auth, async (req, res) => {
         defaultPickupDate: extractLocalDateIso(defaultDateObj),
         defaultPickupTime,
         minPickupDate: extractLocalDateIso(now),
+        language: req.language_data,
+        language_name: req.language_name,
+      });
+    }
+
+    // Dedicated Driver Portal Dashboard for logged-in Route Drivers
+    if (accessdata && accessdata.isDriver && accessdata.driverProfile) {
+      const driverDash = await loadDriverDashboardData(accessdata.driverProfile, accessdata);
+      return res.render("driver_dashboard", {
+        accessdata,
+        driverProfile: accessdata.driverProfile,
+        driverStore: driverDash.driverStore,
+        availabilityMeta: driverDash.availabilityMeta,
+        kpis: driverDash.kpis,
+        assignedPickups: driverDash.assignedPickups,
+        assignedDeliveries: driverDash.assignedDeliveries,
+        recentNotifications: driverDash.recentNotifications,
         language: req.language_data,
         language_name: req.language_name,
       });
@@ -2076,6 +2114,28 @@ router.post("/updatestaff", auth, upload.single("image"), async (req, res) => {
     if (data == -1) {
       req.flash("error", "Action failed, please check input and try again");
       return res.redirect("back");
+    }
+
+    // Keep linked Driver Setup record (tbl_delivery_men) synchronized when driver updates own profile
+    try {
+      const dmSets = ["full_name = ?", "mobile_number = ?", "email = ?", "password = ?"];
+      const dmParams = [
+        String(name || "").trim(),
+        String(number || "").trim(),
+        String(email || "").trim() || null,
+        hashpass,
+      ];
+      if (req.file && req.file.filename) {
+        dmSets.push("profile_photo = ?");
+        dmParams.push(req.file.filename);
+      }
+      dmParams.push(Number(id) || 0);
+      await mySqlQury(
+        `UPDATE tbl_delivery_men SET ${dmSets.join(", ")} WHERE admin_id = ? AND delet_flage = 0`,
+        dmParams
+      );
+    } catch (dmSyncErr) {
+      console.warn("Warning: failed to sync tbl_delivery_men on profile update:", dmSyncErr.message);
     }
 
     req.flash("success", "Profile Details Updated Successfully!");

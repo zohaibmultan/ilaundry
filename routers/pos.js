@@ -756,36 +756,78 @@ router.post("/addservicelist", auth, async (req, res) => {
 router.post("/editservicelist", auth, async (req, res) => {
   try {
     const { id, roll, store, loginas } = req.user;
+    const accessdata = await access(req.user);
+    if (!requireStaffOrAdmin(req, res, accessdata, { json: true })) return;
 
-    const serviceid = req.body.serviceid.split(",")[0];
-    const rawServiceName = req.body.serviceid.split(",")[1] || "";
-    const serviceimage = req.body.serviceid.split(",")[2] || "";
-    let servicePieces = parseInt(req.body.serviceid.split(",")[3]);
+    const scope = await resolveUserStoreScope(req.user, accessdata);
+    if (!canEditOrders(accessdata, scope)) {
+      return res.status(403).json({
+        success: false,
+        message: "You do not have permission to edit orders.",
+      });
+    }
+
+    const orderId = parseInt(req.body.order_id, 10);
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const old_order_date = await mySqlQury(
+      "SELECT * FROM tbl_order WHERE id = ? LIMIT 1",
+      [orderId],
+    );
+    if (!old_order_date || old_order_date.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found." });
+    }
+
+    if (!assertOrderStoreAccess(old_order_date[0], scope)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify orders from another store.",
+      });
+    }
+
+    const editLock = checkOrderFinancialEditable(old_order_date[0], scope);
+    if (!editLock.allowed) {
+      return res.status(403).json({ success: false, message: editLock.message });
+    }
+
+    const svcParts = String(req.body.serviceid || "").split(",");
+    const typeParts = String(req.body.servicetype || "").split(",");
+    const serviceid = parseInt(svcParts[0], 10);
+    const rawServiceName = svcParts[1] || "";
+    const serviceimage = svcParts[2] || "";
+    let servicePieces = parseInt(svcParts[3], 10);
+    if (!Number.isInteger(serviceid) || serviceid <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid service item." });
+    }
     if (!servicePieces || isNaN(servicePieces) || servicePieces < 1) {
-      const svc = await DataFind(
-        `SELECT no_of_items FROM tbl_services WHERE id = ${parseInt(serviceid) || 0}`,
+      const svc = await mySqlQury(
+        "SELECT no_of_items FROM tbl_services WHERE id = ? LIMIT 1",
+        [serviceid],
       );
       servicePieces =
         svc && svc.length > 0 && svc[0].no_of_items
-          ? parseInt(svc[0].no_of_items)
+          ? parseInt(svc[0].no_of_items, 10)
           : 1;
     }
 
-    const servicetypeid = req.body.servicetype.split(",")[0];
-    const servicetypeprice = req.body.servicetype.split(",")[1];
-    const rawServiceTypeName = req.body.servicetype.split(",")[2] || "";
+    const servicetypeid = parseInt(typeParts[0], 10);
+    const servicetypeprice = parseNonNegativeNumber(typeParts[1]);
+    const rawServiceTypeName = typeParts[2] || "";
+    if (!Number.isInteger(servicetypeid) || servicetypeid <= 0 || servicetypeprice === null) {
+      return res.status(400).json({ success: false, message: "Invalid service type or price." });
+    }
+    const cleanPrice = roundMoney(servicetypeprice);
 
     const safeServiceName = rawServiceName.replace(/'/g, "''");
     const safeServiceTypeName = rawServiceTypeName.replace(/'/g, "''");
-
-    const old_order_date = await DataFind(
-      `SELECT * FROM tbl_order WHERE id = '${req.body.order_id}'`,
-    );
+    const safeServiceImage = serviceimage.replace(/'/g, "''");
 
     const servicelist = await DataInsert(
       `tbl_cart_servicelist`,
       `service_id,service_type_id,service_type_price,original_rate,item_value,service_quntity,service_color,service_name,service_type_name,service_img,no_of_items,garment_pattern`,
-      `${serviceid},${servicetypeid},${servicetypeprice},${servicetypeprice},0,1,'#000000','${safeServiceName}','${safeServiceTypeName}','${serviceimage}',${servicePieces},'Solid'`,
+      `${serviceid},${servicetypeid},${cleanPrice},${cleanPrice},0,1,'#000000','${safeServiceName}','${safeServiceTypeName}','${safeServiceImage}',${servicePieces},'Solid'`,
       req.hostname,
       req.protocol,
     );
@@ -795,26 +837,17 @@ router.post("/editservicelist", auth, async (req, res) => {
       return res.status(500).json({ success: false, message: process.env.dataerror || "Database operation failed" });
     }
 
-    const store_data = await DataFind(
-      `SELECT * FROM tbl_store WHERE id = '${old_order_date[0].store_id}'`,
+    const store_data = await mySqlQury(
+      "SELECT * FROM tbl_store WHERE id = ? LIMIT 1",
+      [old_order_date[0].store_id],
     );
-    // await DataFind(
-    //   "UPDATE tbl_order SET service_list = CONCAT(service_list,'," +
-    //     servicelist.insertId +
-    //     "'),sub_total= ROUND(sub_total + " +
-    //     servicetypeprice +
-    //     ",2), tax_amount =ROUND((sub_total + addon_price - coupon_discount) * (tax/ 100),2), gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount,2), balance_amount = ROUND(gross_total - paid_amount,2), master_comission = ROUND((gross_total * '" +
-    //     store_data[0].shop_commission +
-    //     "') / 100,2) WHERE id = '" +
-    //     old_order_date[0].id +
-    //     "'"
-    // );
+    const shopCommission = store_data && store_data[0] ? Number(store_data[0].shop_commission) || 0 : 0;
 
     let currentList = (old_order_date[0].service_list || "")
       .toString()
       .split(",")
       .map((s) => s.trim())
-      .filter(Boolean);
+      .filter((s) => s && s !== "0");
     currentList.push(servicelist.insertId.toString());
     const updatedListStr = currentList.join(",");
 
@@ -822,11 +855,11 @@ router.post("/editservicelist", auth, async (req, res) => {
       `tbl_order`,
       `
     service_list = '${updatedListStr}',
-    sub_total = ROUND(sub_total + ${servicetypeprice}, 2),
-    tax_amount = ROUND((sub_total + addon_price - coupon_discount) * (tax / 100), 2),
-    gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount, 2),
-    balance_amount = ROUND(gross_total - paid_amount, 2),
-    master_comission = ROUND((gross_total * ${store_data[0].shop_commission}) / 100, 2)
+    sub_total = ROUND(sub_total + ${cleanPrice}, 2),
+    tax_amount = ROUND(GREATEST(0, sub_total + addon_price - coupon_discount) * (COALESCE(tax, 0) / 100), 2),
+    gross_total = ROUND(GREATEST(0, sub_total + tax_amount + addon_price - coupon_discount - extra_discount), 2),
+    balance_amount = ROUND(GREATEST(0, gross_total - paid_amount), 2),
+    master_comission = ROUND((gross_total * ${shopCommission}) / 100, 2)
   `,
       `id='${old_order_date[0].id}'`,
       req.hostname,
@@ -838,12 +871,10 @@ router.post("/editservicelist", auth, async (req, res) => {
       return res.status(500).json({ success: false, message: process.env.dataerror || "Database operation failed" });
     }
 
-    // const cartupdate = await DataFind("UPDATE tbl_cart SET service_list_id=CONCAT(service_list_id,',"+servicelist.insertId+"'),sub_total= ROUND(sub_total + "+servicetypeprice+",2), tax_amount =ROUND((sub_total + addon_price - coupon_discount - extra_discount) * (tax/ 100),2), gross_total = ROUND(sub_total + tax_amount + addon_price - coupon_discount - extra_discount,2), balance = ROUND(gross_total - paid_amount,2)  WHERE created_by='"+loginas+','+id+"'");
-
-    const order_date = await DataFind(
-      `SELECT * FROM tbl_order WHERE id = '${req.body.order_id}'`,
+    const order_date = await mySqlQury(
+      "SELECT * FROM tbl_order WHERE id = ? LIMIT 1",
+      [orderId],
     );
-    // var cart = await DataFind(" SELECT * FROM tbl_cart WHERE created_by='"+loginas+','+id+"'");
     var cartservice = await DataFind(
       "SELECT * from tbl_cart_servicelist WHERE find_in_set(tbl_cart_servicelist.id,'" +
         order_date[0].service_list +
@@ -6919,12 +6950,13 @@ router.get("/notification", auth, async (req, res) => {
 
     const hasOrderRead = Boolean(
       accessdata.logas === "master" ||
+      accessdata.isDriver === true ||
       (accessdata.roll?.orders && accessdata.roll.orders.includes("read"))
     );
 
     if (!hasOrderRead) {
       req.flash("error", "You do not have permission to access notifications.");
-      return res.redirect(accessdata.topbardata?.is_staff ? "/staff/dashboard" : "/");
+      return res.redirect(accessdata.topbardata?.is_staff ? "/index" : "/");
     }
 
     res.render("notification", {
@@ -6956,6 +6988,7 @@ router.get("/notification/data", auth, async (req, res) => {
     const accessdata = await access(req.user);
     const hasOrderRead = Boolean(
       accessdata.logas === "master" ||
+      accessdata.isDriver === true ||
       (accessdata.roll?.orders && accessdata.roll.orders.includes("read"))
     );
 
@@ -6969,7 +7002,11 @@ router.get("/notification/data", auth, async (req, res) => {
     }
 
     let scopeConditions = [];
-    if (accessdata.logas == "master") {
+    if (accessdata.isDriver === true) {
+      scopeConditions.push(
+        `tbl_notification.received = '${accessdata.topbardata.id}'`,
+      );
+    } else if (accessdata.logas == "master") {
       // master admin sees all store notifications
     } else if (accessdata.logas == "store") {
       scopeConditions.push(

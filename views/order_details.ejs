@@ -18,10 +18,18 @@
       <%
                     const isCustomer = (accessdata?.logas === 'custmor' || (accessdata?.roll && accessdata.roll.rollType === 'customer'));
                     const isMaster = (accessdata?.logas === 'master' || (accessdata?.roll && accessdata.roll.rollType === 'master'));
-                    const canEditOrder = !isCustomer && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('edit')));
-                    const canDeleteOrder = !isCustomer && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('delete')));
-                    const canManageRacks = !isCustomer && (isMaster || canEditOrder || Boolean(accessdata?.roll?.racks && accessdata.roll.racks.includes('edit')));
-                    const canCollectPayment = !isCustomer && (isMaster || Boolean(accessdata?.roll?.order_payment_collect && accessdata.roll.order_payment_collect.includes('write')));
+                    const isDriverMode = Boolean((typeof isDriverView !== 'undefined' && isDriverView) || accessdata?.isDriver);
+                    const allowDriverPickupToggle = Boolean(isDriverMode && typeof canDriverTogglePickup !== 'undefined' && canDriverTogglePickup);
+                    const allowDriverDeliveryToggle = Boolean(isDriverMode && typeof canDriverToggleDelivery !== 'undefined' && canDriverToggleDelivery);
+                    const canEditOrder = !isCustomer && !isDriverMode && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('edit')));
+                    const canDeleteOrder = !isCustomer && !isDriverMode && (isMaster || (accessdata?.roll?.orders && accessdata.roll.orders.includes('delete')));
+                    const canManageRacks = !isCustomer && !isDriverMode && (isMaster || canEditOrder || Boolean(accessdata?.roll?.racks && accessdata.roll.racks.includes('edit')));
+                    const canCollectPayment = !isCustomer && !isDriverMode && (isMaster || Boolean(accessdata?.roll?.order_payment_collect && accessdata.roll.order_payment_collect.includes('write')));
+                    const safePickupMapsUrl = (typeof pickupMapsUrl !== 'undefined' && pickupMapsUrl) ? pickupMapsUrl : '';
+                    const safeDeliveryMapsUrl = (typeof deliveryMapsUrl !== 'undefined' && deliveryMapsUrl) ? deliveryMapsUrl : '';
+                    const safeCustomerMapsUrl = (typeof customerMapsUrl !== 'undefined' && customerMapsUrl) ? customerMapsUrl : '';
+                    const safePickedUpByName = (typeof pickedUpByName !== 'undefined' && pickedUpByName) ? pickedUpByName : '';
+                    const safeDeliveredByName = (typeof deliveredByName !== 'undefined' && deliveredByName) ? deliveredByName : '';
 
                     const getColorHex = (name) => {
                       if (!name) return '#000000';
@@ -133,12 +141,12 @@
                     <%= language.Order_Status %> :
                   </div>
                   <div class="btn-group m-2 position-relative z-3" role="group">
-                    <button type="button" class="btn btn-primary btn-xs <%= (accessdata.logas != 'custmor' && accessdata.roll.orders.includes('edit')) ? 'dropdown-toggle' : '' %>" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" <%=(accessdata.logas !='custmor' &&
+                    <button type="button" class="btn btn-primary btn-xs <%= (!isDriverMode && accessdata.logas != 'custmor' && accessdata.roll.orders.includes('edit')) ? 'dropdown-toggle' : '' %>" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" <%=(!isDriverMode && accessdata.logas !='custmor' &&
                                                 accessdata.roll.orders.includes('edit')) ? '' : 'disabled' %>>
                       <%= order.status %>
                     </button>
 
-                    <% if (accessdata.logas !='custmor' &&
+                    <% if (!isDriverMode && accessdata.logas !='custmor' &&
                                                 accessdata.roll.orders.includes('edit')) { %>
                     <% const safeHasAnyDeposit = Boolean((typeof hasAnyDeposit !== 'undefined' && hasAnyDeposit) || Number(order.paid_amount || 0) > 0.009); %>
                     <ul class="dropdown-menu shadow-lg border-0" style="z-index: 1060;">
@@ -279,9 +287,16 @@
                         <%= order.pickup_address.trim() %>
                       </div>
                       <% } %>
+                      <% if (hasPickup && safePickupMapsUrl) { %>
+                      <div class="mb-2">
+                        <a href="<%= safePickupMapsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold">
+                          <i class="fas fa-directions me-1"></i>Open in Google Maps
+                        </a>
+                      </div>
+                      <% } %>
                       <div class="text-muted small mb-2" id="details_pickup_time">
                         <% if (hasPickup) { %>
-                        <%= (String(order.is_picked_up) === '1') ? ((order.picked_up_at ? ('Picked up on ' + formatNiceDateTime(order.picked_up_at)) : 'Picked Up')) : 'Pending Route Pick-up' %>
+                        <%= (String(order.is_picked_up) === '1') ? ((order.picked_up_at ? ('Picked up on ' + formatNiceDateTime(order.picked_up_at)) : 'Picked Up') + (safePickedUpByName ? (' by ' + safePickedUpByName) : '')) : 'Pending Route Pick-up' %>
                         <% } else { %>
                         Customer brought garments to counter
                         <% } %>
@@ -289,7 +304,7 @@
 
                       <%
                         const odPickupDriver = (typeof assignedPickupDriver !== 'undefined' && assignedPickupDriver) ? assignedPickupDriver : null;
-                        const odCanManagePickupDispatch = Boolean(accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.pickup_requests?.includes('edit') || accessdata?.roll?.delivery_men?.includes('edit') || accessdata?.isstore === true));
+                        const odCanManagePickupDispatch = Boolean(!isDriverMode && accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.pickup_requests?.includes('edit') || accessdata?.roll?.delivery_men?.includes('edit') || accessdata?.isstore === true));
                       %>
                       <% if (hasPickup) { %>
                       <div class="mb-2 pt-2 border-top">
@@ -326,10 +341,10 @@
                       </div>
                       <% } %>
 
-                      <% if (hasPickup && canEditOrder) { %>
+                      <% if (hasPickup && (canEditOrder || allowDriverPickupToggle)) { %>
                       <div class="pt-2 border-top mt-2">
                         <div class="form-check form-switch mb-0">
-                          <input class="form-check-input" type="checkbox" role="switch" id="details_pickup_toggle" style="cursor: pointer;" <%= (String(order.is_picked_up) === '1') ? 'checked' : '' %>>
+                          <input class="form-check-input" type="checkbox" role="switch" id="details_pickup_toggle" style="cursor: pointer;" <%= (String(order.is_picked_up) === '1') ? 'checked' : '' %> <%= (isDriverMode && String(order.is_picked_up) === '1') ? 'disabled' : '' %>>
                           <label class="form-check-label fw-bold text-dark small" for="details_pickup_toggle" style="cursor: pointer;">
                             <%= language.Mark_Picked_Up || 'Picked Up from Customer' %>
                           </label>
@@ -389,9 +404,16 @@
                         <%= order.delivery_address.trim() %>
                       </div>
                       <% } %>
+                      <% if (hasDelivery && safeDeliveryMapsUrl) { %>
+                      <div class="mb-2">
+                        <a href="<%= safeDeliveryMapsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2 fw-semibold">
+                          <i class="fas fa-directions me-1"></i>Open in Google Maps
+                        </a>
+                      </div>
+                      <% } %>
                       <div class="text-muted small mb-2" id="details_delivery_time">
                         <% if (hasDelivery) { %>
-                        <%= (String(order.is_delivered) === '1') ? ((order.delivered_at ? ('Delivered on ' + formatNiceDateTime(order.delivered_at)) : 'Delivered')) : ((isRouteRoute && String(order.is_picked_up) !== '1') ? 'Awaiting customer pick-up' : 'Pending Route Delivery') %>
+                        <%= (String(order.is_delivered) === '1') ? ((order.delivered_at ? ('Delivered on ' + formatNiceDateTime(order.delivered_at)) : 'Delivered') + (safeDeliveredByName ? (' by ' + safeDeliveredByName) : '')) : ((isRouteRoute && String(order.is_picked_up) !== '1') ? 'Awaiting customer pick-up' : 'Pending Route Delivery') %>
                         <% } else { %>
                         Customer will pick up at counter
                         <% } %>
@@ -400,7 +422,7 @@
                       <%
                         const odDeliveryReq = (typeof deliveryRequest !== 'undefined' && deliveryRequest) ? deliveryRequest : null;
                         const odDriver = (typeof assignedDeliveryMan !== 'undefined' && assignedDeliveryMan) ? assignedDeliveryMan : null;
-                        const odCanManageDispatch = Boolean(accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('edit') || accessdata?.roll?.delivery_men?.includes('edit') || accessdata?.isstore === true));
+                        const odCanManageDispatch = Boolean(!isDriverMode && accessdata?.logas !== 'custmor' && (accessdata?.logas === 'master' || accessdata?.roll?.delivery_requests?.includes('edit') || accessdata?.roll?.delivery_men?.includes('edit') || accessdata?.isstore === true));
                         const odCanRequestDelivery = Boolean(typeof canRequestDelivery !== 'undefined' && canRequestDelivery);
                         const odCanModifyDelivery = Boolean(typeof canModifyDeliveryRequest !== 'undefined' && canModifyDeliveryRequest);
                       %>
@@ -488,10 +510,14 @@
                       </div>
                       <% } %>
 
-                      <% if (hasDelivery && canEditOrder) { %>
+                      <% if (hasDelivery && (canEditOrder || allowDriverDeliveryToggle)) { %>
+                      <%
+                        const drvUnpaidBlocked = Boolean(isDriverMode && Number(order.balance_amount || 0) > 0.009 && String(order.is_delivered) !== '1');
+                        const drvDelivDoneLock = Boolean(isDriverMode && String(order.is_delivered) === '1');
+                      %>
                       <div class="pt-2 border-top mt-2">
                         <div class="form-check form-switch mb-0">
-                          <input class="form-check-input" type="checkbox" role="switch" id="details_delivery_toggle" style="cursor: pointer;" <%= (String(order.is_delivered) === '1') ? 'checked' : '' %> <%= (isRouteRoute && String(order.is_picked_up) !== '1') ? 'disabled' : '' %>>
+                          <input class="form-check-input" type="checkbox" role="switch" id="details_delivery_toggle" style="cursor: pointer;" <%= (String(order.is_delivered) === '1') ? 'checked' : '' %> <%= ((isRouteRoute && String(order.is_picked_up) !== '1') || drvUnpaidBlocked || drvDelivDoneLock) ? 'disabled' : '' %>>
                           <label class="form-check-label fw-bold text-dark small" for="details_delivery_toggle" style="cursor: pointer;">
                             <%= language.Mark_Delivered || 'Delivered to Customer' %>
                           </label>
@@ -499,6 +525,11 @@
                         <div id="details_delivery_gated_note" class="alert alert-warning py-1 px-2 small mt-2 mb-0 <%= (isRouteRoute && String(order.is_picked_up) !== '1') ? '' : 'd-none' %>">
                           <i class="fa fa-info-circle me-1"></i> Pick-up must be confirmed first.
                         </div>
+                        <% if (drvUnpaidBlocked) { %>
+                        <div class="alert alert-danger py-1 px-2 small mt-2 mb-0">
+                          <i class="fa fa-lock me-1"></i> Balance due must be paid in full before marking Delivered.
+                        </div>
+                        <% } %>
                       </div>
                       <% } %>
                     </div>
@@ -702,7 +733,7 @@
                         <% if (customer.number) { %>
                         <div class="d-flex justify-content-between align-items-start gap-2">
                           <span class="text-muted"><i class="fa fa-phone me-1 opacity-75"></i><%= language.Phone_No || 'Phone' %></span>
-                          <span class="fw-semibold text-dark-emphasis text-end"><%= customer.number %></span>
+                          <a href="tel:<%= customer.number %>" class="fw-semibold text-primary text-decoration-none text-end"><%= customer.number %></a>
                         </div>
                         <% } %>
                         <% if (customer.email) { %>
@@ -715,7 +746,14 @@
                         <% if (formattedCustomerAddr) { %>
                         <div class="d-flex justify-content-between align-items-start gap-2">
                           <span class="text-muted flex-shrink-0"><i class="fa fa-map-marker-alt me-1 opacity-75"></i><%= language.Address || 'Address' %></span>
-                          <span class="fw-semibold text-dark-emphasis text-end text-break"><%= formattedCustomerAddr %></span>
+                          <div class="text-end">
+                            <div class="fw-semibold text-dark-emphasis text-break"><%= formattedCustomerAddr %></div>
+                            <% if (safeCustomerMapsUrl) { %>
+                            <a href="<%= safeCustomerMapsUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2 mt-1 fw-semibold">
+                              <i class="fas fa-directions me-1"></i>Google Maps Directions
+                            </a>
+                            <% } %>
+                          </div>
                         </div>
                         <% } %>
                         <div class="d-flex justify-content-between align-items-center gap-2 pt-2 border-top mt-1">
@@ -1021,7 +1059,10 @@
                             <%= (String(order.is_picked_up) === '1') ? (language.Picked_Up || 'Picked Up from Customer') : (language.Pending_Pickup || 'Awaiting Route Pick-up') %>
                           </h6>
                           <p class="mb-0 text-muted fs-12" id="timeline_pickup_desc">
-                            <%= (String(order.is_picked_up) === '1') ? 'Garments collected from customer on route.' : 'Awaiting driver collection on customer route.' %>
+                            <%= (String(order.is_picked_up) === '1') ? ('Garments collected from customer' + (safePickedUpByName ? (' by ' + safePickedUpByName) : '') + '.') : 'Awaiting driver collection on customer route.' %>
+                            <% if (odPickupDriver) { %>
+                            <span class="d-block mt-1"><i class="fas fa-id-card text-primary me-1"></i>Driver: <strong><%= odPickupDriver.full_name %></strong><% if (order.pickup_assigned_at) { %> (<%= formatNiceDateTime(order.pickup_assigned_at) %>)<% } %></span>
+                            <% } %>
                           </p>
                         </div>
                       </li>
@@ -1054,7 +1095,10 @@
                             <%= (String(order.is_delivered) === '1') ? (language.Delivered || 'Delivered to Customer') : (language.Delivery_Scheduled || 'Route Delivery Scheduled') %>
                           </h6>
                           <p class="mb-0 text-muted fs-12" id="timeline_delivery_desc">
-                            <%= (String(order.is_delivered) === '1') ? 'Clean garments delivered to customer.' : ((isRouteRoute && String(order.is_picked_up) !== '1') ? 'Awaiting route pick-up first.' : 'Ready for route delivery dispatch.') %>
+                            <%= (String(order.is_delivered) === '1') ? ('Clean garments delivered to customer' + (safeDeliveredByName ? (' by ' + safeDeliveredByName) : '') + '.') : ((isRouteRoute && String(order.is_picked_up) !== '1') ? 'Awaiting route pick-up first.' : 'Ready for route delivery dispatch.') %>
+                            <% if (odDriver) { %>
+                            <span class="d-block mt-1"><i class="fas fa-id-card text-primary me-1"></i>Driver: <strong><%= odDriver.full_name %></strong><% if (order.delivery_assigned_at) { %> (<%= formatNiceDateTime(order.delivery_assigned_at) %>)<% } %></span>
+                            <% } %>
                           </p>
                         </div>
                       </li>
@@ -1128,7 +1172,7 @@
                           <i class="fa fa-print me-2"></i> <%= language.Print_Invoice %>
                         </a>
                       </div>
-                      <% if (!isCustomer) { %>
+                      <% if (!isCustomer && !isDriverMode) { %>
                       <div class="col-12">
                         <a href="/admin/posprint?id=<%= order.id %>&mode=tags" target="_blank" class="btn btn-info mb-2 w-100">
                           <i class="fa fa-tags me-2"></i> <%= language.Print_Cloth_Tag || language.Print_Barcode || 'Print Cloth Tag' %>

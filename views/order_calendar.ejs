@@ -10,13 +10,15 @@
 <body>
   <%
     const isGuestView = (typeof isGuest !== 'undefined' && isGuest);
+    const isDriverCal = !isGuestView && Boolean((typeof isDriverView !== 'undefined' && isDriverView) || accessdata?.isDriver);
+    const calDriverObj = (typeof driverProfile !== 'undefined' && driverProfile) ? driverProfile : (accessdata?.driverProfile || null);
     const activeSelectedStoreId = (typeof selectedStoreId !== 'undefined' && selectedStoreId) ? String(selectedStoreId) : '';
     const canToggleCal = !isGuestView && (
       typeof canEditCalendar !== 'undefined'
         ? canEditCalendar
-        : Boolean(accessdata?.logas === 'master' || accessdata?.roll?.route_calendar?.includes('edit') || accessdata?.roll?.orders?.includes('edit'))
+        : Boolean(accessdata?.logas === 'master' || isDriverCal || accessdata?.roll?.route_calendar?.includes('edit') || accessdata?.roll?.orders?.includes('edit'))
     );
-    const canAccessPosBtn = !isGuestView && Boolean(accessdata?.logas === 'master' || accessdata?.roll?.pos?.includes('read'));
+    const canAccessPosBtn = !isGuestView && !isDriverCal && Boolean(accessdata?.logas === 'master' || accessdata?.roll?.pos?.includes('read'));
   %>
   <% if (!isGuestView) { %>
     <%- include('templet/preloder_topbar_sidebar', { titel: titel || 'Route Calendar' }) -%>
@@ -30,12 +32,17 @@
       <div class="card border-0 shadow-sm rounded-3 mb-3">
         <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
           <div>
-            <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-              <i class="fa fa-calendar-alt text-primary me-2"></i>
-              <%= language.Route_Calendar || 'Route Pick-up & Delivery Calendar' %>
+            <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center flex-wrap gap-2">
+              <i class="fa fa-calendar-alt text-primary"></i>
+              <span><%= isDriverCal ? 'My Pick-up & Delivery Calendar' : (language.Route_Calendar || 'Route Pick-up & Delivery Calendar') %></span>
+              <% if (isDriverCal && calDriverObj && calDriverObj.full_name) { %>
+              <span class="badge bg-primary-subtle text-primary border rounded-pill fs-12"><i class="fas fa-id-card me-1"></i><%= calDriverObj.full_name %></span>
+              <% } %>
             </h3>
             <small class="text-muted">
-              <%= language.Route_Calendar_Subtitle || 'Live dispatch schedule showing admin/staff-confirmed Route Pick-ups and Deliveries' %>
+              <%= isDriverCal
+                ? 'Showing pick-ups and confirmed deliveries assigned to your route'
+                : (language.Route_Calendar_Subtitle || 'Live dispatch schedule showing admin/staff-confirmed Route Pick-ups and Deliveries') %>
             </small>
           </div>
 
@@ -179,9 +186,14 @@
                 <span id="modal_store_badge" class="badge bg-light-subtle text-dark border py-1 px-2 fw-semibold">Store</span>
               </div>
             </div>
-            <div class="mt-2 pt-2 border-top text-muted small d-flex align-items-start gap-1">
-              <i class="fa fa-map-marker-alt text-danger mt-1"></i>
-              <span id="modal_customer_address">-</span>
+            <div class="mt-2 pt-2 border-top text-muted small d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div class="d-flex align-items-start gap-1">
+                <i class="fa fa-map-marker-alt text-danger mt-1"></i>
+                <span id="modal_customer_address">-</span>
+              </div>
+              <a href="#" id="modal_customer_maps_link" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary fw-semibold d-none">
+                <i class="fas fa-directions me-1"></i>Google Maps
+              </a>
             </div>
             <div class="mt-2 pt-2 border-top text-muted small d-none d-flex align-items-start gap-1" id="modal_order_note_wrap">
               <i class="fa fa-comment-dots text-primary mt-1"></i>
@@ -565,12 +577,20 @@
         $('#modal_view_link').attr('href', '/order/view/' + order.orderId);
         $('#modal_print_link').attr('href', '/order/pos_invoice/' + order.orderId);
 
-        // Event Badge
+        // Event Badge & Google Maps link for active leg
         const evtType = (calEvent.extendedProps && calEvent.extendedProps.eventType) || calEvent.eventType;
         if (evtType === 'pickup') {
           $('#modal_event_badge').removeClass('bg-primary text-white').addClass('bg-warning text-dark').text('Pick-up Event');
         } else {
           $('#modal_event_badge').removeClass('bg-warning text-dark').addClass('bg-primary text-white').text('Delivery Event');
+        }
+        const legMapsUrl = evtType === 'pickup'
+          ? (order.pickupMapsUrl || order.deliveryMapsUrl || '')
+          : (order.deliveryMapsUrl || order.pickupMapsUrl || '');
+        if (legMapsUrl) {
+          $('#modal_customer_maps_link').attr('href', legMapsUrl).removeClass('d-none');
+        } else {
+          $('#modal_customer_maps_link').attr('href', '#').addClass('d-none');
         }
 
         // Render Switches based on Order Type & Gating Rules
@@ -589,9 +609,10 @@
         const isCounterRoute = hasDelivery && !hasPickup;
 
         // --- Pick-up Switch ---
-        if (hasPickup) {
+        if (hasPickup && order.canTogglePickup !== false) {
           $('#pickup_toggle_container').removeClass('d-none');
-          $('#pickup_status_toggle').prop('checked', order.isPickedUp);
+          const lockCompletedPickup = Boolean(order.isDriverView && order.isPickedUp);
+          $('#pickup_status_toggle').prop('checked', order.isPickedUp).prop('disabled', lockCompletedPickup);
 
           if (order.isPickedUp) {
             $('#pickup_status_pill').removeClass('bg-secondary').addClass('bg-success').text('Picked Up');
@@ -605,11 +626,18 @@
         }
 
         // --- Delivery Switch & Gating ---
-        if (isCounterRoute) {
+        const driverBalBlocked = Boolean(order.isDriverView && !order.isDelivered && parseFloat(order.balanceAmount || 0) > 0.009);
+        const lockCompletedDeliv = Boolean(order.isDriverView && order.isDelivered);
+
+        if (isCounterRoute && order.canToggleDelivery !== false) {
           // Counter & Route: Only show delivered switch, directly active
           $('#delivery_toggle_container').removeClass('d-none');
-          $('#delivery_status_toggle').prop('disabled', false).prop('checked', order.isDelivered);
-          $('#delivery_gated_note').addClass('d-none');
+          $('#delivery_status_toggle').prop('disabled', driverBalBlocked || lockCompletedDeliv).prop('checked', order.isDelivered);
+          if (driverBalBlocked) {
+            $('#delivery_gated_note').html('<i class="fa fa-lock me-1"></i> Balance due ($' + order.balanceAmount + ') must be paid before marking Delivered.').removeClass('d-none');
+          } else {
+            $('#delivery_gated_note').addClass('d-none');
+          }
 
           if (order.isDelivered) {
             $('#delivery_status_pill').removeClass('bg-secondary').addClass('bg-success').text('Delivered');
@@ -618,13 +646,17 @@
             $('#delivery_status_pill').removeClass('bg-success').addClass('bg-secondary').text('Pending');
             $('#delivery_status_timestamp').text('Pending Route Delivery');
           }
-        } else if (isRouteRoute) {
+        } else if (isRouteRoute && order.canToggleDelivery !== false) {
           $('#delivery_toggle_container').removeClass('d-none');
 
           if (order.isPickedUp) {
             // Unlocked: Picked up is confirmed
-            $('#delivery_status_toggle').prop('disabled', false).prop('checked', order.isDelivered);
-            $('#delivery_gated_note').addClass('d-none');
+            $('#delivery_status_toggle').prop('disabled', driverBalBlocked || lockCompletedDeliv).prop('checked', order.isDelivered);
+            if (driverBalBlocked) {
+              $('#delivery_gated_note').html('<i class="fa fa-lock me-1"></i> Balance due ($' + order.balanceAmount + ') must be paid before marking Delivered.').removeClass('d-none');
+            } else {
+              $('#delivery_gated_note').addClass('d-none');
+            }
 
             if (order.isDelivered) {
               $('#delivery_status_pill').removeClass('bg-secondary').addClass('bg-success').text('Delivered');
@@ -638,7 +670,7 @@
             $('#delivery_status_toggle').prop('disabled', true).prop('checked', false);
             $('#delivery_status_pill').removeClass('bg-success').addClass('bg-secondary').text('Locked');
             $('#delivery_status_timestamp').text('Awaiting customer pick-up');
-            $('#delivery_gated_note').removeClass('d-none');
+            $('#delivery_gated_note').html('<i class="fa fa-info-circle me-1"></i> Pick-up must be confirmed before marking Delivery as completed.').removeClass('d-none');
           }
         } else {
           $('#delivery_toggle_container').addClass('d-none');

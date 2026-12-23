@@ -168,8 +168,8 @@
             </li>
             <% } %>
 
-            <!-- POS Rules Guide Quick Help (Staff & Admins Only) -->
-            <% if (accessdata?.logas !== 'custmor') { %>
+            <!-- POS Rules Guide Quick Help (Staff & Admins Only, hidden for Drivers) -->
+            <% if (accessdata?.logas !== 'custmor' && !accessdata?.isDriver) { %>
             <li class="nav-item me-2">
               <a class="header-icon-btn" href="/pos-2/rules-guide" target="_blank" title="WebPOS Rules & Operations Guide">
                 <i class="fa fa-book-open fs-5"></i>
@@ -178,7 +178,7 @@
             <% } %>
 
             <!-- Notifications Dropdown -->
-            <% const canViewNotifications = Boolean(accessdata?.logas === 'master' || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.pickup_requests?.includes('read') || accessdata?.roll?.delivery_requests?.includes('read')); %>
+            <% const canViewNotifications = Boolean(accessdata?.logas === 'master' || accessdata?.isDriver || accessdata?.roll?.orders?.includes('read') || accessdata?.roll?.pickup_requests?.includes('read') || accessdata?.roll?.delivery_requests?.includes('read')); %>
             <% if (canViewNotifications) { %>
             <li class="nav-item dropdown notification_dropdown me-2">
               <a class="header-icon-btn" href="#" role="button" data-bs-toggle="dropdown" title="<%= language.Notifications || 'Notifications' %>">
@@ -364,6 +364,41 @@
             </span>
           </a>
         </li>
+        <% } else if (accessdata?.isDriver) { %>
+        <li>
+          <a href="/index" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-route"></i>
+            <span class="nav-text">
+              Driver Dashboard
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/driver/orders" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-clipboard-list"></i>
+            <span class="nav-text">
+              My Orders &amp; History
+              <% const drvPendingTotal = Number(accessdata?.driver_pending_pickup_count || 0) + Number(accessdata?.driver_pending_delivery_count || 0); %>
+              <span id="sidebar_driver_orders_badge" class="badge bg-primary text-white rounded-pill ms-2 sidebar-nav-badge <%= drvPendingTotal > 0 ? '' : 'd-none' %>"><%= drvPendingTotal %></span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/order/calendar" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-calendar-alt"></i>
+            <span class="nav-text">
+              My Route Calendar
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="/admin/notification" class="has-arrow ai-icon" aria-expanded="false">
+            <i class="fa fa-bell"></i>
+            <span class="nav-text">
+              Notifications
+            </span>
+          </a>
+        </li>
         <% } else { %>
         <li>
           <a href="/index" class="has-arrow ai-icon" aria-expanded="false">
@@ -375,6 +410,7 @@
         </li>
         <% } %>
 
+        <% if (!accessdata?.isDriver) { %>
         <% if (accessdata?.logas !== 'custmor' && accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
         <li>
           <a href="/pos-2" class="has-arrow ai-icon" aria-expanded="false">
@@ -402,7 +438,7 @@
           <a href="/order/calendar" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-calendar-alt"></i>
             <span class="nav-text">
-              <%= language.Route_Calendar || 'Calendar' %>
+              <%= language.Route_Calendar || 'Route Calendar' %>
             </span>
           </a>
         </li>
@@ -413,7 +449,7 @@
           <a href="/order/pickup-requests" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-truck-loading"></i>
             <span class="nav-text">
-              Pickups
+              Pickup Board
               <% const pendingPickupCnt = Number(accessdata?.submitted_pickup_count || 0); %>
               <span id="sidebar_pickup_requests_badge" class="badge bg-primary text-white rounded-pill ms-2 sidebar-nav-badge <%= pendingPickupCnt > 0 ? '' : 'd-none' %>"><%= pendingPickupCnt %></span>
             </span>
@@ -439,7 +475,7 @@
           <a href="/delivery-men/assign" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-user-check"></i>
             <span class="nav-text">
-              Assignments
+              Assign Driver
             </span>
           </a>
         </li>
@@ -450,7 +486,7 @@
           <a href="/delivery-men" class="has-arrow ai-icon" aria-expanded="false">
             <i class="fa fa-id-card"></i>
             <span class="nav-text">
-              <%= language.Drivers || 'Drivers' %>
+              Driver Setup
             </span>
           </a>
         </li>
@@ -769,6 +805,7 @@
         </ul>
       </li>
       <% } %>
+      <% } %>
 
       <li><a href="/profile" class="has-arrow ai-icon" aria-expanded="false">
           <i class="fa fa-user-circle"></i>
@@ -810,7 +847,9 @@
 
   <!--*********** Sidebar end *************-->
   <%
+    const isDriverNotifRecipient = Boolean(accessdata?.isDriver && accessdata?.driverProfile);
     const isAdminNotifRecipient = Boolean(
+      !isDriverNotifRecipient &&
       accessdata?.logas !== 'custmor' && (
         accessdata?.logas === 'master' ||
         String(accessdata?.topbardata?.is_staff) === '0' ||
@@ -820,21 +859,25 @@
     );
     const adminScopeIsMaster = (accessdata?.logas === 'master');
     const adminScopeStoreId = String(accessdata?.topbardata?.store_ID || '');
+    const currentActorAdminId = String(accessdata?.topbardata?.id || '');
     const initLatestNotifId = (accessdata?.notification_data && accessdata.notification_data.length > 0)
       ? Math.max.apply(null, accessdata.notification_data.map(function (n) { return Number(n.id) || 0; }))
       : 0;
   %>
-  <% if (isAdminNotifRecipient) { %>
+  <% if (isAdminNotifRecipient || isDriverNotifRecipient) { %>
   <script>
     (function() {
       if (window.__ADMIN_ROUTE_NOTIF_ACTIVE) return;
       window.__ADMIN_ROUTE_NOTIF_ACTIVE = true;
 
+      var isDriverUser = <%= isDriverNotifRecipient ? 'true' : 'false' %>;
+      var currentActorId = "<%= currentActorAdminId %>";
       var isMasterAdmin = <%= adminScopeIsMaster ? 'true' : 'false' %>;
       var currentAdminStoreId = "<%= adminScopeStoreId %>";
       var lastSeenNotifId = <%= initLatestNotifId %>;
       var lastPickupCount = <%= Number(accessdata?.submitted_pickup_count || 0) %>;
       var lastDeliveryCount = <%= Number(accessdata?.submitted_delivery_count || 0) %>;
+      var lastDriverPendingTotal = <%= Number(accessdata?.driver_pending_pickup_count || 0) + Number(accessdata?.driver_pending_delivery_count || 0) %>;
       var seenAlertKeys = {};
       var pollTimer = null;
 
@@ -979,6 +1022,43 @@
           .then(function(res) {
             if (!res || !res.success) return;
 
+            if (isDriverUser || res.isDriver) {
+              var nextDrvTotal = Number(res.driverPendingPickups || 0) + Number(res.driverPendingDeliveries || 0);
+              setBadgeCount('sidebar_driver_orders_badge', nextDrvTotal);
+              if (nextDrvTotal !== lastDriverPendingTotal) {
+                reloadTableIfPresent('#driverOrdersTable');
+                if (window.jQuery && jQuery('#route_calendar').length && jQuery.fn.fullCalendar) {
+                  try { jQuery('#route_calendar').fullCalendar('refetchEvents'); } catch (_) {}
+                }
+              }
+              lastDriverPendingTotal = nextDrvTotal;
+
+              if (res.latestNotifId && Number(res.latestNotifId) > lastSeenNotifId) {
+                var drvList = Array.isArray(res.newNotifications) ? res.newNotifications : [];
+                var hadDrvAlert = false;
+                drvList.forEach(function(n) {
+                  var dKey = 'drv:' + (n.kind || 'order') + ':' + String(n.invoice || n.id);
+                  prependTopbarNotification(n.target_url || '/driver/orders', n.notification || 'New route assignment', n.date || '', n.id);
+                  if (!rememberAlertKey(dKey)) {
+                    hadDrvAlert = true;
+                    var dTitle = n.kind === 'driver_pickup_assigned'
+                      ? ('📦 New Pick-up Assigned #' + (n.invoice || ''))
+                      : (n.kind === 'driver_delivery_assigned'
+                        ? ('🚚 New Delivery Assigned #' + (n.invoice || ''))
+                        : ('🔔 Route Assignment #' + (n.invoice || '')));
+                    showRouteToast(dTitle, n.notification || '', n.target_url || '/driver/orders');
+                  }
+                });
+                if (hadDrvAlert) {
+                  playRouteOrderAlertSound();
+                  reloadTableIfPresent('#server_notification_table');
+                  reloadTableIfPresent('#driverOrdersTable');
+                }
+                lastSeenNotifId = Number(res.latestNotifId);
+              }
+              return;
+            }
+
             var nextPickup = Number(res.submittedPickupCount || 0);
             var nextDelivery = Number(res.submittedDeliveryCount || 0);
 
@@ -1041,6 +1121,31 @@
           try {
             var data = JSON.parse(e.data);
             if (!data) return;
+
+            if (isDriverUser) {
+              if (!data.is_driver_assignment_alert) return;
+              if (!data.driver_admin_id || String(data.driver_admin_id) !== String(currentActorId)) return;
+
+              var drvLeg = data.assignment_leg === 'pickup' ? 'driver_pickup_assigned' : 'driver_delivery_assigned';
+              var drvDedupeKey = 'drv:' + drvLeg + ':' + String(data.order_code || data.order_id || '');
+              var drvTarget = data.target_url || (data.order_id ? ('/order/view/' + data.order_id) : '/driver/orders');
+              var drvText = data.notification_text || ('New order #' + (data.order_code || '') + ' assigned to your route.');
+              var drvDate = data.date || new Date().toISOString().slice(0, 10);
+
+              if (!rememberAlertKey(drvDedupeKey)) {
+                playRouteOrderAlertSound();
+                prependTopbarNotification(drvTarget, drvText, drvDate, null);
+                lastDriverPendingTotal = lastDriverPendingTotal + 1;
+                setBadgeCount('sidebar_driver_orders_badge', lastDriverPendingTotal);
+                reloadTableIfPresent('#driverOrdersTable');
+                reloadTableIfPresent('#server_notification_table');
+                var drvTitle = data.assignment_leg === 'pickup'
+                  ? ('📦 New Pick-up Assigned #' + (data.order_code || ''))
+                  : ('🚚 New Delivery Assigned #' + (data.order_code || ''));
+                showRouteToast(drvTitle, drvText, drvTarget);
+              }
+              return;
+            }
 
             if (!isMasterAdmin && currentAdminStoreId && data.store_id && String(data.store_id) !== String(currentAdminStoreId)) {
               return;

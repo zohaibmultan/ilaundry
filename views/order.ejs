@@ -33,7 +33,7 @@
                                     <% if (Number(accessdata?.submitted_pickup_count || 0) > 0 && (accessdata?.logas === 'master' || accessdata?.roll?.pickup_requests?.includes('read'))) { %>
                                     <a href="/order/pickup-requests" class="btn btn-sm btn-outline-warning fw-semibold">
                                         <i class="fa fa-truck-loading me-1"></i>
-                                        Pickup Requests (<%= Number(accessdata.submitted_pickup_count) %>)
+                                        Pickup Board (<%= Number(accessdata.submitted_pickup_count) %>)
                                     </a>
                                     <% } %>
                                     <% if (accessdata?.logas === 'master' || accessdata?.roll?.pos?.includes('read')) { %>

@@ -6,7 +6,7 @@
 </head>
 
 <body>
-  <%- include('templet/preloder_topbar_sidebar', { titel: (typeof language !== 'undefined' && language && language.Drivers) ? language.Drivers : 'Drivers' }) -%>
+  <%- include('templet/preloder_topbar_sidebar', { titel: 'Driver Setup' }) -%>
 
   <%
     const safeLang = (typeof language !== 'undefined' && language) ? language : {};
@@ -32,7 +32,7 @@
           <div>
             <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
               <h2 class="settings-card-title fs-4 mb-0">
-                <%= safeLang.Drivers || 'Drivers' %>
+                Driver Setup
               </h2>
               <span class="badge bg-success-subtle text-success rounded-pill fs-12" id="dm_active_badge">
                 <%= safeStats.active %> Active

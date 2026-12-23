@@ -2180,6 +2180,14 @@ router.get("/deletstaff/:id", auth, async (req, res) => {
         return res.redirect("back");
       }
 
+      // Keep linked Driver Setup record (tbl_delivery_men) synchronized on soft-delete
+      await mySqlQury(
+        "UPDATE tbl_delivery_men SET delet_flage = 1, status = 0 WHERE admin_id = ?",
+        [parseInt(dataid, 10) || 0]
+      ).catch((dmSyncErr) => {
+        console.warn("Warning: failed to sync tbl_delivery_men on staff delete:", dmSyncErr.message);
+      });
+
       req.flash("success", "Staff Deleted  !!!");
       res.redirect("back");
     } else {
@@ -2351,7 +2359,13 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
 
       console.log(req.body);
 
-      active_update ? (active_update = 1) : (active_update = 0);
+      active_update = (
+        active_update === "1" ||
+        active_update === 1 ||
+        active_update === true ||
+        active_update === "on" ||
+        active_update === "active"
+      ) ? 1 : 0;
 
       let OldData = await DataFind(
         `SELECT * FROM tbl_admin WHERE id=${dataid}`,
@@ -2391,7 +2405,37 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
         return res.redirect("back");
       }
 
-      // If admin reassigned the staff member's Role Preset in Edit Staff modal, sync tbl_staff_roll
+      // Keep linked Driver Setup record (tbl_delivery_men) synchronized when edited from Staff Management
+      try {
+        const dmSets = [
+          "full_name = ?",
+          "mobile_number = ?",
+          "email = ?",
+          "username = ?",
+          "password = ?",
+          "status = ?",
+        ];
+        const dmParams = [
+          String(name_update || "").trim(),
+          String(number_update || "").trim(),
+          String(email_update || "").trim() || null,
+          String(username_update || "").trim(),
+          haspass,
+          Number(active_update) === 1 ? 1 : 0,
+        ];
+        const parsedStoreId = parseInt(assignedStore, 10);
+        if (!isNaN(parsedStoreId) && parsedStoreId > 0) {
+          dmSets.push("store_id = ?");
+          dmParams.push(parsedStoreId);
+        }
+        dmParams.push(parseInt(dataid, 10) || 0);
+        await mySqlQury(
+          `UPDATE tbl_delivery_men SET ${dmSets.join(", ")} WHERE admin_id = ? AND delet_flage = 0`,
+          dmParams
+        );
+      } catch (dmSyncErr) {
+        console.warn("Warning: failed to sync tbl_delivery_men on staff update:", dmSyncErr.message);
+      }
       const newPresetId = req.body.main_roll_id_update ? parseInt(req.body.main_roll_id_update, 10) : 0;
       if (newPresetId > 0) {
         const currentStaffRoll = await DataFind(
@@ -3855,6 +3899,14 @@ router.post("/staffroll/:id", auth, async (req, res) => {
     if (updateAdminStatus === -1) {
       return res.status(400).json({ success: false, message: "Action failed, please check input and try again" });
     }
+
+    // Keep linked Driver Setup record (tbl_delivery_men) status synchronized
+    await mySqlQury(
+      "UPDATE tbl_delivery_men SET status = ? WHERE admin_id = ? AND delet_flage = 0",
+      [Number(status) === 1 ? 1 : 0, parseInt(req.params.id, 10) || 0]
+    ).catch((dmSyncErr) => {
+      console.warn("Warning: failed to sync tbl_delivery_men status on staff toggle:", dmSyncErr.message);
+    });
 
     return res.status(200).json({ success: true, status });
   } catch (error) {
