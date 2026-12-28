@@ -280,6 +280,16 @@
             <div class="fw-bold mb-1" id="drv_complete_customer">—</div>
             <div class="text-muted text-break"><i class="fas fa-map-marker-alt text-danger me-1"></i><span id="drv_complete_address">—</span></div>
           </div>
+          <div id="drv_complete_pickup_extra" class="row g-2 mt-2 d-none">
+            <div class="col-5">
+              <label for="drv_complete_bag_count" class="form-label small fw-semibold mb-1">Bags Collected</label>
+              <input type="number" class="form-control form-control-sm" id="drv_complete_bag_count" min="1" max="99" value="1">
+            </div>
+            <div class="col-7">
+              <label for="drv_complete_note" class="form-label small fw-semibold mb-1">Note (Optional)</label>
+              <input type="text" class="form-control form-control-sm" id="drv_complete_note" maxlength="300" placeholder="e.g., 2 blue bags received">
+            </div>
+          </div>
           <div class="alert alert-info py-2 px-3 small mt-3 mb-0">
             <i class="fas fa-info-circle me-1"></i>Once confirmed, this stop moves to your <strong>Completed History</strong> and the store is notified immediately.
           </div>
@@ -288,6 +298,54 @@
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
           <button type="submit" class="btn btn-sm btn-success fw-semibold" id="btnConfirmDriverComplete">
             <i class="fas fa-check me-1"></i>Confirm
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 1B: Step 5 — Send Communication Request to Dispatcher -->
+  <div class="modal fade" id="driverCommRequestModal" tabindex="-1" aria-labelledby="driverCommRequestModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="driverCommRequestForm" class="modal-content border-0 shadow rounded-4" novalidate>
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold mb-0 text-warning" id="driverCommRequestModalLabel">
+            <i class="fas fa-headset me-2"></i>Request Dispatcher Direction <span class="text-primary" id="drv_comm_order_code"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <input type="hidden" id="drv_comm_order_id" value="">
+          <div id="drv_comm_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+          <div class="border rounded-3 p-3 bg-light-subtle small mb-3">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+              <strong id="drv_comm_customer">—</strong>
+              <a href="#" id="drv_comm_call_link" class="btn btn-xs btn-outline-primary d-none"><i class="fas fa-phone me-1"></i>Call Customer</a>
+            </div>
+            <div class="text-muted text-break"><i class="fas fa-map-marker-alt text-danger me-1"></i><span id="drv_comm_address">—</span></div>
+          </div>
+          <div class="mb-3">
+            <label for="drv_comm_reason" class="form-label small fw-semibold">What happened at the location? <span class="text-danger">*</span></label>
+            <select class="form-select form-select-sm" id="drv_comm_reason" required>
+              <option value="customer_not_home" selected>Customer Not Available / Not Home</option>
+              <option value="no_bag_found">No Laundry Bag Found</option>
+              <option value="access_issue">Gate / Building Access Denied</option>
+              <option value="wrong_address">Wrong or Incomplete Address</option>
+              <option value="other">Other On-Site Issue</option>
+            </select>
+          </div>
+          <div class="mb-2">
+            <label for="drv_comm_message" class="form-label small fw-semibold">Details for Dispatcher (Optional)</label>
+            <textarea class="form-control form-control-sm" id="drv_comm_message" rows="3" maxlength="450" placeholder="e.g., Customer not home and no bag outside. Please advise next action."></textarea>
+          </div>
+          <div class="alert alert-warning py-2 px-3 small mb-0">
+            <i class="fas fa-bell me-1"></i>Sends an urgent alert to the <strong>Dispatcher</strong> (In-App + Live Alert + WhatsApp/Email).
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-warning fw-semibold" id="btnSubmitDriverCommRequest">
+            <i class="fas fa-paper-plane me-1"></i>Send Communication Request
           </button>
         </div>
       </form>
@@ -514,15 +572,29 @@
               const isPickup = activeTab === 'pickup';
               const done = isPickup ? Boolean(row.isPickedUp) : Boolean(row.isDelivered);
               const doneTime = isPickup ? row.pickedUpAtFormatted : row.deliveredAtFormatted;
-              const pill = done
-                ? '<span class="badge bg-success-subtle text-success border"><i class="fa fa-check-circle me-1"></i>' + (isPickup ? 'Picked Up' : 'Delivered') + (doneTime ? (' · ' + esc(doneTime)) : '') + '</span>'
-                : '<span class="badge bg-warning-subtle text-warning border"><i class="fa fa-clock me-1"></i>' + (isPickup ? 'Pending Pick-up' : 'Pending Delivery') + '</span>';
+              let pill = '';
+              if (isPickup && row.pickupTaskMeta && row.pickupTaskMeta.label) {
+                const bagSuffix = done && row.pickupBagCount ? (' · ' + row.pickupBagCount + (row.pickupBagCount === 1 ? ' bag' : ' bags')) : '';
+                pill = '<span class="badge ' + esc(row.pickupTaskMeta.badgeClass) + '"><i class="fas ' + esc(row.pickupTaskMeta.icon) + ' me-1"></i>' + esc(row.pickupTaskMeta.shortLabel) + bagSuffix + (done && doneTime ? (' · ' + esc(doneTime)) : '') + '</span>';
+              } else {
+                pill = done
+                  ? '<span class="badge bg-success-subtle text-success border"><i class="fa fa-check-circle me-1"></i>' + (isPickup ? 'Picked Up' : 'Delivered') + (doneTime ? (' · ' + esc(doneTime)) : '') + '</span>'
+                  : '<span class="badge bg-warning-subtle text-warning border"><i class="fa fa-clock me-1"></i>' + (isPickup ? 'Pending Pick-up' : 'Pending Delivery') + '</span>';
+              }
+              let extraNotice = '';
+              if (isPickup && row.pickupTaskStatus === 'issue_reported') {
+                extraNotice += '<div class="fs-11 text-danger mt-1 fw-semibold"><i class="fas fa-exclamation-triangle me-1"></i>' + esc(row.pickupIssueReasonLabel || 'Issue Reported') + '</div>';
+              }
+              if (isPickup && row.dispatcherDirection) {
+                extraNotice += '<div class="fs-11 text-warning mt-1 fw-semibold"><i class="fas fa-bullhorn me-1"></i>Dispatcher: ' + esc(row.dispatcherDirection) + '</div>';
+              }
               const blockNote = (!isPickup && row.deliveryBlockedReason)
                 ? '<div class="fs-11 text-warning mt-1"><i class="fas fa-lock me-1"></i>' + esc(row.deliveryBlockedReason) + '</div>'
                 : '';
               return '<div class="d-flex flex-column gap-1 small">' +
                 '<div class="fw-semibold"><i class="fas fa-calendar-day text-primary me-1"></i>' + esc(data || 'Not Scheduled') + '</div>' +
                 '<div>' + pill + '</div>' +
+                extraNotice +
                 blockNote +
               '</div>';
             }
@@ -546,13 +618,27 @@
             className: 'text-center',
             render: function (data, type, row) {
               let html = '<div class="server-dt-actions justify-content-center">';
-              if (activeTab === 'pickup' && row.canMarkPickedUp) {
+              if (activeTab === 'pickup' && row.canAcceptPickupTask) {
+                html += '<button type="button" class="btn-dt-action btn-accept btn-driver-accept-task" ' +
+                  'data-order-id="' + Number(row.id) + '" data-order-code="' + esc(row.order_id) + '" title="Accept Task (Notify Dispatcher)">' +
+                  '<i class="fas fa-thumbs-up"></i></button>';
+              } else if (activeTab === 'pickup' && row.canMarkArrived) {
+                html += '<button type="button" class="btn-dt-action btn-print btn-driver-arrived-task" ' +
+                  'data-order-id="' + Number(row.id) + '" data-order-code="' + esc(row.order_id) + '" title="Arrived at Location">' +
+                  '<i class="fas fa-map-marker-alt"></i></button>';
+              } else if (activeTab === 'pickup' && row.canCompleteOrReportOnSite) {
                 html += '<button type="button" class="btn-dt-action btn-accept btn-driver-mark-action" ' +
                   'data-bs-toggle="modal" data-bs-target="#driverCompleteModal" ' +
                   'data-order-id="' + Number(row.id) + '" data-order-code="' + esc(row.order_id) + '" ' +
                   'data-field="pickup" data-customer="' + esc(row.customerDisplayName) + '" ' +
-                  'data-address="' + esc(row.effectiveAddress) + '" title="Mark Picked Up">' +
+                  'data-address="' + esc(row.effectiveAddress) + '" title="Bag Collected — Job Completed">' +
                   '<i class="fas fa-check"></i></button>';
+                html += '<button type="button" class="btn-dt-action btn-reject btn-driver-comm-request" ' +
+                  'data-bs-toggle="modal" data-bs-target="#driverCommRequestModal" ' +
+                  'data-order-id="' + Number(row.id) + '" data-order-code="' + esc(row.order_id) + '" ' +
+                  'data-customer="' + esc(row.customerDisplayName) + '" data-phone="' + esc(row.customerPhone || '') + '" ' +
+                  'data-address="' + esc(row.effectiveAddress) + '" title="No Customer / No Bag — Request Dispatcher Direction">' +
+                  '<i class="fas fa-headset"></i></button>';
               } else if (activeTab === 'delivery' && row.canMarkDelivered) {
                 html += '<button type="button" class="btn-dt-action btn-accept btn-driver-mark-action" ' +
                   'data-bs-toggle="modal" data-bs-target="#driverCompleteModal" ' +
@@ -578,6 +664,122 @@
         ]
       });
 
+      // Step 2: Accept Task
+      $(document).on('click', '.btn-driver-accept-task', function () {
+        const $btn = $(this).closest('.btn-driver-accept-task');
+        const orderId = $btn.attr('data-order-id');
+        if (!orderId) return;
+        $btn.prop('disabled', true);
+        $.ajax({
+          url: '/driver/orders/' + encodeURIComponent(orderId) + '/pickup-accept',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({}),
+          success: function (res) {
+            if (res && res.success) {
+              if (typeof toastr !== 'undefined') toastr.success(res.message || 'Task accepted! Dispatcher notified.');
+              if (window.driverOrdersTable) window.driverOrdersTable.ajax.reload(null, false);
+            } else {
+              if (typeof toastr !== 'undefined') toastr.error((res && res.message) || 'Could not accept task.');
+            }
+          },
+          error: function (xhr) {
+            if (typeof toastr !== 'undefined') toastr.error((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to accept task.');
+          },
+          complete: function () { $btn.prop('disabled', false); }
+        });
+      });
+
+      // Step 3: Arrived at Location
+      $(document).on('click', '.btn-driver-arrived-task', function () {
+        const $btn = $(this).closest('.btn-driver-arrived-task');
+        const orderId = $btn.attr('data-order-id');
+        if (!orderId) return;
+        $btn.prop('disabled', true);
+        $.ajax({
+          url: '/driver/orders/' + encodeURIComponent(orderId) + '/pickup-arrive',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({}),
+          success: function (res) {
+            if (res && res.success) {
+              if (typeof toastr !== 'undefined') toastr.success(res.message || 'Marked Arrived at Location.');
+              if (window.driverOrdersTable) window.driverOrdersTable.ajax.reload(null, false);
+            } else {
+              if (typeof toastr !== 'undefined') toastr.error((res && res.message) || 'Could not update arrival.');
+            }
+          },
+          error: function (xhr) {
+            if (typeof toastr !== 'undefined') toastr.error((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to mark arrival.');
+          },
+          complete: function () { $btn.prop('disabled', false); }
+        });
+      });
+
+      // Step 5: Communication Request Modal
+      function populateCommRequestModal($btn) {
+        const orderId = $btn.attr('data-order-id') || '';
+        const orderCode = $btn.attr('data-order-code') || orderId;
+        const customer = $btn.attr('data-customer') || 'Customer';
+        const phone = $btn.attr('data-phone') || '';
+        const address = $btn.attr('data-address') || '—';
+        $('#drv_comm_error').addClass('d-none').text('');
+        $('#drv_comm_order_id').val(orderId);
+        $('#drv_comm_order_code').text('#' + orderCode);
+        $('#drv_comm_customer').text(customer);
+        $('#drv_comm_address').text(address);
+        $('#drv_comm_reason').val('customer_not_home');
+        $('#drv_comm_message').val('');
+        if (phone) $('#drv_comm_call_link').attr('href', 'tel:' + phone).removeClass('d-none');
+        else $('#drv_comm_call_link').addClass('d-none');
+      }
+
+      $(document).on('click', '.btn-driver-comm-request', function () {
+        populateCommRequestModal($(this).closest('.btn-driver-comm-request'));
+      });
+
+      $('#driverCommRequestModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const $btn = $(e.relatedTarget).closest('.btn-driver-comm-request, [data-bs-target="#driverCommRequestModal"]');
+          if ($btn.attr('data-order-id')) populateCommRequestModal($btn);
+        }
+      });
+
+      $('#driverCommRequestForm').on('submit', function (e) {
+        e.preventDefault();
+        const orderId = $('#drv_comm_order_id').val();
+        if (!orderId) {
+          $('#drv_comm_error').text('Invalid order selection. Please reopen the dialog.').removeClass('d-none');
+          return false;
+        }
+        const $btn = $('#btnSubmitDriverCommRequest');
+        $btn.prop('disabled', true);
+        $('#drv_comm_error').addClass('d-none').text('');
+        $.ajax({
+          url: '/driver/orders/' + encodeURIComponent(orderId) + '/pickup-comm-request',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify({
+            reason_code: $('#drv_comm_reason').val() || 'customer_not_home',
+            message: ($('#drv_comm_message').val() || '').trim()
+          }),
+          success: function (res) {
+            if (res && res.success) {
+              const inst = bootstrap.Modal.getInstance(document.getElementById('driverCommRequestModal'));
+              if (inst) inst.hide();
+              if (typeof toastr !== 'undefined') toastr.success(res.message || 'Communication Request sent to Dispatcher!');
+              if (window.driverOrdersTable) window.driverOrdersTable.ajax.reload(null, false);
+            } else {
+              $('#drv_comm_error').text((res && res.message) || 'Failed to send request.').removeClass('d-none');
+            }
+          },
+          error: function (xhr) {
+            $('#drv_comm_error').text((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to send communication request.').removeClass('d-none');
+          },
+          complete: function () { $btn.prop('disabled', false); }
+        });
+      });
+
       // Dual-bound Mark Picked Up / Delivered Confirmation Modal
       function populateCompleteModal($btn) {
         const orderId = $btn.attr('data-order-id') || '';
@@ -592,15 +794,18 @@
         $('#drv_complete_title').text(field === 'pickup' ? 'Confirm Pick-up Completed' : 'Confirm Delivery Completed');
         $('#drv_complete_question').html(
           'Mark Order <strong class="text-primary">#' + esc(orderCode) + '</strong> as <strong>' +
-          (field === 'pickup' ? 'Picked Up from Customer' : 'Delivered to Customer') + '</strong>?'
+          (field === 'pickup' ? 'Job Completed' : 'Delivered to Customer') + '</strong>?'
         );
         $('#drv_complete_customer').text(customer);
         $('#drv_complete_address').text(address);
+        $('#drv_complete_pickup_extra').toggleClass('d-none', field !== 'pickup');
+        $('#drv_complete_bag_count').val('1');
+        $('#drv_complete_note').val('');
         $('#btnConfirmDriverComplete')
           .toggleClass('btn-success', field === 'pickup')
           .toggleClass('btn-primary', field === 'delivery')
           .html('<i class="fas ' + (field === 'pickup' ? 'fa-check-circle' : 'fa-check-double') + ' me-1"></i>' +
-                (field === 'pickup' ? 'Yes, Mark Picked Up' : 'Yes, Mark Delivered'));
+                (field === 'pickup' ? 'Yes, Job Completed' : 'Yes, Mark Delivered'));
       }
 
       $(document).on('click', '.btn-driver-mark-action', function () {
@@ -626,11 +831,18 @@
         $btn.prop('disabled', true);
         $('#drv_complete_error').addClass('d-none').text('');
 
+        const ajaxUrl = field === 'pickup'
+          ? ('/driver/orders/' + encodeURIComponent(orderId) + '/pickup-complete')
+          : '/order/calendar/toggle-status';
+        const payload = field === 'pickup'
+          ? { bag_count: parseInt($('#drv_complete_bag_count').val(), 10) || 1, note: ($('#drv_complete_note').val() || '').trim() }
+          : { order_id: orderId, field: field, status: '1' };
+
         $.ajax({
-          url: '/order/calendar/toggle-status',
+          url: ajaxUrl,
           type: 'POST',
           contentType: 'application/json',
-          data: JSON.stringify({ order_id: orderId, field: field, status: '1' }),
+          data: JSON.stringify(payload),
           success: function (res) {
             if (res && res.success) {
               const inst = bootstrap.Modal.getInstance(document.getElementById('driverCompleteModal'));

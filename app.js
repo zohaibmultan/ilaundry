@@ -99,9 +99,11 @@ conn.query("SELECT timezone FROM tbl_master_shop where id=1", (err, row) => {
 });
 
 const orderTypes = require("./public/js/shared/orderTypes");
+const { buildSidebarMenuForView } = require("./middelwer/menuSettingsHelper");
 
 app.use((req, res, next) => {
   res.locals.orderTypes = orderTypes;
+  res.locals.buildSidebarMenu = buildSidebarMenuForView;
   res.locals.scriptFile = `<script src="/vendor/global/global.min.js"></script>\n<script src="/js/shared/orderTypes.js"></script>`;
   res.locals.show_demo_accounts = process.env.show_demo_accounts !== undefined
     ? String(process.env.show_demo_accounts).trim().toLowerCase() === "true"

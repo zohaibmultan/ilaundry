@@ -14,6 +14,7 @@ const {
   formatCustomerProfileAddress,
   extractLocalDateIso,
   formatPickupDateWithWindow,
+  formatHumanDateTime,
 } = require("../middelwer/customerPortalHelper");
 const {
   formatDeliveryDateWithWindow,
@@ -45,6 +46,13 @@ const {
   assignDeliveryManToOrder,
   assignPickupDriverToOrder,
   resolveDeliveryAssignmentScope,
+  DISPATCHER_DIRECTION_ACTIONS,
+  getPickupIssueReasonLabel,
+  getDispatcherActionLabel,
+  normalizePickupTaskStatus,
+  getPickupTaskStatusMeta,
+  recordPickupDispatchComm,
+  getOrderPickupDispatchComms,
 } = require("../middelwer/deliveryAssignmentHelper");
 const {
   buildGoogleMapsDirectionsUrl,
@@ -52,6 +60,7 @@ const {
   buildWhatsAppSendUrl,
   notifyAssignedDeliveryMan,
   notifyAssignedPickupDriver,
+  notifyDriverDispatcherDirection,
 } = require("../services/notificationService");
 
 const PICKUP_ORDER_TYPES_SQL_LIST = [
@@ -654,6 +663,17 @@ router.get("/assign/data", auth, async (req, res) => {
           o.pickup_man_id,
           o.pickup_assigned_at,
           o.pickup_assignment_mode,
+          o.pickup_task_status,
+          o.pickup_accepted_at,
+          o.pickup_arrived_at,
+          o.pickup_bag_count,
+          o.pickup_issue_reason,
+          o.pickup_issue_note,
+          o.pickup_issue_reported_at,
+          o.dispatcher_direction,
+          o.dispatcher_direction_action,
+          o.dispatcher_direction_by,
+          o.dispatcher_direction_at,
           o.ready_date,
           o.delivery_date,
           o.delivery_time_window,
@@ -707,7 +727,9 @@ router.get("/assign/data", auth, async (req, res) => {
         ],
         baseWhere,
         filterWhere,
-        defaultOrder: `CASE WHEN ${driverIdCol} IS NULL OR ${driverIdCol} = 0 THEN 0 ELSE 1 END ASC, ${dateExpr} ASC, o.id DESC`,
+        defaultOrder: isPickup
+          ? `CASE WHEN o.pickup_task_status = 'issue_reported' THEN 0 WHEN ${driverIdCol} IS NULL OR ${driverIdCol} = 0 THEN 1 ELSE 2 END ASC, ${dateExpr} ASC, o.id DESC`
+          : `CASE WHEN ${driverIdCol} IS NULL OR ${driverIdCol} = 0 THEN 0 ELSE 1 END ASC, ${dateExpr} ASC, o.id DESC`,
         columnMap: {
           1: "o.order_id",
           2: "c.last_name",
@@ -785,6 +807,13 @@ router.get("/assign/data", auth, async (req, res) => {
               }
             }
 
+            const pickupTaskStatus = isPickup
+              ? normalizePickupTaskStatus(r.pickup_task_status, { hasDriver: Boolean(assignedDriverId), isPickedUp })
+              : null;
+            const pickupTaskMeta = isPickup
+              ? getPickupTaskStatusMeta(r.pickup_task_status, { hasDriver: Boolean(assignedDriverId), isPickedUp })
+              : null;
+
             return {
               ...r,
               id: Number(r.id),
@@ -794,6 +823,19 @@ router.get("/assign/data", auth, async (req, res) => {
               delivery_man_id: r.delivery_man_id ? Number(r.delivery_man_id) : null,
               assigned_driver_id: assignedDriverId,
               assignment_mode: assignmentMode,
+              pickupTaskStatus,
+              pickupTaskMeta,
+              pickupAcceptedAtFormatted: r.pickup_accepted_at ? formatHumanDateTime(r.pickup_accepted_at) : "",
+              pickupArrivedAtFormatted: r.pickup_arrived_at ? formatHumanDateTime(r.pickup_arrived_at) : "",
+              pickupBagCount: r.pickup_bag_count !== null && r.pickup_bag_count !== undefined ? Number(r.pickup_bag_count) : null,
+              pickupIssueReason: r.pickup_issue_reason || "",
+              pickupIssueReasonLabel: r.pickup_issue_reason ? getPickupIssueReasonLabel(r.pickup_issue_reason) : "",
+              pickupIssueNote: r.pickup_issue_note || "",
+              pickupIssueReportedAtFormatted: r.pickup_issue_reported_at ? formatHumanDateTime(r.pickup_issue_reported_at) : "",
+              dispatcherDirection: r.dispatcher_direction || "",
+              dispatcherDirectionAction: r.dispatcher_direction_action || "",
+              dispatcherDirectionActionLabel: r.dispatcher_direction_action ? getDispatcherActionLabel(r.dispatcher_direction_action) : "",
+              dispatcherDirectionAtFormatted: r.dispatcher_direction_at ? formatHumanDateTime(r.dispatcher_direction_at) : "",
               customerDisplayName,
               effectiveAddress: effectiveAddress || "No address provided",
               resolvedZip,
@@ -1161,6 +1203,317 @@ router.post("/assign/order/:orderId", auth, async (req, res) => {
   } catch (error) {
     console.error("POST /delivery-men/assign/order/:orderId error:", error);
     return res.status(500).json({ success: false, message: "Failed to save driver assignment." });
+  }
+});
+
+// ==========================================
+// 3e-2. PICK-UP DISPATCH COMMUNICATION LOG & NEXT ACTION DIRECTION (STEP 5)
+// ==========================================
+router.get("/assign/order/:orderId/comms", auth, async (req, res) => {
+  try {
+    const scope = await resolveDeliveryAssignmentScope(req, "read", { lightweight: true });
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    const orderId = parseInt(req.params.orderId, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+    const ordRows = await mySqlQury(
+      `SELECT o.id, o.order_id, o.store_id, o.pickup_man_id, o.pickup_date, o.pickup_time_window,
+              o.pickup_address, o.is_picked_up, o.pickup_task_status, o.pickup_accepted_at, o.pickup_arrived_at,
+              o.pickup_bag_count, o.pickup_issue_reason, o.pickup_issue_note, o.pickup_issue_reported_at,
+              o.dispatcher_direction, o.dispatcher_direction_action, o.dispatcher_direction_at,
+              COALESCE(c.name, '') AS customer_name, COALESCE(c.first_name, '') AS first_name,
+              COALESCE(c.last_name, '') AS last_name, COALESCE(c.number, '') AS customer_phone,
+              COALESCE(c.address, '') AS customer_address, COALESCE(c.city, '') AS customer_city,
+              COALESCE(c.state, '') AS customer_state, COALESCE(c.zipcode, '') AS customer_zipcode,
+              COALESCE(dm.full_name, '') AS driver_name, COALESCE(dm.mobile_number, '') AS driver_phone
+       FROM tbl_order o
+       LEFT JOIN tbl_customer c ON o.customer_id = c.id
+       LEFT JOIN tbl_delivery_men dm ON o.pickup_man_id = dm.id AND dm.delet_flage = 0
+       WHERE o.id = ?
+       LIMIT 1`,
+      [orderId]
+    );
+    if (!ordRows || ordRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found." });
+    }
+    const o = ordRows[0];
+    if (!scope.isMaster && scope.scopedStoreId && Number(o.store_id) !== scope.scopedStoreId) {
+      return res.status(403).json({ success: false, message: "Access denied for another store's order." });
+    }
+
+    const [comms, storeDrivers] = await Promise.all([
+      getOrderPickupDispatchComms(orderId, 50),
+      mySqlQury(
+        `SELECT id, full_name, mobile_number, zipcode, availability_status
+         FROM tbl_delivery_men
+         WHERE store_id = ? AND delet_flage = 0 AND status = 1
+         ORDER BY full_name ASC`,
+        [Number(o.store_id)]
+      ),
+    ]);
+
+    const isPickedUp = String(o.is_picked_up || "0") === "1";
+    const pickupTaskMeta = getPickupTaskStatusMeta(o.pickup_task_status, {
+      hasDriver: Boolean(o.pickup_man_id),
+      isPickedUp,
+    });
+    const effectiveAddress =
+      (o.pickup_address && String(o.pickup_address).trim()) ||
+      formatCustomerProfileAddress({
+        address: o.customer_address,
+        city: o.customer_city,
+        state: o.customer_state,
+        zipcode: o.customer_zipcode,
+      }) ||
+      "";
+
+    return res.status(200).json({
+      success: true,
+      order: {
+        id: Number(o.id),
+        orderCode: o.order_id,
+        storeId: Number(o.store_id),
+        pickupManId: o.pickup_man_id ? Number(o.pickup_man_id) : null,
+        driverName: o.driver_name || "",
+        driverPhone: o.driver_phone || "",
+        customerName: formatCustomerName({ first_name: o.first_name, last_name: o.last_name, name: o.customer_name }),
+        customerPhone: o.customer_phone || "",
+        pickupAddress: effectiveAddress,
+        pickupDateIso: extractLocalDateIso(o.pickup_date),
+        pickupWindowDisplay: o.pickup_date ? formatPickupDateWithWindow(o.pickup_date, o.pickup_time_window) : "Not Scheduled",
+        pickupTaskStatus: pickupTaskMeta.status,
+        pickupTaskMeta,
+        pickupIssueReason: o.pickup_issue_reason || "",
+        pickupIssueReasonLabel: o.pickup_issue_reason ? getPickupIssueReasonLabel(o.pickup_issue_reason) : "",
+        pickupIssueNote: o.pickup_issue_note || "",
+        pickupIssueReportedAt: o.pickup_issue_reported_at ? formatHumanDateTime(o.pickup_issue_reported_at) : "",
+        dispatcherDirection: o.dispatcher_direction || "",
+        dispatcherDirectionAction: o.dispatcher_direction_action || "",
+        dispatcherDirectionActionLabel: o.dispatcher_direction_action ? getDispatcherActionLabel(o.dispatcher_direction_action) : "",
+        dispatcherDirectionAt: o.dispatcher_direction_at ? formatHumanDateTime(o.dispatcher_direction_at) : "",
+      },
+      comms: (comms || []).map((cm) => ({
+        ...cm,
+        created_at_formatted: cm.created_at ? formatHumanDateTime(cm.created_at) : "",
+      })),
+      drivers: storeDrivers || [],
+    });
+  } catch (error) {
+    console.error("GET /delivery-men/assign/order/:orderId/comms error:", error);
+    return res.status(500).json({ success: false, message: "Failed to load dispatch communications." });
+  }
+});
+
+router.post("/assign/order/:orderId/direction", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    const scope = await resolveDeliveryAssignmentScope(req, "assign", { lightweight: true });
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    const orderId = parseInt(req.params.orderId, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const ordRows = await mySqlQury("SELECT * FROM tbl_order WHERE id = ? LIMIT 1", [orderId]);
+    if (!ordRows || ordRows.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found." });
+    }
+    const order = ordRows[0];
+    if (!scope.isMaster && scope.scopedStoreId && Number(order.store_id) !== scope.scopedStoreId) {
+      return res.status(403).json({ success: false, message: "Access denied for another store's order." });
+    }
+
+    const rawAction = String(req.body.action_code || "custom").trim().toLowerCase();
+    const actionCode = Object.prototype.hasOwnProperty.call(DISPATCHER_DIRECTION_ACTIONS, rawAction)
+      ? rawAction
+      : "custom";
+    const actionLabel = getDispatcherActionLabel(actionCode);
+    const directionText = String(req.body.direction_text || req.body.message || "").trim().slice(0, 480);
+    if (!directionText && actionCode === "custom") {
+      return res.status(400).json({ success: false, message: "Please enter a direction message for the driver." });
+    }
+
+    const dispatcherName = scope.accessdata?.topbardata?.name || "Dispatcher";
+    const dispatcherId = Number(scope.userId || scope.accessdata?.topbardata?.id || 0) || null;
+    const todayDateStr = extractLocalDateIso(new Date());
+
+    let nextTaskStatus = "arrived";
+    let rescheduledDisplay = "";
+    let newPickupDateSql = null;
+    let reassignedDriver = null;
+
+    if (actionCode === "leave_notice_skip") {
+      nextTaskStatus = "skipped";
+    } else if (actionCode === "reschedule") {
+      const newDate = String(req.body.new_pickup_date || "").trim();
+      const newTime = String(req.body.new_pickup_time || "10:00").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+        return res.status(400).json({ success: false, message: "Please choose a valid reschedule pick-up date." });
+      }
+      const safeTime = /^\d{2}:\d{2}$/.test(newTime) ? `${newTime}:00` : "10:00:00";
+      newPickupDateSql = `${newDate} ${safeTime}`;
+      rescheduledDisplay = formatPickupDateWithWindow(newPickupDateSql, "");
+      nextTaskStatus = order.pickup_man_id ? "assigned" : null;
+    } else if (actionCode === "reassign") {
+      const newDriverId = parseInt(req.body.new_driver_id, 10) || 0;
+      if (newDriverId <= 0) {
+        return res.status(400).json({ success: false, message: "Please select a replacement driver to reassign." });
+      }
+      const drvRows = await mySqlQury(
+        scope.isMaster
+          ? "SELECT * FROM tbl_delivery_men WHERE id = ? AND delet_flage = 0 AND status = 1 LIMIT 1"
+          : "SELECT * FROM tbl_delivery_men WHERE id = ? AND store_id = ? AND delet_flage = 0 AND status = 1 LIMIT 1",
+        scope.isMaster ? [newDriverId] : [newDriverId, Number(order.store_id)]
+      );
+      if (!drvRows || drvRows.length === 0) {
+        return res.status(400).json({ success: false, message: "Selected replacement driver is inactive or unavailable." });
+      }
+      reassignedDriver = drvRows[0];
+      nextTaskStatus = "assigned";
+    }
+
+    const effectiveDirectionMsg = directionText || actionLabel;
+
+    // Fetch current driver & customer before mutating
+    const [curDrvRows, custRows] = await Promise.all([
+      order.pickup_man_id
+        ? mySqlQury("SELECT * FROM tbl_delivery_men WHERE id = ? AND delet_flage = 0 LIMIT 1", [Number(order.pickup_man_id)])
+        : Promise.resolve([]),
+      order.customer_id
+        ? mySqlQury("SELECT * FROM tbl_customer WHERE id = ? LIMIT 1", [Number(order.customer_id)])
+        : Promise.resolve([]),
+    ]);
+    const currentDriver = (curDrvRows && curDrvRows[0]) || null;
+    const customer = (custRows && custRows[0]) || null;
+
+    if (reassignedDriver) {
+      await assignPickupDriverToOrder({
+        orderId,
+        driverId: reassignedDriver.id,
+        mode: "manual",
+        assignedById: dispatcherId,
+      });
+    }
+
+    await mySqlQury(
+      `UPDATE tbl_order
+       SET pickup_task_status = ?,
+           ${newPickupDateSql ? "pickup_date = ?, pickup_time_window = NULL," : ""}
+           dispatcher_direction = ?,
+           dispatcher_direction_action = ?,
+           dispatcher_direction_by = ?,
+           dispatcher_direction_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      newPickupDateSql
+        ? [nextTaskStatus, newPickupDateSql, effectiveDirectionMsg, actionCode, dispatcherId, orderId]
+        : [nextTaskStatus, effectiveDirectionMsg, actionCode, dispatcherId, orderId]
+    );
+
+    await recordPickupDispatchComm({
+      orderId,
+      storeId: order.store_id,
+      driverId: reassignedDriver ? reassignedDriver.id : (order.pickup_man_id || null),
+      senderRole: "dispatcher",
+      senderAdminId: dispatcherId,
+      senderName: dispatcherName,
+      eventType: "direction",
+      actionCode,
+      message: `${effectiveDirectionMsg}${rescheduledDisplay ? ` (Rescheduled: ${rescheduledDisplay})` : ""}${reassignedDriver ? ` (Reassigned to ${reassignedDriver.full_name})` : ""}`,
+    });
+
+    const targetDriverToNotify = reassignedDriver || currentDriver;
+    const driverNotifText = `Dispatcher Direction (#${order.order_id}): [${actionLabel}] ${effectiveDirectionMsg}${rescheduledDisplay ? ` — New time: ${rescheduledDisplay}` : ""}`;
+
+    // Notify original driver (and replacement driver if reassigned)
+    if (currentDriver && currentDriver.admin_id) {
+      const origMsg = reassignedDriver && Number(reassignedDriver.id) !== Number(currentDriver.id)
+        ? `Pick-up #${order.order_id} has been reassigned to ${reassignedDriver.full_name}. Direction: ${effectiveDirectionMsg}`
+        : driverNotifText;
+      await mySqlQury(
+        "INSERT INTO tbl_notification (invoice, date, sender, received, notification) VALUES (?, ?, ?, ?, ?)",
+        [String(order.order_id), todayDateStr, String(dispatcherId || ""), String(currentDriver.admin_id), origMsg.slice(0, 255)]
+      ).catch(() => {});
+
+      broadcastCalendarChange({
+        action: "order_updated",
+        order_id: order.id,
+        order_code: order.order_id,
+        store_id: order.store_id,
+        pickup_task_status: nextTaskStatus,
+        is_dispatcher_direction_alert: true,
+        driver_admin_id: Number(currentDriver.admin_id),
+        driver_id: Number(currentDriver.id),
+        direction_action: actionCode,
+        direction_action_label: actionLabel,
+        notification_text: origMsg,
+        target_url: "/driver/orders?tab=pickup",
+        date: todayDateStr,
+      });
+    }
+
+    if (reassignedDriver && reassignedDriver.admin_id && (!currentDriver || Number(reassignedDriver.id) !== Number(currentDriver.id))) {
+      const newDrvMsg = `Pick-up Reassigned to You: Order #${order.order_id}. Direction: ${effectiveDirectionMsg}`;
+      await mySqlQury(
+        "INSERT INTO tbl_notification (invoice, date, sender, received, notification) VALUES (?, ?, ?, ?, ?)",
+        [String(order.order_id), todayDateStr, String(dispatcherId || ""), String(reassignedDriver.admin_id), newDrvMsg.slice(0, 255)]
+      ).catch(() => {});
+
+      broadcastCalendarChange({
+        action: "order_updated",
+        order_id: order.id,
+        order_code: order.order_id,
+        store_id: order.store_id,
+        pickup_man_id: reassignedDriver.id,
+        pickup_task_status: "assigned",
+        is_driver_assignment_alert: true,
+        driver_admin_id: Number(reassignedDriver.admin_id),
+        driver_id: Number(reassignedDriver.id),
+        assignment_leg: "pickup",
+        notification_text: newDrvMsg,
+        target_url: "/driver/orders?tab=pickup",
+        date: todayDateStr,
+      });
+    }
+
+    if (targetDriverToNotify) {
+      notifyDriverDispatcherDirection({
+        storeId: order.store_id,
+        order,
+        driver: targetDriverToNotify,
+        customer,
+        actionLabel,
+        directionText: effectiveDirectionMsg,
+        dispatcherName,
+        rescheduledDisplay,
+        triggeredBy: dispatcherName,
+        sourcePage: "delivery_assignments",
+      }).catch((err) => console.warn("notifyDriverDispatcherDirection error:", err.message));
+    }
+
+    return res.status(200).json({
+      success: true,
+      orderId: Number(order.id),
+      orderCode: order.order_id,
+      actionCode,
+      actionLabel,
+      directionText: effectiveDirectionMsg,
+      pickupTaskStatus: nextTaskStatus,
+      pickupTaskMeta: getPickupTaskStatusMeta(nextTaskStatus, {
+        hasDriver: Boolean(reassignedDriver || order.pickup_man_id),
+        isPickedUp: false,
+      }),
+      message: `Direction "${actionLabel}" sent to ${targetDriverToNotify ? targetDriverToNotify.full_name : "driver"} for Order #${order.order_id}.`,
+    });
+  } catch (error) {
+    console.error("POST /delivery-men/assign/order/:orderId/direction error:", error);
+    return res.status(500).json({ success: false, message: "Failed to send dispatcher direction." });
   }
 });
 

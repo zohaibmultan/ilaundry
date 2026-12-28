@@ -39,6 +39,17 @@ const {
 } = require("../middelwer/storeCloneHelper");
 const { ensureStoreWhatsappColumn } = require("../middelwer/customerPortalHelper");
 const {
+  CURATED_MENU_ICONS,
+  buildDefaultMenuConfig,
+  getEffectiveStoreMenuConfig,
+  saveStoreMenuConfig,
+  resetStoreMenuConfig,
+} = require("../middelwer/menuSettingsHelper");
+const {
+  NORMALIZED_PHONE_SQL,
+  normalizePhoneDigits,
+} = require("../middelwer/customerPhoneHelper");
+const {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
   getEffectiveNotificationSettings,
@@ -1962,7 +1973,7 @@ router.get("/staff", auth, async (req, res) => {
       `);
 
       var rolldata = await DataFind(
-        "SELECT tbl_roll.* FROM tbl_roll WHERE delet_flage=0 AND roll_status ='active'",
+        "SELECT tbl_roll.* FROM tbl_roll WHERE delet_flage=0 AND roll_status ='active' AND LOWER(TRIM(roll)) NOT IN ('route dispatcher', 'route driver')",
       );
     } else if (
       rolldetail[0].rollType === "store" &&
@@ -1974,7 +1985,7 @@ router.get("/staff", auth, async (req, res) => {
       );
 
       var rolldata = await DataFind(
-        "SELECT * FROM tbl_roll WHERE delet_flage=0 AND roll_status ='active' AND rollType ='store'",
+        "SELECT * FROM tbl_roll WHERE delet_flage=0 AND roll_status ='active' AND rollType ='store' AND LOWER(TRIM(roll)) NOT IN ('route dispatcher', 'route driver')",
       );
     } else {
       req.flash("error", "Your Are Not Authorized For this");
@@ -1995,8 +2006,23 @@ router.get("/staff", auth, async (req, res) => {
   }
 });
 
+let adminZipcodeColumnVerified = false;
+async function ensureAdminZipcodeColumn() {
+  if (adminZipcodeColumnVerified) return;
+  try {
+    const cols = await mySqlQury("SHOW COLUMNS FROM tbl_admin LIKE 'zipcode'");
+    if (!cols || cols.length === 0) {
+      await mySqlQury("ALTER TABLE tbl_admin ADD COLUMN zipcode VARCHAR(20) NULL DEFAULT NULL AFTER email");
+    }
+    adminZipcodeColumnVerified = true;
+  } catch (err) {
+    console.warn("Warning: ensureAdminZipcodeColumn failed:", err.message);
+  }
+}
+
 router.get("/staff/data", auth, async (req, res) => {
   try {
+    await ensureAdminZipcodeColumn();
     const { id, roll, store, loginas } = req.user;
     const accessdata = await access(req.user);
     if (loginas == 0) {
@@ -2094,6 +2120,7 @@ router.get("/staff/data", auth, async (req, res) => {
         "tbl_admin.name",
         "tbl_admin.number",
         "tbl_admin.email",
+        "tbl_admin.zipcode",
         "tbl_admin.username",
         "tbl_store.name",
         "tbl_roll.roll",
@@ -2114,6 +2141,7 @@ router.get("/staff/data", auth, async (req, res) => {
           name: s.name || "",
           number: s.number || "",
           email: s.email || "",
+          zipcode: s.zipcode || "",
           username: s.username || "",
           password: s.password || "",
           store_ID: s.store_ID || "",
@@ -2199,6 +2227,128 @@ router.get("/deletstaff/:id", auth, async (req, res) => {
   }
 });
 
+async function checkStaffPhoneConflict(rawPhone, excludeAdminId = null) {
+  const trimmed = String(rawPhone === null || rawPhone === undefined ? "" : rawPhone).trim();
+  const digits = normalizePhoneDigits(trimmed);
+
+  if (!trimmed || !digits) {
+    return {
+      empty: true,
+      invalid: false,
+      duplicate: false,
+      normalizedDigits: "",
+      message: "Phone number is required.",
+    };
+  }
+
+  if (digits.length < 7) {
+    return {
+      empty: false,
+      invalid: true,
+      duplicate: false,
+      normalizedDigits: digits,
+      message: "Please enter a valid phone number (at least 7 digits).",
+    };
+  }
+
+  const cleanExcludeId =
+    excludeAdminId !== null &&
+    excludeAdminId !== undefined &&
+    Number.isInteger(Number(excludeAdminId)) &&
+    Number(excludeAdminId) > 0
+      ? Number(excludeAdminId)
+      : null;
+
+  // Check whether any active staff or admin already exists in tbl_admin with this phone number (or username)
+  const adminWhere = ["delet_flage = 0"];
+  const adminParams = [];
+  if (cleanExcludeId !== null) {
+    adminWhere.push("id != ?");
+    adminParams.push(cleanExcludeId);
+  }
+  adminWhere.push(
+    `(TRIM(COALESCE(number, '')) = ? OR ${NORMALIZED_PHONE_SQL} = ? OR LOWER(TRIM(COALESCE(username, ''))) = LOWER(?))`
+  );
+  adminParams.push(trimmed, digits, digits);
+
+  const dupAdmin = await mySqlQury(
+    `SELECT id, name, username, number, is_staff FROM tbl_admin WHERE ${adminWhere.join(" AND ")} LIMIT 1`,
+    adminParams
+  );
+  if (dupAdmin && dupAdmin.length > 0) {
+    const label = String(dupAdmin[0].name || dupAdmin[0].username || `User #${dupAdmin[0].id}`).trim();
+    const roleLabel = String(dupAdmin[0].is_staff) === "0" ? "Admin" : "Staff";
+    return {
+      empty: false,
+      invalid: false,
+      duplicate: true,
+      normalizedDigits: digits,
+      message: `${roleLabel} already exists with this phone number (${label}).`,
+    };
+  }
+
+  return {
+    empty: false,
+    invalid: false,
+    duplicate: false,
+    normalizedDigits: digits,
+    message: "",
+  };
+}
+
+// Remote phone number uniqueness check for Add/Edit Staff modals (checks active staff & admin in tbl_admin)
+router.get("/staff/check-phone", auth, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  try {
+    const { loginas } = req.user;
+    if (Number(loginas) === 0) {
+      return res.status(403).json({
+        success: false,
+        available: false,
+        duplicate: false,
+        message: "Not authorized.",
+      });
+    }
+
+    const rawNumber = String(req.query.number || "").trim();
+    const excludeRaw = req.query.exclude_id;
+    const excludeId =
+      excludeRaw !== undefined && excludeRaw !== null && String(excludeRaw).trim() !== ""
+        ? parseInt(excludeRaw, 10)
+        : null;
+
+    const check = await checkStaffPhoneConflict(rawNumber, excludeId);
+
+    if (check.empty || check.invalid) {
+      return res.status(200).json({
+        success: true,
+        available: false,
+        duplicate: false,
+        empty: check.empty,
+        invalid: check.invalid,
+        normalizedDigits: check.normalizedDigits,
+        message: check.message,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      available: !check.duplicate,
+      duplicate: check.duplicate,
+      normalizedDigits: check.normalizedDigits,
+      message: check.duplicate ? check.message : "Phone number is available.",
+    });
+  } catch (error) {
+    console.error("Error in GET /tool/staff/check-phone:", error);
+    return res.status(500).json({
+      success: false,
+      available: false,
+      duplicate: false,
+      message: "Unable to verify phone number right now. Please try again.",
+    });
+  }
+});
+
 router.post("/addstaff", auth, async (req, res) => {
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {
@@ -2220,58 +2370,89 @@ router.post("/addstaff", auth, async (req, res) => {
   WHERE sr.id = ${roll}
 `);
 
-    if (rolldetail[0].staff.includes("write")) {
-      var {
-        name,
-        number,
-        email,
-        username,
-        password,
-        roll_list,
-        active,
-        store_id,
-      } = req.body;
-      active ? (active = 1) : (active = 0);
+    if (rolldetail && rolldetail[0] && rolldetail[0].staff && rolldetail[0].staff.includes("write")) {
+      await ensureAdminZipcodeColumn();
+      const cleanName = String(req.body.name || "").trim();
+      const cleanNumber = String(req.body.number || "").trim();
+      const cleanEmail = String(req.body.email || "").trim();
+      const cleanZipcode = String(req.body.zipcode || "").trim().slice(0, 20);
+      const rawPassword = req.body.password !== undefined && req.body.password !== null ? String(req.body.password) : "";
+      const { roll_list, store_id } = req.body;
+      const rawActive = req.body.active;
+      const active =
+        rawActive === "1" || rawActive === 1 || rawActive === true || rawActive === "on" || rawActive === "active"
+          ? 1
+          : 0;
+
+      if (!cleanName) {
+        req.flash("error", "Staff full name is required.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      const phoneCheck = await checkStaffPhoneConflict(cleanNumber, null);
+      if (phoneCheck.empty || phoneCheck.invalid || phoneCheck.duplicate) {
+        req.flash("error", phoneCheck.message || "Invalid or duplicate phone number.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        req.flash("error", "Please enter a valid email address.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      if (!cleanZipcode) {
+        req.flash("error", "Zip code is required.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
 
       const assignedStore =
-        store_id !== undefined && store_id !== null && store_id !== ""
-          ? store_id
-          : store || "";
-
-      let roleTemplateId = roll_list;
-      if (!roleTemplateId) {
-        const defaultRoll = await DataFind(
-          "SELECT id FROM tbl_roll WHERE delet_flage=0 AND roll_status='active' ORDER BY id ASC LIMIT 1",
-        );
-        roleTemplateId = defaultRoll[0]?.id;
+        store_id !== undefined && store_id !== null && String(store_id).trim() !== ""
+          ? String(store_id).trim()
+          : String(store || "").trim();
+      if (!assignedStore) {
+        req.flash("error", "Please select an assigned store.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
       }
 
-      const RollFind = await DataFind(
-        `SELECT * FROM tbl_roll WHERE id = ${roleTemplateId}`,
-      );
+      // Username is strictly derived from the staff's phone number digits; password defaults to phone digits if blank
+      const finalUsername = phoneCheck.normalizedDigits;
+      const finalPassword = rawPassword.trim().length > 0 ? rawPassword : finalUsername;
+      if (finalPassword.length < 6) {
+        req.flash("error", "Login password must be at least 6 characters.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      let roleTemplateId = parseInt(roll_list, 10) || 0;
+      if (!roleTemplateId) {
+        const defaultRoll = await mySqlQury(
+          "SELECT id FROM tbl_roll WHERE delet_flage = 0 AND roll_status = 'active' AND LOWER(TRIM(roll)) NOT IN ('route dispatcher', 'route driver') ORDER BY id ASC LIMIT 1"
+        );
+        roleTemplateId = defaultRoll && defaultRoll[0] ? Number(defaultRoll[0].id) : 0;
+      }
+
+      const RollFind = await mySqlQury("SELECT * FROM tbl_roll WHERE id = ? LIMIT 1", [roleTemplateId]);
+      if (!RollFind || RollFind.length === 0) {
+        req.flash("error", "Selected role preset was not found.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+      if (["route dispatcher", "route driver"].includes(String(RollFind[0].roll || "").trim().toLowerCase())) {
+        req.flash("error", "Route Dispatchers / Drivers must be added from the Driver Setup page.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
 
       const salt = bcrypt.genSaltSync(10);
-      const hashpass = bcrypt.hashSync(password, salt);
+      const hashpass = bcrypt.hashSync(finalPassword, salt);
 
-      const newroll = await DataInsert(
-        `tbl_admin`,
-        `name,number,email,username,password,store_ID,roll_id,approved,is_staff`,
-        `'${name}','${number}','${email}','${username}','${hashpass}','${assignedStore}','${""}',${active},'1'`,
-        req.hostname,
-        req.protocol,
+      const newroll = await mySqlQury(
+        `INSERT INTO tbl_admin (name, number, email, zipcode, username, password, store_ID, roll_id, approved, is_staff)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, '1')`,
+        [cleanName, cleanNumber, cleanEmail, cleanZipcode, finalUsername, hashpass, assignedStore, String(active)]
       );
 
-      if (newroll == -1) {
+      if (!newroll || !newroll.insertId) {
         req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
       }
-
-      //   const RollAdd =
-      //     await DataFind(`INSERT INTO tbl_staff_roll (customers, orders, expense, service, reports, tools, mail,
-      //        master, sms, staff, pos, rollaccess, account, coupon,
-      // branch_n_store, master_setting, Pay_Out, main_roll_id, staff_id,is_staff) VALUES ('${RollFind[0].customer}', '${RollFind[0].orders}', '${RollFind[0].expense}', '${RollFind[0].service}', '${RollFind[0].reports}', '${RollFind[0].tools}', '${RollFind[0].mail}',
-      // '${RollFind[0].master}', '${RollFind[0].sms}', '${RollFind[0].staff}', '${RollFind[0].pos}', '${RollFind[0].rollaccess}', '${RollFind[0].account}', '${RollFind[0].coupon}',
-      // '${RollFind[0].branch_n_store}', '${RollFind[0].master_setting}', '${RollFind[0].Pay_Out}','${RollFind[0].id}','${newroll.insertId}','1')`);
 
       const rcStaff = buildRoleCopyFields(RollFind[0]);
       const RollAdd = await DataInsert(
@@ -2289,36 +2470,21 @@ router.post("/addstaff", auth, async (req, res) => {
 
       if (RollAdd == -1) {
         req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
       }
 
-      //  const updateRoll = await DataFind(`
-      //  UPDATE tbl_admin
-      //  SET roll_id = '${RollAdd.insertId}'
-      //  WHERE id = '${newroll.insertId}'
-      //  `);
-
-      const updateRoll = await DataUpdate(
-        "tbl_admin",
-        `roll_id = '${RollAdd.insertId}'`,
-        `id = '${newroll.insertId}'`,
-        req.hostname,
-        req.protocol,
-      );
-
-      if (updateRoll === -1) {
-        req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
-      }
+      await mySqlQury("UPDATE tbl_admin SET roll_id = ? WHERE id = ?", [String(RollAdd.insertId), newroll.insertId]);
 
       req.flash("success", "New Staff Added !!!");
-      res.redirect("back");
+      return res.redirect(req.get("Referrer") || "/tool/staff");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in POST /tool/addstaff:", error);
+    req.flash("error", "Server error adding staff member. Please try again.");
+    return res.redirect(req.get("Referrer") || "/tool/staff");
   }
 });
 
@@ -2344,20 +2510,30 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
   WHERE sr.id = ${roll}
 `);
 
-    if (rolldetail[0].staff.includes("edit")) {
-      var dataid = req.params.id;
-      var {
-        name_update,
-        number_update,
-        email_update,
-        username_update,
-        password_update,
-        roll_list_update,
-        active_update,
-        store_update,
-      } = req.body;
+    if (rolldetail && rolldetail[0] && rolldetail[0].staff && rolldetail[0].staff.includes("edit")) {
+      await ensureAdminZipcodeColumn();
+      const dataid = parseInt(req.params.id, 10) || 0;
+      if (dataid <= 0) {
+        req.flash("error", "Invalid staff ID.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
 
-      console.log(req.body);
+      const OldData = await mySqlQury("SELECT * FROM tbl_admin WHERE id = ? AND delet_flage = 0 LIMIT 1", [dataid]);
+      if (!OldData || OldData.length === 0) {
+        req.flash("error", "Staff member not found.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      const cleanName = String(req.body.name_update || "").trim();
+      const cleanNumber = String(req.body.number_update || "").trim();
+      const cleanEmail = String(req.body.email_update || "").trim();
+      const cleanZipcode = String(req.body.zipcode_update || "").trim().slice(0, 20);
+      const password_update =
+        req.body.password_update !== undefined && req.body.password_update !== null
+          ? String(req.body.password_update)
+          : "";
+      const { roll_list_update, store_update } = req.body;
+      let active_update = req.body.active_update;
 
       active_update = (
         active_update === "1" ||
@@ -2367,59 +2543,72 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
         active_update === "active"
       ) ? 1 : 0;
 
-      let OldData = await DataFind(
-        `SELECT * FROM tbl_admin WHERE id=${dataid}`,
-      );
-      let haspass = "";
+      if (!cleanName) {
+        req.flash("error", "Staff full name is required.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
 
-      if (password_update && password_update.length > 0) {
+      const phoneCheck = await checkStaffPhoneConflict(cleanNumber, dataid);
+      if (phoneCheck.empty || phoneCheck.invalid || phoneCheck.duplicate) {
+        req.flash("error", phoneCheck.message || "Invalid or duplicate phone number.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        req.flash("error", "Please enter a valid email address.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      if (!cleanZipcode) {
+        req.flash("error", "Zip code is required.");
+        return res.redirect(req.get("Referrer") || "/tool/staff");
+      }
+
+      let haspass = OldData[0].password;
+      if (password_update.length > 0) {
+        if (password_update.length < 6) {
+          req.flash("error", "New password must be at least 6 characters.");
+          return res.redirect(req.get("Referrer") || "/tool/staff");
+        }
         const salt = bcrypt.genSaltSync(10);
         haspass = bcrypt.hashSync(password_update, salt);
-      } else {
-        haspass = OldData[0].password;
       }
 
       const assignedStore =
         store_update !== undefined &&
         store_update !== null &&
-        store_update !== ""
-          ? store_update
-          : OldData[0].store_ID || "";
+        String(store_update).trim() !== ""
+          ? String(store_update).trim()
+          : String(OldData[0].store_ID || "").trim();
 
       const rollIdVal =
-        roll_list_update && roll_list_update !== ""
-          ? roll_list_update
-          : OldData[0].roll_id;
+        roll_list_update && String(roll_list_update).trim() !== ""
+          ? String(roll_list_update).trim()
+          : String(OldData[0].roll_id || "");
 
-      const newroll = await DataUpdate(
-        "tbl_admin",
-        `name='${name_update}', number='${number_update}', email='${email_update}', username='${username_update}',
-    password='${haspass}', roll_id='${rollIdVal}', store_ID='${assignedStore}', approved='${active_update}'`,
-        `id=${dataid}`,
-        req.hostname,
-        req.protocol,
+      // Username is strictly immutable on edit — never overwrite OldData[0].username
+      await mySqlQury(
+        `UPDATE tbl_admin
+         SET name = ?, number = ?, email = ?, zipcode = ?, password = ?, roll_id = ?, store_ID = ?, approved = ?
+         WHERE id = ? AND delet_flage = 0`,
+        [cleanName, cleanNumber, cleanEmail, cleanZipcode, haspass, rollIdVal, assignedStore, String(active_update), dataid]
       );
 
-      if (newroll === -1) {
-        req.flash("error", "Action failed, please check input and try again");
-        return res.redirect("back");
-      }
-
-      // Keep linked Driver Setup record (tbl_delivery_men) synchronized when edited from Staff Management
+      // Keep linked Driver Setup record (tbl_delivery_men) synchronized (preserving immutable username)
       try {
         const dmSets = [
           "full_name = ?",
           "mobile_number = ?",
           "email = ?",
-          "username = ?",
+          "zipcode = ?",
           "password = ?",
           "status = ?",
         ];
         const dmParams = [
-          String(name_update || "").trim(),
-          String(number_update || "").trim(),
-          String(email_update || "").trim() || null,
-          String(username_update || "").trim(),
+          cleanName,
+          cleanNumber,
+          cleanEmail || null,
+          cleanZipcode,
           haspass,
           Number(active_update) === 1 ? 1 : 0,
         ];
@@ -2428,7 +2617,7 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
           dmSets.push("store_id = ?");
           dmParams.push(parsedStoreId);
         }
-        dmParams.push(parseInt(dataid, 10) || 0);
+        dmParams.push(dataid);
         await mySqlQury(
           `UPDATE tbl_delivery_men SET ${dmSets.join(", ")} WHERE admin_id = ? AND delet_flage = 0`,
           dmParams
@@ -2445,7 +2634,7 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
         const applyPresetChecked = req.body.apply_role_preset === "1" || existingMainRollId !== newPresetId;
         if (applyPresetChecked) {
           const presetRows = await DataFind(`SELECT * FROM tbl_roll WHERE id='${newPresetId}' AND delet_flage=0 LIMIT 1`);
-          if (presetRows && presetRows.length > 0) {
+          if (presetRows && presetRows.length > 0 && !["route dispatcher", "route driver"].includes(String(presetRows[0].roll || "").trim().toLowerCase())) {
             const rc = buildRoleCopyFields(presetRows[0]);
             const updateSql = Object.keys(rc).map((k) => `${k}='${rc[k]}'`).join(", ") + `, main_roll_id='${presetRows[0].id}'`;
             if (currentStaffRoll && currentStaffRoll.length > 0) {
@@ -2467,13 +2656,15 @@ router.post("/updatestaff/:id", auth, async (req, res) => {
       }
 
       req.flash("success", "Staff Updated !!!");
-      res.redirect("back");
+      return res.redirect(req.get("Referrer") || "/tool/staff");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
       return res.redirect(req.get("Referrer") || "/");
     }
   } catch (error) {
-    console.log(error);
+    console.error("Error in POST /tool/updatestaff/:id:", error);
+    req.flash("error", "Server error updating staff member. Please try again.");
+    return res.redirect(req.get("Referrer") || "/tool/staff");
   }
 });
 
@@ -6653,6 +6844,222 @@ router.post("/delivery-settings/delete-day", auth, async (req, res) => {
     return res.status(500).json({
       success: false,
       message: error.message || "Failed to delete delivery schedule.",
+    });
+  }
+});
+
+// <<<<<<<<<<<<<<<<<<< Per-Store Sidebar Menu Settings >>>>>>>>>>>>>>>>>>
+async function resolveMenuSettingsAccess(req) {
+  const { id, roll, store, loginas } = req.user;
+  const accessdata = await access(req.user);
+
+  if (loginas == 0 || accessdata?.logas === "custmor" || accessdata?.isDriver) {
+    return { allowed: false, accessdata };
+  }
+
+  const isMaster = accessdata?.logas === "master";
+  const hasRead = Boolean(
+    isMaster ||
+      accessdata?.mutibranch === false ||
+      accessdata?.roll?.store_setting?.includes("read") ||
+      (!isMaster && accessdata?.roll?.master?.includes("read"))
+  );
+  const hasEdit = Boolean(
+    isMaster ||
+      accessdata?.mutibranch === false ||
+      accessdata?.roll?.store_setting?.includes("edit") ||
+      (!isMaster && accessdata?.roll?.master?.includes("edit"))
+  );
+
+  let assignedStoreId = parseInt(store, 10) || 0;
+  if (!assignedStoreId && !isMaster) {
+    const adminRows = await mySqlQury("SELECT store_ID FROM tbl_admin WHERE id = ? LIMIT 1", [id]);
+    if (adminRows && adminRows.length > 0 && adminRows[0].store_ID) {
+      assignedStoreId = parseInt(adminRows[0].store_ID, 10) || 0;
+    }
+  }
+
+  return {
+    allowed: hasRead,
+    canEdit: hasEdit,
+    isMaster,
+    assignedStoreId,
+    accessdata,
+  };
+}
+
+router.get("/menu-settings", auth, async (req, res) => {
+  try {
+    const ctx = await resolveMenuSettingsAccess(req);
+    if (!ctx.allowed) {
+      req.flash("error", "You are not authorized to access Menu Settings.");
+      return res.redirect(req.get("Referrer") || "/index");
+    }
+
+    const stores = await mySqlQury(
+      "SELECT id, name, city FROM tbl_store WHERE delete_flage = 0 AND status = 1 ORDER BY id ASC"
+    );
+
+    let targetStoreId = 0;
+    if (ctx.isMaster) {
+      if (req.query.store_id !== undefined && String(req.query.store_id).trim() !== "") {
+        targetStoreId = Math.max(0, parseInt(req.query.store_id, 10) || 0);
+      } else {
+        targetStoreId = 0;
+      }
+    } else {
+      targetStoreId = ctx.assignedStoreId || (stores[0] ? Number(stores[0].id) : 0);
+    }
+
+    let storeData = null;
+    if (targetStoreId > 0) {
+      const storeRows = await mySqlQury(
+        "SELECT id, name, city FROM tbl_store WHERE id = ? AND delete_flage = 0 LIMIT 1",
+        [targetStoreId]
+      );
+      if (storeRows && storeRows.length > 0) {
+        storeData = storeRows[0];
+      } else if (ctx.isMaster) {
+        targetStoreId = 0;
+      }
+    }
+
+    const effectiveMenu = await getEffectiveStoreMenuConfig(targetStoreId, true);
+
+    return res.render("menu_settings", {
+      accessdata: ctx.accessdata,
+      language: req.language_data,
+      language_name: req.language_name,
+      menuConfig: effectiveMenu.config,
+      defaultMenuConfig: buildDefaultMenuConfig(),
+      hasStoreOverride: effectiveMenu.hasStoreOverride,
+      hasGlobalOverride: effectiveMenu.hasGlobalOverride,
+      menuSource: effectiveMenu.source,
+      iconCatalog: CURATED_MENU_ICONS,
+      stores: stores || [],
+      targetStoreId,
+      storeData,
+      isMaster: ctx.isMaster,
+      canEdit: ctx.canEdit,
+    });
+  } catch (error) {
+    console.error("GET /tool/menu-settings error:", error);
+    req.flash("error", "Unable to load Menu Settings.");
+    return res.redirect("/index");
+  }
+});
+
+router.post("/menu-settings/save", auth, async (req, res) => {
+  try {
+    const ctx = await resolveMenuSettingsAccess(req);
+    if (!ctx.allowed || !ctx.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to modify Menu Settings.",
+      });
+    }
+
+    let targetStoreId = parseInt(req.body.store_id, 10);
+    if (Number.isNaN(targetStoreId) || targetStoreId < 0) targetStoreId = 0;
+
+    if (!ctx.isMaster) {
+      if (!ctx.assignedStoreId || targetStoreId !== ctx.assignedStoreId) {
+        return res.status(403).json({
+          success: false,
+          message: "You can only update Menu Settings for your own store.",
+        });
+      }
+    } else if (targetStoreId > 0) {
+      const storeCheck = await mySqlQury(
+        "SELECT id FROM tbl_store WHERE id = ? AND delete_flage = 0 LIMIT 1",
+        [targetStoreId]
+      );
+      if (!storeCheck || storeCheck.length === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Selected store was not found.",
+        });
+      }
+    }
+
+    let rawConfig = req.body.menu_config;
+    if (typeof rawConfig === "string") {
+      try {
+        rawConfig = JSON.parse(rawConfig);
+      } catch (parseErr) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid menu configuration JSON payload.",
+        });
+      }
+    }
+    if (!rawConfig || !Array.isArray(rawConfig.sections)) {
+      return res.status(400).json({
+        success: false,
+        message: "Menu configuration must include a sections array.",
+      });
+    }
+
+    const saved = await saveStoreMenuConfig(targetStoreId, rawConfig, req.user.id);
+    return res.status(200).json({
+      success: true,
+      message:
+        targetStoreId === 0
+          ? "Global default sidebar menu saved successfully."
+          : "Store sidebar menu saved successfully.",
+      menuConfig: saved.config,
+      hasStoreOverride: saved.hasStoreOverride,
+      hasGlobalOverride: saved.hasGlobalOverride,
+      source: saved.source,
+    });
+  } catch (error) {
+    console.error("POST /tool/menu-settings/save error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to save Menu Settings.",
+    });
+  }
+});
+
+router.post("/menu-settings/reset", auth, async (req, res) => {
+  try {
+    const ctx = await resolveMenuSettingsAccess(req);
+    if (!ctx.allowed || !ctx.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to reset Menu Settings.",
+      });
+    }
+
+    let targetStoreId = parseInt(req.body.store_id, 10);
+    if (Number.isNaN(targetStoreId) || targetStoreId < 0) targetStoreId = 0;
+
+    if (!ctx.isMaster) {
+      if (!ctx.assignedStoreId || targetStoreId !== ctx.assignedStoreId) {
+        return res.status(403).json({
+          success: false,
+          message: "You can only reset Menu Settings for your own store.",
+        });
+      }
+    }
+
+    const refreshed = await resetStoreMenuConfig(targetStoreId);
+    return res.status(200).json({
+      success: true,
+      message:
+        targetStoreId === 0
+          ? "Global sidebar menu restored to built-in defaults."
+          : "Store sidebar menu reset to inherit Global Defaults.",
+      menuConfig: refreshed.config,
+      hasStoreOverride: refreshed.hasStoreOverride,
+      hasGlobalOverride: refreshed.hasGlobalOverride,
+      source: refreshed.source,
+    });
+  } catch (error) {
+    console.error("POST /tool/menu-settings/reset error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to reset Menu Settings.",
     });
   }
 });

@@ -1,5 +1,6 @@
 const { mySqlQury } = require("../middelwer/db");
 const { getMasterShop } = require("./masterCache");
+const { getEffectiveStoreMenuConfig } = require("./menuSettingsHelper");
 
 const VERIFY_PERM_KEYS = [
   "orders", "expense", "service", "reports", "tools", "mail", "master",
@@ -198,6 +199,18 @@ const access = async (user, options = {}) => {
     let pending_customer_count = 0;
     let driver_pending_pickup_count = 0;
     let driver_pending_delivery_count = 0;
+    let sidebar_menu_config = null;
+
+    if (!lightweight && topbardata[0] && logas !== "custmor" && !isDriver) {
+      const effectiveMenuStoreId =
+        logas === "master" && (mutibranch || !topbardata[0].store_ID || String(topbardata[0].store_ID).trim() === "" || String(topbardata[0].store_ID) === "0")
+          ? 0
+          : parseInt(topbardata[0].store_ID, 10) || 0;
+      const menuMeta = await getEffectiveStoreMenuConfig(effectiveMenuStoreId).catch(() => null);
+      if (menuMeta && menuMeta.config) {
+        sidebar_menu_config = menuMeta.config;
+      }
+    }
 
     // Wave 2: Run notification list + sidebar badge counts in parallel (skipped in lightweight mode)
     if (!lightweight && topbardata[0]) {
@@ -320,6 +333,7 @@ const access = async (user, options = {}) => {
       pending_customer_count,
       driver_pending_pickup_count,
       driver_pending_delivery_count,
+      sidebar_menu_config,
     };
   } catch (error) {
     console.log(error);

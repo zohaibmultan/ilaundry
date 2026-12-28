@@ -30,6 +30,7 @@ const {
   findActiveAdminPhoneOrUsernameConflict,
 } = require("../middelwer/customerPhoneHelper");
 const { loadDriverDashboardData } = require("./driver");
+const { getAvailabilityMeta } = require("../middelwer/deliveryMenHelper");
 
 router.get("/", async (req, res) => {
   try {
@@ -1778,6 +1779,8 @@ router.get("/profile", auth, async (req, res) => {
     let customerTypes = [];
     let communicationPreferences = [];
     let storeContact = { name: "", phone: "", email: "" };
+    let driverProfile = null;
+    let driverAvailabilityMeta = null;
 
     if (Number(loginas) === 0 || accessdata?.logas === "custmor") {
       const [custRows, cTypes, commPrefs] = await Promise.all([
@@ -1842,6 +1845,87 @@ router.get("/profile", auth, async (req, res) => {
 
       customerTypes = cTypes || [];
       communicationPreferences = commPrefs || [];
+    } else {
+      // Load full Driver / Dispatcher profile if logged-in account is linked to tbl_delivery_men
+      const adminIdNum = parseInt(id, 10) || 0;
+      const linkedDriverId =
+        accessdata && accessdata.driverProfile && accessdata.driverProfile.id
+          ? Number(accessdata.driverProfile.id)
+          : 0;
+
+      let drvRows = [];
+      if (linkedDriverId > 0) {
+        drvRows = await mySqlQury(
+          `SELECT d.*,
+                  DATE_FORMAT(d.driving_license_expiry, '%Y-%m-%d') AS license_expiry_sql,
+                  DATE_FORMAT(d.joining_date, '%Y-%m-%d') AS joining_date_sql,
+                  COALESCE(s.name, '') AS store_name,
+                  COALESCE(s.mobile_number, '') AS store_phone,
+                  COALESCE(s.store_email, '') AS store_email
+           FROM tbl_delivery_men d
+           LEFT JOIN tbl_store s ON d.store_id = s.id
+           WHERE d.id = ? AND d.delet_flage = 0
+           LIMIT 1`,
+          [linkedDriverId],
+        );
+      } else if (adminIdNum > 0) {
+        drvRows = await mySqlQury(
+          `SELECT d.*,
+                  DATE_FORMAT(d.driving_license_expiry, '%Y-%m-%d') AS license_expiry_sql,
+                  DATE_FORMAT(d.joining_date, '%Y-%m-%d') AS joining_date_sql,
+                  COALESCE(s.name, '') AS store_name,
+                  COALESCE(s.mobile_number, '') AS store_phone,
+                  COALESCE(s.store_email, '') AS store_email
+           FROM tbl_delivery_men d
+           LEFT JOIN tbl_store s ON d.store_id = s.id
+           WHERE d.admin_id = ? AND d.delet_flage = 0
+           ORDER BY d.id DESC
+           LIMIT 1`,
+          [adminIdNum],
+        );
+      }
+
+      if (drvRows && drvRows.length > 0) {
+        const d = drvRows[0];
+        const safeDriver = { ...d };
+        delete safeDriver.password;
+
+        const licenseExpiryIso = d.license_expiry_sql ? String(d.license_expiry_sql).trim() : "";
+        const joiningDateIso = d.joining_date_sql ? String(d.joining_date_sql).trim() : "";
+        let licenseStatus = "valid";
+        if (licenseExpiryIso) {
+          const todayIso = extractLocalDateIso(new Date());
+          if (licenseExpiryIso < todayIso) {
+            licenseStatus = "expired";
+          } else {
+            const expDt = new Date(licenseExpiryIso + "T00:00:00");
+            const diffDays = Math.ceil((expDt.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+            if (diffDays <= 30) licenseStatus = "expiring_soon";
+          }
+        }
+
+        const serviceZipList = String(d.service_zipcodes || "")
+          .split(/[\s,;]+/)
+          .map((z) => z.trim())
+          .filter(Boolean);
+
+        driverProfile = {
+          ...safeDriver,
+          license_expiry_formatted: licenseExpiryIso,
+          joining_date_formatted: joiningDateIso,
+          license_status: licenseStatus,
+          service_zip_list: serviceZipList,
+          profile_photo_url: d.profile_photo ? `/uploads/${d.profile_photo}` : "",
+          id_card_image_url: d.id_card_image ? `/uploads/${d.id_card_image}` : "",
+          driving_license_image_url: d.driving_license_image ? `/uploads/${d.driving_license_image}` : "",
+        };
+        driverAvailabilityMeta = getAvailabilityMeta(d.availability_status);
+        storeContact = {
+          name: String(d.store_name || "").trim(),
+          phone: String(d.store_phone || "").trim(),
+          email: String(d.store_email || "").trim(),
+        };
+      }
     }
 
     return res.render("profile", {
@@ -1850,6 +1934,8 @@ router.get("/profile", auth, async (req, res) => {
       customerTypes,
       communicationPreferences,
       storeContact,
+      driverProfile,
+      driverAvailabilityMeta,
       language: req.language_data,
       language_name: req.language_name,
     });

@@ -5448,6 +5448,412 @@ async function notifyAssignedPickupDriver({
   return result;
 }
 
+/**
+ * Shared low-level dispatcher/driver multi-channel helper (WhatsApp Open-WA + SMTP Email + Communication Logs).
+ */
+async function dispatchDirectWaAndEmailAlert({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  customer = null,
+  recipientName = "",
+  recipientPhone = "",
+  recipientEmail = "",
+  eventKey = "pickup_workflow_alert",
+  subject = "",
+  textMessage = "",
+  htmlBody = "",
+  triggeredBy = "System",
+  sourcePage = "driver_portal",
+} = {}) {
+  const result = {
+    whatsappSent: false,
+    whatsappSkipped: false,
+    whatsappError: null,
+    emailSent: false,
+    emailSkipped: false,
+    emailError: null,
+  };
+
+  let fullStore = storeObj;
+  const effectiveStoreId = Number(storeId || (fullStore && fullStore.id) || (order && order.store_id) || 0);
+  if (!fullStore && effectiveStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effectiveStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  let master = masterObj;
+  if (!master) {
+    const mRows = await DataFind("SELECT * FROM tbl_master_shop WHERE id = 1 LIMIT 1");
+    master = mRows && mRows[0] ? mRows[0] : {};
+  }
+
+  const storeName = (fullStore && fullStore.name) || (master && master.app_name) || "Green Process";
+  const orderCode = order ? String(order.order_id || order.id || "").trim() : "";
+
+  const cleanPhone = String(recipientPhone || "").trim();
+  const cleanEmail = String(recipientEmail || "").trim();
+  const isEmailValid = Boolean(cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail));
+
+  const sendWa = async () => {
+    if (!cleanPhone) {
+      result.whatsappSkipped = true;
+      return;
+    }
+    try {
+      const waRes = await sendOpenWaTextMessage({
+        storeId: effectiveStoreId,
+        storeObj: fullStore,
+        masterObj: master,
+        recipientPhone: cleanPhone,
+        text: textMessage,
+      });
+      if (waRes && waRes.success) {
+        result.whatsappSent = true;
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId: order ? order.id : null,
+          orderCode,
+          customerId: customer ? customer.id : null,
+          customerName: recipientName || storeName,
+          eventKey,
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: cleanPhone,
+          subject,
+          messagePreview: textMessage,
+          status: "sent",
+          provider: "openwa",
+          providerMessageId: waRes.messageId || null,
+          triggeredBy,
+          sourcePage,
+        });
+      } else {
+        result.whatsappError = (waRes && waRes.message) || "Open-WA unavailable.";
+        await recordCommunicationLog({
+          storeId: effectiveStoreId,
+          orderId: order ? order.id : null,
+          orderCode,
+          customerId: customer ? customer.id : null,
+          customerName: recipientName || storeName,
+          eventKey,
+          channel: "whatsapp",
+          dispatchMode: "auto",
+          recipient: cleanPhone,
+          subject,
+          messagePreview: textMessage,
+          status: "failed",
+          provider: "openwa",
+          errorMessage: result.whatsappError,
+          triggeredBy,
+          sourcePage,
+        });
+      }
+    } catch (err) {
+      result.whatsappError = err.message || "WhatsApp dispatch error.";
+    }
+  };
+
+  const sendEmail = async () => {
+    if (!isEmailValid) {
+      result.emailSkipped = true;
+      return;
+    }
+    try {
+      const smtp = await resolveSmtpConfig(effectiveStoreId);
+      if (!smtp || !smtp.host || !smtp.port || !smtp.username || !smtp.password || !smtp.frommail || String(smtp.status) === "0") {
+        result.emailError = (smtp && String(smtp.status) === "0")
+          ? "SMTP mail server is paused."
+          : "SMTP mail server is not configured.";
+        return;
+      }
+      const port = Number(smtp.port) || 465;
+      const transporter = nodemailer.createTransport({
+        host: smtp.host,
+        port,
+        secure: port === 465,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: { user: smtp.username, pass: smtp.password },
+        tls: { rejectUnauthorized: false },
+      });
+      await transporter.sendMail({
+        from: `"${storeName.replace(/"/g, "'")}" <${smtp.frommail}>`,
+        to: cleanEmail,
+        subject,
+        text: textMessage,
+        html: htmlBody || `<pre style="font-family:sans-serif;white-space:pre-wrap;">${escapeHtmlEmail(textMessage)}</pre>`,
+      });
+      result.emailSent = true;
+      await recordCommunicationLog({
+        storeId: effectiveStoreId,
+        orderId: order ? order.id : null,
+        orderCode,
+        customerId: customer ? customer.id : null,
+        customerName: recipientName || storeName,
+        eventKey,
+        channel: "email",
+        dispatchMode: "auto",
+        recipient: cleanEmail,
+        subject,
+        messagePreview: textMessage,
+        status: "sent",
+        provider: "smtp",
+        triggeredBy,
+        sourcePage,
+      });
+    } catch (err) {
+      result.emailError = err.message || "Email dispatch error.";
+    }
+  };
+
+  await Promise.allSettled([sendWa(), sendEmail()]);
+  return result;
+}
+
+/**
+ * Step 2: Driver Accepted Pick-up Task -> Confirmation Notice to Dispatcher / Store
+ */
+async function notifyDispatcherPickupTaskAccepted({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  driver = null,
+  customer = null,
+  pickupDateDisplay = "",
+  triggeredBy = "Driver",
+  sourcePage = "driver_portal",
+} = {}) {
+  if (!order || !driver) return { whatsappSkipped: true, emailSkipped: true };
+  let fullStore = storeObj;
+  const effStoreId = Number(storeId || order.store_id || 0);
+  if (!fullStore && effStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  const storeName = (fullStore && fullStore.name) || "Store Dispatch";
+  const orderCode = String(order.order_id || order.id || "");
+  const custName = formatCustomerDisplayName(customer);
+  const storeWa = String((fullStore && (fullStore.whatsapp_number || fullStore.mobile_number)) || "").trim();
+  const storeEmail = String((fullStore && (fullStore.store_email || fullStore.contact_email)) || "").trim();
+
+  const textMessage = [
+    `${storeName.toUpperCase()}`,
+    `PICK-UP TASK ACCEPTED BY DRIVER`,
+    `--------------------------------`,
+    `Driver: ${driver.full_name || "Driver"}${driver.mobile_number ? ` (${driver.mobile_number})` : ""}`,
+    `Order #: #${orderCode}`,
+    `Customer: ${custName}`,
+    pickupDateDisplay ? `Scheduled Pick-up: ${pickupDateDisplay}` : "",
+    `Status: Task Accepted — Preparing for Pick-up`,
+    `--------------------------------`,
+    `You will be notified once the driver arrives at the customer's location.`,
+  ].filter(Boolean).join("\n");
+
+  const subject = `Pick-up Task Accepted: #${orderCode} (${driver.full_name || "Driver"})`;
+  return dispatchDirectWaAndEmailAlert({
+    storeId: effStoreId,
+    storeObj: fullStore,
+    masterObj,
+    order,
+    customer,
+    recipientName: storeName,
+    recipientPhone: storeWa,
+    recipientEmail: storeEmail,
+    eventKey: "driver_pickup_task_accepted",
+    subject,
+    textMessage,
+    triggeredBy,
+    sourcePage,
+  });
+}
+
+/**
+ * Step 5: Driver On-Site Issue (Customer Not There / No Bag) -> Urgent Communication Request to Dispatcher
+ */
+async function notifyDispatcherPickupCommRequest({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  driver = null,
+  customer = null,
+  reasonLabel = "",
+  note = "",
+  pickupAddress = "",
+  triggeredBy = "Driver",
+  sourcePage = "driver_portal",
+} = {}) {
+  if (!order || !driver) return { whatsappSkipped: true, emailSkipped: true };
+  let fullStore = storeObj;
+  const effStoreId = Number(storeId || order.store_id || 0);
+  if (!fullStore && effStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  const storeName = (fullStore && fullStore.name) || "Store Dispatch";
+  const orderCode = String(order.order_id || order.id || "");
+  const custName = formatCustomerDisplayName(customer);
+  const custPhone = customer && customer.number ? String(customer.number).trim() : "";
+  const mapsUrl = pickupAddress ? buildGoogleMapsDirectionsUrl(pickupAddress) : "";
+  const storeWa = String((fullStore && (fullStore.whatsapp_number || fullStore.mobile_number)) || "").trim();
+  const storeEmail = String((fullStore && (fullStore.store_email || fullStore.contact_email)) || "").trim();
+
+  const textMessage = [
+    `${storeName.toUpperCase()}`,
+    `ACTION NEEDED: DRIVER COMMUNICATION REQUEST`,
+    `--------------------------------`,
+    `Order #: #${orderCode}`,
+    `Driver: ${driver.full_name || "Driver"}${driver.mobile_number ? ` (${driver.mobile_number})` : ""}`,
+    `Customer: ${custName}${custPhone ? ` (${custPhone})` : ""}`,
+    `Issue Reported: ${reasonLabel || "Customer Not Available / No Bag"}`,
+    note ? `Driver Note: ${note}` : "",
+    pickupAddress ? `Location: ${pickupAddress}` : "",
+    mapsUrl ? `Map: ${mapsUrl}` : "",
+    `--------------------------------`,
+    `Please open Assign Driver (Pick-ups tab) to send Next Action Direction to the driver immediately.`,
+  ].filter(Boolean).join("\n");
+
+  const subject = `ACTION NEEDED: Pick-up #${orderCode} — ${reasonLabel || "Driver Communication Request"}`;
+  return dispatchDirectWaAndEmailAlert({
+    storeId: effStoreId,
+    storeObj: fullStore,
+    masterObj,
+    order,
+    customer,
+    recipientName: storeName,
+    recipientPhone: storeWa,
+    recipientEmail: storeEmail,
+    eventKey: "driver_pickup_comm_request",
+    subject,
+    textMessage,
+    triggeredBy,
+    sourcePage,
+  });
+}
+
+/**
+ * Step 5 Reply: Dispatcher Next Action Direction -> Notice to Driver
+ */
+async function notifyDriverDispatcherDirection({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  driver = null,
+  customer = null,
+  actionLabel = "",
+  directionText = "",
+  dispatcherName = "Dispatcher",
+  rescheduledDisplay = "",
+  triggeredBy = "Dispatcher",
+  sourcePage = "pickup_assignments",
+} = {}) {
+  if (!order || !driver) return { whatsappSkipped: true, emailSkipped: true };
+  let fullStore = storeObj;
+  const effStoreId = Number(storeId || order.store_id || 0);
+  if (!fullStore && effStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  const storeName = (fullStore && fullStore.name) || "Store Dispatch";
+  const orderCode = String(order.order_id || order.id || "");
+  const custName = formatCustomerDisplayName(customer);
+  const driverWa = String(driver.whatsapp_number || driver.mobile_number || "").trim();
+  const driverEmail = String(driver.email || "").trim();
+
+  const textMessage = [
+    `${storeName.toUpperCase()}`,
+    `DISPATCHER DIRECTION FOR PICK-UP #${orderCode}`,
+    `--------------------------------`,
+    `Hello ${driver.full_name || "Driver"},`,
+    `Dispatcher (${dispatcherName}) sent next action direction for Order #${orderCode} (${custName}):`,
+    `Action: ${actionLabel || "Follow Instruction"}`,
+    directionText ? `Direction: ${directionText}` : "",
+    rescheduledDisplay ? `New Pick-up Time: ${rescheduledDisplay}` : "",
+    `--------------------------------`,
+    `Open your Driver Portal to view updated stop details.`,
+  ].filter(Boolean).join("\n");
+
+  const subject = `Dispatcher Direction: Pick-up #${orderCode} — ${actionLabel || "Next Action"}`;
+  return dispatchDirectWaAndEmailAlert({
+    storeId: effStoreId,
+    storeObj: fullStore,
+    masterObj,
+    order,
+    customer,
+    recipientName: driver.full_name || "Driver",
+    recipientPhone: driverWa,
+    recipientEmail: driverEmail,
+    eventKey: "dispatcher_pickup_direction",
+    subject,
+    textMessage,
+    triggeredBy,
+    sourcePage,
+  });
+}
+
+/**
+ * Step 4: Driver Collected Bag & Confirmed Job Completed -> Notice to Dispatcher / Store
+ */
+async function notifyDispatcherPickupCompleted({
+  storeId = 0,
+  storeObj = null,
+  masterObj = null,
+  order = null,
+  driver = null,
+  customer = null,
+  bagCount = null,
+  note = "",
+  triggeredBy = "Driver",
+  sourcePage = "driver_portal",
+} = {}) {
+  if (!order || !driver) return { whatsappSkipped: true, emailSkipped: true };
+  let fullStore = storeObj;
+  const effStoreId = Number(storeId || order.store_id || 0);
+  if (!fullStore && effStoreId > 0) {
+    const sRows = await DataFind(`SELECT * FROM tbl_store WHERE id = '${effStoreId}' LIMIT 1`);
+    fullStore = sRows && sRows[0] ? sRows[0] : null;
+  }
+  const storeName = (fullStore && fullStore.name) || "Store Dispatch";
+  const orderCode = String(order.order_id || order.id || "");
+  const custName = formatCustomerDisplayName(customer);
+  const storeWa = String((fullStore && (fullStore.whatsapp_number || fullStore.mobile_number)) || "").trim();
+  const storeEmail = String((fullStore && (fullStore.store_email || fullStore.contact_email)) || "").trim();
+
+  const textMessage = [
+    `${storeName.toUpperCase()}`,
+    `PICK-UP JOB COMPLETED`,
+    `--------------------------------`,
+    `Order #: #${orderCode}`,
+    `Customer: ${custName}`,
+    `Driver: ${driver.full_name || "Driver"}`,
+    bagCount ? `Bags Collected: ${bagCount}` : "",
+    note ? `Driver Note: ${note}` : "",
+    `--------------------------------`,
+    `Garments collected and heading to store for intake & itemization.`,
+  ].filter(Boolean).join("\n");
+
+  const subject = `Pick-up Completed: #${orderCode}${bagCount ? ` (${bagCount} ${Number(bagCount) === 1 ? "bag" : "bags"})` : ""}`;
+  return dispatchDirectWaAndEmailAlert({
+    storeId: effStoreId,
+    storeObj: fullStore,
+    masterObj,
+    order,
+    customer,
+    recipientName: storeName,
+    recipientPhone: storeWa,
+    recipientEmail: storeEmail,
+    eventKey: "driver_pickup_completed",
+    subject,
+    textMessage,
+    triggeredBy,
+    sourcePage,
+  });
+}
+
 module.exports = {
   NOTIFICATION_EVENTS,
   TEMPLATE_VARIABLES,
@@ -5497,6 +5903,10 @@ module.exports = {
   notifyStoreOfNewDeliveryRequest,
   notifyAssignedDeliveryMan,
   notifyAssignedPickupDriver,
+  notifyDispatcherPickupTaskAccepted,
+  notifyDispatcherPickupCommRequest,
+  notifyDriverDispatcherDirection,
+  notifyDispatcherPickupCompleted,
   formatWhatsAppNumber,
   buildWhatsAppSendUrl,
   buildGoogleMapsDirectionsUrl,

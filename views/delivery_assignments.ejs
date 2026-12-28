@@ -487,6 +487,105 @@
       </div>
     </div>
   </div>
+
+  <!-- MODAL 3: Dispatcher Next Action Direction Modal (Step 5) -->
+  <div class="modal fade" id="dispatcherDirectionModal" tabindex="-1" aria-labelledby="dispatcherDirectionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <form id="dispatcherDirectionForm" class="modal-content border-0 shadow rounded-4" novalidate>
+        <div class="modal-header border-bottom py-3 px-4">
+          <h5 class="modal-title fw-bold mb-0" id="dispatcherDirectionModalLabel">
+            <i class="fas fa-bullhorn text-warning me-2"></i>Send Next Action Direction <span class="text-primary" id="dir_order_code"></span>
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body p-4">
+          <input type="hidden" id="dir_order_id" value="">
+          <div id="dir_loading" class="text-center py-4 d-none">
+            <span class="spinner-border spinner-border-sm text-primary me-2" role="status"></span>
+            <span class="text-muted small">Loading driver request &amp; communication history...</span>
+          </div>
+          <div id="dir_error" class="alert alert-danger py-2 px-3 small d-none" role="alert"></div>
+
+          <div id="dir_content" class="d-none">
+            <!-- Order, Customer & Driver Summary -->
+            <div class="border rounded-3 p-3 bg-light-subtle small mb-3">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                <div>
+                  <strong class="fs-14" id="dir_customer_name">—</strong>
+                  <a href="#" id="dir_customer_call" class="ms-2 text-primary text-decoration-none fw-semibold d-none"><i class="fas fa-phone me-1"></i><span></span></a>
+                </div>
+                <span class="badge" id="dir_task_stage_badge"></span>
+              </div>
+              <div class="text-muted mb-1" id="dir_address_line">—</div>
+              <div class="d-flex flex-wrap gap-3 text-muted">
+                <span><i class="fas fa-id-card text-primary me-1"></i>Driver: <strong id="dir_driver_name">—</strong></span>
+                <span><i class="fas fa-calendar-day text-warning me-1"></i><span id="dir_pickup_window">—</span></span>
+              </div>
+            </div>
+
+            <!-- Highlighted Driver Communication Request Banner -->
+            <div id="dir_issue_alert" class="alert alert-danger py-2 px-3 small mb-3 d-none">
+              <div class="fw-bold mb-1"><i class="fas fa-exclamation-triangle me-1"></i>Driver Reported Issue: <span id="dir_issue_reason_lbl"></span></div>
+              <div id="dir_issue_note_txt"></div>
+              <div class="fs-11 opacity-75 mt-1" id="dir_issue_time_txt"></div>
+            </div>
+
+            <!-- Next Action Form -->
+            <div class="row g-3 mb-3">
+              <div class="col-12">
+                <label for="dir_action_code" class="form-label small fw-semibold">Next Action Direction for Driver <span class="text-danger">*</span></label>
+                <select class="form-select form-select-sm" id="dir_action_code" required>
+                  <option value="wait">Wait at Location (e.g., 5–10 mins while contacting customer)</option>
+                  <option value="call_customer">Contacting Customer — Stand By</option>
+                  <option value="reschedule">Reschedule Pick-up to New Date &amp; Time</option>
+                  <option value="reassign">Reassign Pick-up to Another Driver</option>
+                  <option value="leave_notice_skip">Leave Notice &amp; Skip This Stop</option>
+                  <option value="custom">Custom Instruction</option>
+                </select>
+              </div>
+
+              <div id="dir_reschedule_fields" class="col-12 d-none">
+                <div class="row g-2 border rounded-3 p-2 bg-light-subtle">
+                  <div class="col-6">
+                    <label for="dir_new_date" class="form-label small fw-semibold mb-1">New Pick-up Date <span class="text-danger">*</span></label>
+                    <input type="date" class="form-control form-control-sm" id="dir_new_date">
+                  </div>
+                  <div class="col-6">
+                    <label for="dir_new_time" class="form-label small fw-semibold mb-1">New Pick-up Time</label>
+                    <input type="time" class="form-control form-control-sm" id="dir_new_time" value="10:00">
+                  </div>
+                </div>
+              </div>
+
+              <div id="dir_reassign_fields" class="col-12 d-none">
+                <label for="dir_new_driver_id" class="form-label small fw-semibold mb-1">Select Replacement Driver <span class="text-danger">*</span></label>
+                <select class="form-select form-select-sm" id="dir_new_driver_id">
+                  <option value="">Choose a driver...</option>
+                </select>
+              </div>
+
+              <div class="col-12">
+                <label for="dir_message" class="form-label small fw-semibold">Instruction Message to Driver</label>
+                <textarea class="form-control form-control-sm" id="dir_message" rows="3" maxlength="450" placeholder="e.g., Called customer — they will bring the laundry bag down in 5 minutes. Please wait at front entrance."></textarea>
+              </div>
+            </div>
+
+            <!-- Communication Timeline -->
+            <div id="dir_comms_wrap" class="d-none">
+              <h6 class="fw-bold small text-uppercase text-muted mb-2"><i class="fas fa-comments me-1"></i>Dispatch Communication Log</h6>
+              <div id="dir_comms_list" class="d-flex flex-column gap-2"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-top">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="submit" class="btn btn-sm btn-warning fw-semibold" id="btnSubmitDispatcherDirection">
+            <i class="fas fa-paper-plane me-1"></i>Send Direction to Driver
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
   <% } %>
 
   <%- include('templet/footer') -%>
@@ -691,12 +790,25 @@
           render: function (data, type, row) {
             const rowIsPickup = (row.leg || activeLeg) === 'pickup';
             const done = Boolean(row.isCompleted);
-            const statePill = done
-              ? '<span class="badge bg-success-subtle text-success border"><i class="fa fa-check-circle me-1"></i>' + (rowIsPickup ? 'Picked Up' : 'Delivered') + '</span>'
-              : '<span class="badge bg-info-subtle text-info border"><i class="fa fa-clock me-1"></i>' + (rowIsPickup ? 'Pending Pick-up' : 'Pending Delivery') + '</span>';
+            let statePill = '';
+            if (rowIsPickup && row.pickupTaskMeta && row.pickupTaskMeta.label) {
+              const bagTxt = done && row.pickupBagCount ? (' · ' + row.pickupBagCount + (row.pickupBagCount === 1 ? ' bag' : ' bags')) : '';
+              statePill = '<span class="badge ' + window.escapeHtml(row.pickupTaskMeta.badgeClass) + '"><i class="fas ' + window.escapeHtml(row.pickupTaskMeta.icon) + ' me-1"></i>' + window.escapeHtml(row.pickupTaskMeta.shortLabel) + bagTxt + '</span>';
+            } else {
+              statePill = done
+                ? '<span class="badge bg-success-subtle text-success border"><i class="fa fa-check-circle me-1"></i>' + (rowIsPickup ? 'Picked Up' : 'Delivered') + '</span>'
+                : '<span class="badge bg-info-subtle text-info border"><i class="fa fa-clock me-1"></i>' + (rowIsPickup ? 'Pending Pick-up' : 'Pending Delivery') + '</span>';
+            }
+            let commSummary = '';
+            if (rowIsPickup && row.pickupTaskStatus === 'issue_reported') {
+              commSummary += '<div class="fs-11 text-danger fw-semibold mt-1"><i class="fas fa-exclamation-triangle me-1"></i>' + window.escapeHtml(row.pickupIssueReasonLabel || 'Driver Request') + (row.pickupIssueNote ? (' — ' + window.escapeHtml(row.pickupIssueNote)) : '') + '</div>';
+            } else if (rowIsPickup && row.dispatcherDirection) {
+              commSummary += '<div class="fs-11 text-muted mt-1"><i class="fas fa-bullhorn text-warning me-1"></i>Direction: ' + window.escapeHtml(row.dispatcherDirection) + '</div>';
+            }
             return '<div class="d-flex flex-column gap-1 small">' +
               '<div class="fw-semibold"><i class="fas fa-calendar-day text-primary me-1"></i>' + window.escapeHtml(data || 'Not Scheduled') + '</div>' +
               '<div>' + statePill + '</div>' +
+              commSummary +
             '</div>';
           }
         },
@@ -736,6 +848,15 @@
             let html = '<div class="server-dt-actions justify-content-center">';
             if (row.canAssign) {
               const hasDrv = Boolean(row.assigned_driver_id);
+              const rowIsPickup = (row.leg || activeLeg) === 'pickup';
+              if (rowIsPickup && hasDrv) {
+                const isUrgentIssue = row.pickupTaskStatus === 'issue_reported';
+                const dirBtnCls = isUrgentIssue ? 'btn-dt-action btn-reject btn-da-direction' : 'btn-dt-action btn-edit btn-da-direction';
+                const dirTitle = isUrgentIssue ? 'Action Needed: Respond to Driver Request' : 'Send Direction / View Driver Log';
+                html += '<button type="button" class="' + dirBtnCls + '" ' +
+                  'data-bs-toggle="modal" data-bs-target="#dispatcherDirectionModal" ' +
+                  'data-order-id="' + Number(row.id) + '" title="' + dirTitle + '"><i class="fas fa-bullhorn"></i></button>';
+              }
               const btnTitle = hasDrv ? 'Reassign Driver' : 'Assign Driver';
               const btnIcon = hasDrv ? 'fa-exchange-alt' : 'fa-user-plus';
               html += '<button type="button" class="btn-dt-action btn-accept btn-da-assign" ' +
@@ -1170,11 +1291,177 @@
         });
       });
 
-      // Auto-open Assign Modal when navigated via ?order_id=<id>
+      // Dispatcher Next Action Direction Modal (Step 5)
+      function toggleDirectionActionFields() {
+        const act = $('#dir_action_code').val() || 'wait';
+        $('#dir_reschedule_fields').toggleClass('d-none', act !== 'reschedule');
+        $('#dir_reassign_fields').toggleClass('d-none', act !== 'reassign');
+      }
+
+      $('#dir_action_code').on('change', toggleDirectionActionFields);
+
+      function loadDirectionModalForOrder(orderId) {
+        if (!orderId) return;
+        $('#dir_order_id').val(String(orderId));
+        $('#dir_order_code').text('');
+        $('#dir_error').addClass('d-none').text('');
+        $('#dir_content').addClass('d-none');
+        $('#dir_loading').removeClass('d-none');
+        $('#dir_action_code').val('wait');
+        $('#dir_message').val('');
+        toggleDirectionActionFields();
+
+        $.ajax({
+          url: '/delivery-men/assign/order/' + encodeURIComponent(orderId) + '/comms',
+          type: 'GET',
+          success: function (res) {
+            $('#dir_loading').addClass('d-none');
+            if (!res || !res.success || !res.order) {
+              $('#dir_error').text((res && res.message) || 'Could not load dispatch details.').removeClass('d-none');
+              return;
+            }
+            const o = res.order;
+            $('#dir_order_code').text('#' + (o.orderCode || o.id));
+            $('#dir_customer_name').text(o.customerName || 'Customer');
+            if (o.customerPhone) {
+              $('#dir_customer_call').attr('href', 'tel:' + o.customerPhone).removeClass('d-none').find('span').text(o.customerPhone);
+            } else {
+              $('#dir_customer_call').addClass('d-none');
+            }
+            $('#dir_address_line').text(o.pickupAddress || 'No address');
+            $('#dir_driver_name').text(o.driverName ? (o.driverName + (o.driverPhone ? (' (' + o.driverPhone + ')') : '')) : 'Unassigned');
+            $('#dir_pickup_window').text(o.pickupWindowDisplay || 'Not Scheduled');
+            if (o.pickupDateIso) $('#dir_new_date').val(o.pickupDateIso);
+
+            if (o.pickupTaskMeta) {
+              $('#dir_task_stage_badge')
+                .attr('class', 'badge ' + (o.pickupTaskMeta.badgeClass || 'bg-secondary-subtle'))
+                .html('<i class="fas ' + window.escapeHtml(o.pickupTaskMeta.icon || 'fa-circle') + ' me-1"></i>' + window.escapeHtml(o.pickupTaskMeta.label || ''));
+            }
+
+            if (o.pickupTaskStatus === 'issue_reported' || o.pickupIssueReasonLabel) {
+              $('#dir_issue_reason_lbl').text(o.pickupIssueReasonLabel || 'On-Site Issue');
+              $('#dir_issue_note_txt').text(o.pickupIssueNote || 'No additional note provided.');
+              $('#dir_issue_time_txt').text(o.pickupIssueReportedAt ? ('Reported: ' + o.pickupIssueReportedAt) : '');
+              $('#dir_issue_alert').removeClass('d-none');
+            } else {
+              $('#dir_issue_alert').addClass('d-none');
+            }
+
+            const $drvSel = $('#dir_new_driver_id');
+            let drvOpts = '<option value="">Choose a driver...</option>';
+            (res.drivers || []).forEach(function (d) {
+              drvOpts += '<option value="' + Number(d.id) + '">' + window.escapeHtml(d.full_name) + (d.zipcode ? (' [ZIP ' + window.escapeHtml(d.zipcode) + ']') : '') + '</option>';
+            });
+            $drvSel.html(drvOpts);
+
+            const comms = Array.isArray(res.comms) ? res.comms : [];
+            if (comms.length > 0) {
+              let cHtml = '';
+              comms.forEach(function (cm) {
+                const isDisp = cm.sender_role === 'dispatcher';
+                const badgeCls = cm.event_type === 'comm_request' ? 'bg-danger-subtle text-danger' : (isDisp ? 'bg-warning-subtle text-warning' : 'bg-info-subtle text-info');
+                cHtml +=
+                  '<div class="border rounded-3 px-3 py-2 bg-light-subtle small">' +
+                    '<div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-1">' +
+                      '<span class="badge ' + badgeCls + ' border">' + window.escapeHtml(isDisp ? 'Dispatcher' : 'Driver') + (cm.sender_name ? (' · ' + window.escapeHtml(cm.sender_name)) : '') + '</span>' +
+                      '<span class="text-muted fs-11">' + window.escapeHtml(cm.created_at_formatted || '') + '</span>' +
+                    '</div>' +
+                    '<div>' + window.escapeHtml(cm.message || cm.reason_label || cm.action_label || cm.event_type) + '</div>' +
+                  '</div>';
+              });
+              $('#dir_comms_list').html(cHtml);
+              $('#dir_comms_wrap').removeClass('d-none');
+            } else {
+              $('#dir_comms_wrap').addClass('d-none');
+            }
+
+            $('#dir_content').removeClass('d-none');
+          },
+          error: function (xhr) {
+            $('#dir_loading').addClass('d-none');
+            $('#dir_error').text((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to load dispatch communications.').removeClass('d-none');
+          }
+        });
+      }
+
+      $(document).on('click', '.btn-da-direction', function () {
+        const oid = $(this).closest('.btn-da-direction').attr('data-order-id');
+        if (oid) loadDirectionModalForOrder(oid);
+      });
+
+      $('#dispatcherDirectionModal').on('show.bs.modal', function (e) {
+        if (e.relatedTarget) {
+          const oid = $(e.relatedTarget).closest('.btn-da-direction, [data-bs-target="#dispatcherDirectionModal"]').attr('data-order-id');
+          if (oid && String($('#dir_order_id').val()) !== String(oid)) {
+            loadDirectionModalForOrder(oid);
+          }
+        }
+      });
+
+      $('#dispatcherDirectionForm').on('submit', function (e) {
+        e.preventDefault();
+        const orderId = $('#dir_order_id').val();
+        if (!orderId) return false;
+        const actionCode = $('#dir_action_code').val() || 'wait';
+        const directionText = ($('#dir_message').val() || '').trim();
+        const payload = {
+          action_code: actionCode,
+          direction_text: directionText
+        };
+        if (actionCode === 'reschedule') {
+          payload.new_pickup_date = $('#dir_new_date').val() || '';
+          payload.new_pickup_time = $('#dir_new_time').val() || '10:00';
+          if (!payload.new_pickup_date) {
+            $('#dir_error').text('Please choose a new pick-up date for rescheduling.').removeClass('d-none');
+            return false;
+          }
+        } else if (actionCode === 'reassign') {
+          payload.new_driver_id = $('#dir_new_driver_id').val() || '';
+          if (!payload.new_driver_id) {
+            $('#dir_error').text('Please select a replacement driver.').removeClass('d-none');
+            return false;
+          }
+        } else if (actionCode === 'custom' && !directionText) {
+          $('#dir_error').text('Please enter an instruction message for the driver.').removeClass('d-none');
+          return false;
+        }
+
+        const $btn = $('#btnSubmitDispatcherDirection');
+        $btn.prop('disabled', true);
+        $('#dir_error').addClass('d-none').text('');
+
+        $.ajax({
+          url: '/delivery-men/assign/order/' + encodeURIComponent(orderId) + '/direction',
+          type: 'POST',
+          contentType: 'application/json',
+          data: JSON.stringify(payload),
+          success: function (res) {
+            if (res && res.success) {
+              const inst = bootstrap.Modal.getInstance(document.getElementById('dispatcherDirectionModal'));
+              if (inst) inst.hide();
+              notifySuccess(res.message || 'Direction sent to driver!');
+              if (window.deliveryAssignmentsTable) window.deliveryAssignmentsTable.ajax.reload(null, false);
+            } else {
+              $('#dir_error').text((res && res.message) || 'Failed to send direction.').removeClass('d-none');
+            }
+          },
+          error: function (xhr) {
+            $('#dir_error').text((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to send direction.').removeClass('d-none');
+          },
+          complete: function () { $btn.prop('disabled', false); }
+        });
+      });
+
+      // Auto-open Assign or Direction Modal when navigated via ?order_id=<id>[&open_direction=1]
       if (allowAssign && preselectOrderId > 0) {
-        const modalEl = document.getElementById('assignDeliveryManModal');
+        const urlParams = new URLSearchParams(window.location.search || '');
+        const openDir = urlParams.get('open_direction') === '1';
+        const targetModalId = openDir ? 'dispatcherDirectionModal' : 'assignDeliveryManModal';
+        const modalEl = document.getElementById(targetModalId);
         if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-          loadAssignModalForOrder(preselectOrderId);
+          if (openDir) loadDirectionModalForOrder(preselectOrderId);
+          else loadAssignModalForOrder(preselectOrderId);
           bootstrap.Modal.getOrCreateInstance(modalEl).show();
         }
       }

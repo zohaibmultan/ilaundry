@@ -60,6 +60,9 @@ const {
   getStoreDriversWithMatchMeta,
   assignDeliveryManToOrder,
   assignPickupDriverToOrder,
+  loadActiveOtherStoreDriversWithLoad,
+  evaluateStoreServiceZip,
+  recordPickupDispatchComm,
 } = require("../middelwer/deliveryAssignmentHelper");
 
 const {
@@ -2558,7 +2561,11 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
     }
 
     const order = orderRows[0];
-    if (!assertOrderStoreAccess(order, scope)) {
+    const assignedDriverMatchesOrder =
+      isDriverActor &&
+      ((field === "pickup" && Number(order.pickup_man_id || 0) === Number(accessdata.driverProfile.id)) ||
+        (field === "delivery" && Number(order.delivery_man_id || 0) === Number(accessdata.driverProfile.id)));
+    if (!assignedDriverMatchesOrder && !assertOrderStoreAccess(order, scope)) {
       return res.status(403).json({
         success: false,
         message: "You are not authorized to update orders from another store.",
@@ -2664,8 +2671,21 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
         }
       }
     } else if (field === "pickup") {
+      await ensureDeliveryAssignmentSchema();
       const setPickedUpAt = targetStatus === "1" ? "CURRENT_TIMESTAMP" : "NULL";
       const setPickedUpBy = targetStatus === "1" ? `'${req.user.id}'` : "NULL";
+      const parsedBagCount =
+        req.body.bag_count !== undefined && req.body.bag_count !== null && String(req.body.bag_count).trim() !== ""
+          ? Math.max(0, Math.min(999, parseInt(req.body.bag_count, 10) || 0))
+          : null;
+      const bagCountClause =
+        targetStatus === "1" && parsedBagCount !== null
+          ? `, pickup_bag_count = ${parsedBagCount}`
+          : "";
+      const taskStatusClause =
+        targetStatus === "1"
+          ? `, pickup_task_status = 'completed', pickup_issue_reason = NULL, pickup_issue_note = NULL`
+          : `, pickup_task_status = ${order.pickup_man_id ? "'assigned'" : "NULL"}`;
 
       // If unchecking pickup on Route & Route where is_delivered is 1, also reset is_delivered to 0
       let cascadeResetDelivery = "";
@@ -2679,11 +2699,30 @@ router.post("/calendar/toggle-status", auth, async (req, res) => {
 
       await DataUpdate(
         "tbl_order",
-        `is_picked_up = '${targetStatus}', picked_up_at = ${setPickedUpAt}, picked_up_by = ${setPickedUpBy} ${cascadeResetDelivery}`,
+        `is_picked_up = '${targetStatus}', picked_up_at = ${setPickedUpAt}, picked_up_by = ${setPickedUpBy}${bagCountClause}${taskStatusClause} ${cascadeResetDelivery}`,
         `id = '${order.id}'`,
         req.hostname,
         req.protocol
       );
+
+      if (targetStatus === "1") {
+        const actorName = isDriverActor
+          ? (accessdata.driverProfile.full_name || accessdata.topbardata?.name || "Driver")
+          : (accessdata.topbardata?.name || "Staff");
+        const completionNote = String(req.body.note || "").trim().slice(0, 400);
+        await recordPickupDispatchComm({
+          orderId: order.id,
+          storeId: order.store_id,
+          driverId: isDriverActor ? accessdata.driverProfile.id : (order.pickup_man_id || null),
+          senderRole: isDriverActor ? "driver" : "dispatcher",
+          senderAdminId: req.user.id,
+          senderName: actorName,
+          eventType: "completed",
+          message:
+            (parsedBagCount !== null ? `Collected ${parsedBagCount} ${parsedBagCount === 1 ? "bag" : "bags"}. ` : "") +
+            (completionNote || "Pick-up job confirmed completed."),
+        }).catch(() => {});
+      }
     } else {
       return res
         .status(400)
@@ -5214,7 +5253,8 @@ router.get("/pickup-requests/:id/driver-preview", auth, async (req, res) => {
         ? String(req.query.pickup_date).trim()
         : extractLocalDateIso(r.pickup_date);
 
-    const [autoMatch, driverGroups] = await Promise.all([
+    const isMasterCrossStore = scope.login === "master";
+    const [autoMatch, driverGroups, otherStoreDrivers, storeZipRows] = await Promise.all([
       findBestDriverByZip({
         storeId: Number(r.store_id),
         zipcode: resolvedZip,
@@ -5226,12 +5266,39 @@ router.get("/pickup-requests/:id/driver-preview", auth, async (req, res) => {
         customerZip: resolvedZip,
         targetDateIso,
       }),
+      isMasterCrossStore
+        ? loadActiveOtherStoreDriversWithLoad({
+            excludeStoreId: Number(r.store_id),
+            customerZip: resolvedZip,
+            targetDateIso,
+          })
+        : Promise.resolve([]),
+      mySqlQury(
+        "SELECT id, name, zipcode, service_zipcodes FROM tbl_store WHERE id = ? LIMIT 1",
+        [Number(r.store_id)]
+      ),
     ]);
+
+    const storeZipRow = (storeZipRows && storeZipRows[0]) || null;
+    const storeZipCoverage = evaluateStoreServiceZip(storeZipRow, resolvedZip);
+
+    const canAddDriver = Boolean(
+      scope.login === "master" ||
+        scope.accessdata?.logas === "master" ||
+        (scope.accessdata?.roll?.delivery_men && scope.accessdata.roll.delivery_men.includes("write"))
+    );
+    const totalAvailableDrivers =
+      (driverGroups.zipMatches ? driverGroups.zipMatches.length : 0) +
+      (driverGroups.otherDrivers ? driverGroups.otherDrivers.length : 0) +
+      (otherStoreDrivers ? otherStoreDrivers.length : 0);
 
     return res.status(200).json({
       success: true,
       resolvedZip,
+      storeZipCoverage,
       currentAssignedDriverId: r.pickup_man_id ? Number(r.pickup_man_id) : null,
+      canAddDriver,
+      totalAvailableDrivers,
       autoMatch: {
         matched: Boolean(autoMatch.matched),
         matchType: autoMatch.matchType || null,
@@ -5256,6 +5323,7 @@ router.get("/pickup-requests/:id/driver-preview", auth, async (req, res) => {
       },
       zipMatches: driverGroups.zipMatches,
       otherDrivers: driverGroups.otherDrivers,
+      otherStoreDrivers: otherStoreDrivers || [],
     });
   } catch (error) {
     console.error("GET /order/pickup-requests/:id/driver-preview error:", error);
@@ -5420,6 +5488,25 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
     const resolvedCustomerZip = extractZipCodeFromAddress(effectivePickupAddress, preCustomer?.zipcode || "");
     const finalPickupDateIso = extractLocalDateIso(finalPickupDateTime);
 
+    // Step 1: Verify Service Zip Code against Store Coverage Area (warn / require explicit override if outside)
+    const preStoreZipRows = order.store_id
+      ? await mySqlQury("SELECT id, name, zipcode, service_zipcodes FROM tbl_store WHERE id = ? LIMIT 1", [Number(order.store_id)])
+      : [];
+    const storeZipCoverage = evaluateStoreServiceZip((preStoreZipRows && preStoreZipRows[0]) || null, resolvedCustomerZip);
+    const confirmOutOfArea =
+      req.body.confirm_out_of_area === true ||
+      req.body.confirm_out_of_area === "true" ||
+      req.body.confirm_out_of_area === 1 ||
+      req.body.confirm_out_of_area === "1";
+    if (storeZipCoverage.configured && !storeZipCoverage.covered && !confirmOutOfArea) {
+      return res.status(400).json({
+        success: false,
+        code: "ZIP_OUT_OF_SERVICE_AREA",
+        message: `${storeZipCoverage.message} Please confirm the out-of-area override checkbox to approve this pick-up.`,
+        storeZipCoverage,
+      });
+    }
+
     const rawOverrideDriver =
       req.body.pickup_man_id !== undefined && req.body.pickup_man_id !== null
         ? String(req.body.pickup_man_id).trim()
@@ -5474,17 +5561,25 @@ router.post("/pickup-requests/:id/accept", auth, async (req, res) => {
 
       if (isExplicitManualDriver) {
         const manualDriverId = parseInt(rawOverrideDriver, 10) || 0;
-        const [manualRows] = await txConn.query(
-          `SELECT * FROM tbl_delivery_men
-           WHERE id = ? AND store_id = ? AND delet_flage = 0 AND status = 1
-           LIMIT 1`,
-          [manualDriverId, Number(order.store_id)]
-        );
+        const manualSql =
+          scope.login === "master"
+            ? `SELECT * FROM tbl_delivery_men
+               WHERE id = ? AND delet_flage = 0 AND status = 1
+               LIMIT 1`
+            : `SELECT * FROM tbl_delivery_men
+               WHERE id = ? AND store_id = ? AND delet_flage = 0 AND status = 1
+               LIMIT 1`;
+        const manualParams =
+          scope.login === "master" ? [manualDriverId] : [manualDriverId, Number(order.store_id)];
+        const [manualRows] = await txConn.query(manualSql, manualParams);
         if (!manualRows || manualRows.length === 0) {
           await txConn.rollback();
           return res.status(400).json({
             success: false,
-            message: "Selected driver is inactive or does not belong to this store.",
+            message:
+              scope.login === "master"
+                ? "Selected driver is inactive or not found."
+                : "Selected driver is inactive or does not belong to this store.",
           });
         }
         assignedDriver = manualRows[0];

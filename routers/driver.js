@@ -21,10 +21,55 @@ const {
 const {
   ensureDeliveryAssignmentSchema,
   extractZipCodeFromAddress,
+  normalizePickupTaskStatus,
+  getPickupTaskStatusMeta,
+  getPickupIssueReasonLabel,
+  getDispatcherActionLabel,
+  recordPickupDispatchComm,
+  getOrderPickupDispatchComms,
+  PICKUP_ISSUE_REASONS,
 } = require("../middelwer/deliveryAssignmentHelper");
+const { broadcastCalendarChange } = require("../middelwer/calendarBroadcaster");
 const { getAvailabilityMeta } = require("../middelwer/deliveryMenHelper");
 const { getOrderPaymentHistory } = require("../middelwer/orderPaymentHelper");
-const { buildGoogleMapsDirectionsUrl } = require("../services/notificationService");
+const {
+  buildGoogleMapsDirectionsUrl,
+  notifyDispatcherPickupTaskAccepted,
+  notifyDispatcherPickupCommRequest,
+  notifyDispatcherPickupCompleted,
+} = require("../services/notificationService");
+
+async function recordDriverPortalNotification(invoice, dateStr, senderId, receiverId, messageText) {
+  try {
+    if (!receiverId) return;
+    await mySqlQury(
+      "INSERT INTO tbl_notification (invoice, date, sender, received, notification) VALUES (?, ?, ?, ?, ?)",
+      [
+        String(invoice || "").slice(0, 45),
+        String(dateStr || "").slice(0, 45),
+        String(senderId || "").slice(0, 45),
+        String(receiverId).slice(0, 45),
+        String(messageText || "").slice(0, 255),
+      ]
+    );
+  } catch (err) {
+    console.warn("Warning: recordDriverPortalNotification failed:", err.message);
+  }
+}
+
+async function notifyOrderDispatcherReceivers({ order, senderAdminId, text }) {
+  const todayStr = extractLocalDateIso(new Date());
+  const receivers = new Set();
+  if (order && order.store_id) receivers.add(String(order.store_id));
+  if (order && order.pickup_assigned_by && String(order.pickup_assigned_by) !== String(senderAdminId)) {
+    receivers.add(String(order.pickup_assigned_by));
+  }
+  await Promise.all(
+    Array.from(receivers).map((recv) =>
+      recordDriverPortalNotification(order.order_id, todayStr, senderAdminId, recv, text)
+    )
+  );
+}
 
 const PICKUP_ORDER_TYPES_SQL_LIST = [
   "Route • Route",
@@ -155,8 +200,7 @@ async function computeDriverKpis(driverId, storeId) {
              THEN 1 ELSE 0
            END) AS completed_total
      FROM tbl_order o
-     WHERE o.store_id = ?
-       AND COALESCE(o.order_status, 1) NOT IN (5, 6, 8, 9)
+     WHERE COALESCE(o.order_status, 1) NOT IN (5, 6, 8, 9)
        AND (o.pickup_man_id = ? OR o.delivery_man_id = ?)`,
     [
       driverId,
@@ -167,7 +211,6 @@ async function computeDriverKpis(driverId, storeId) {
       todayIso,
       driverId,
       driverId,
-      storeId,
       driverId,
       driverId,
     ]
@@ -260,6 +303,20 @@ function enrichDriverOrderRow(r, legMode, driverId, sym = "$") {
     isAssignedPickup && !isPickedUp && !isTerminal && Number(r.order_status) !== 4
   );
 
+  const pickupTaskStatus = normalizePickupTaskStatus(r.pickup_task_status, {
+    hasDriver: isAssignedPickup || Boolean(r.pickup_man_id),
+    isPickedUp,
+  });
+  const pickupTaskMeta = getPickupTaskStatusMeta(r.pickup_task_status, {
+    hasDriver: isAssignedPickup || Boolean(r.pickup_man_id),
+    isPickedUp,
+  });
+  const canAcceptPickupTask = Boolean(canMarkPickedUp && pickupTaskStatus === "assigned");
+  const canMarkArrived = Boolean(canMarkPickedUp && pickupTaskStatus === "accepted");
+  const canCompleteOrReportOnSite = Boolean(
+    canMarkPickedUp && (pickupTaskStatus === "arrived" || pickupTaskStatus === "issue_reported")
+  );
+
   let canMarkDelivered = false;
   let deliveryBlockedReason = "";
   if (isAssignedDelivery && !isDelivered && !isTerminal) {
@@ -287,6 +344,19 @@ function enrichDriverOrderRow(r, legMode, driverId, sym = "$") {
     isPickedUp,
     isDelivered,
     isCompleted: isPickupLeg ? isPickedUp : isHistoryMode ? true : isDelivered,
+    pickupTaskStatus,
+    pickupTaskMeta,
+    pickupAcceptedAtFormatted: r.pickup_accepted_at ? formatHumanDateTime(r.pickup_accepted_at) : "",
+    pickupArrivedAtFormatted: r.pickup_arrived_at ? formatHumanDateTime(r.pickup_arrived_at) : "",
+    pickupBagCount: r.pickup_bag_count !== null && r.pickup_bag_count !== undefined ? Number(r.pickup_bag_count) : null,
+    pickupIssueReason: r.pickup_issue_reason || "",
+    pickupIssueReasonLabel: r.pickup_issue_reason ? getPickupIssueReasonLabel(r.pickup_issue_reason) : "",
+    pickupIssueNote: r.pickup_issue_note || "",
+    pickupIssueReportedAtFormatted: r.pickup_issue_reported_at ? formatHumanDateTime(r.pickup_issue_reported_at) : "",
+    dispatcherDirection: r.dispatcher_direction || "",
+    dispatcherDirectionAction: r.dispatcher_direction_action || "",
+    dispatcherDirectionActionLabel: r.dispatcher_direction_action ? getDispatcherActionLabel(r.dispatcher_direction_action) : "",
+    dispatcherDirectionAtFormatted: r.dispatcher_direction_at ? formatHumanDateTime(r.dispatcher_direction_at) : "",
     pickedUpAtFormatted: r.picked_up_at ? formatHumanDateTime(r.picked_up_at) : "",
     deliveredAtFormatted: r.delivered_at ? formatHumanDateTime(r.delivered_at) : "",
     pickupAssignedAtFormatted: r.pickup_assigned_at ? formatHumanDateTime(r.pickup_assigned_at) : "",
@@ -309,6 +379,9 @@ function enrichDriverOrderRow(r, legMode, driverId, sym = "$") {
     paidFormatted: `${sym}${paidNum.toFixed(2)}`,
     balanceFormatted: `${sym}${balNum.toFixed(2)}`,
     canMarkPickedUp,
+    canAcceptPickupTask,
+    canMarkArrived,
+    canCompleteOrReportOnSite,
     canMarkDelivered,
     deliveryBlockedReason,
   };
@@ -329,6 +402,9 @@ async function loadDriverDashboardData(driverProfile, accessdata) {
     SELECT o.id, o.order_id, o.order_type, o.order_date, o.order_status,
            o.pickup_date, o.pickup_time_window, o.pickup_address, o.is_picked_up, o.picked_up_at,
            o.pickup_man_id, o.pickup_assigned_at, o.pickup_assignment_mode,
+           o.pickup_task_status, o.pickup_accepted_at, o.pickup_arrived_at, o.pickup_bag_count,
+           o.pickup_issue_reason, o.pickup_issue_note, o.pickup_issue_reported_at,
+           o.dispatcher_direction, o.dispatcher_direction_action, o.dispatcher_direction_by, o.dispatcher_direction_at,
            o.ready_date, o.delivery_date, o.delivery_time_window, o.delivery_address,
            o.is_delivered, o.delivered_at, o.delivery_man_id, o.delivery_assigned_at, o.delivery_assignment_mode,
            o.gross_total, o.paid_amount, o.balance_amount, o.note, o.store_id,
@@ -352,25 +428,23 @@ async function loadDriverDashboardData(driverProfile, accessdata) {
     computeDriverKpis(driverId, storeId),
     mySqlQury(
       `${baseSelect}
-       WHERE o.store_id = ?
-         AND o.pickup_man_id = ?
+       WHERE o.pickup_man_id = ?
          AND o.order_type IN (${PICKUP_ORDER_TYPES_SQL_LIST})
          AND COALESCE(o.is_picked_up, '0') != '1'
          AND COALESCE(o.order_status, 1) NOT IN (4, 5, 6, 8, 9)
        ORDER BY COALESCE(o.pickup_date, o.order_date) ASC, o.id ASC
        LIMIT 12`,
-      [storeId, driverId]
+      [driverId]
     ),
     mySqlQury(
       `${baseSelect}
-       WHERE o.store_id = ?
-         AND o.delivery_man_id = ?
+       WHERE o.delivery_man_id = ?
          AND o.order_type IN (${DELIVERY_ORDER_TYPES_SQL_LIST})
          AND COALESCE(o.is_delivered, '0') != '1'
          AND COALESCE(o.order_status, 1) NOT IN (4, 5, 6, 8, 9)
        ORDER BY COALESCE(o.delivery_date, o.ready_date, o.order_date) ASC, o.id ASC
        LIMIT 12`,
-      [storeId, driverId]
+      [driverId]
     ),
     mySqlQury(
       `SELECT n.id, n.invoice, n.date, n.notification, o.id AS order_primary_id
@@ -454,7 +528,6 @@ router.get("/orders/data", auth, async (req, res) => {
     const storeId = scope.storeId;
 
     const baseWhere = [
-      `o.store_id = ${storeId}`,
       "COALESCE(o.order_status, 1) NOT IN (5, 6, 8, 9)",
     ];
     if (isPickup) {
@@ -520,6 +593,9 @@ router.get("/orders/data", auth, async (req, res) => {
           o.id, o.order_id, o.order_type, o.order_date, o.order_status,
           o.pickup_date, o.pickup_time_window, o.pickup_address, o.is_picked_up, o.picked_up_at,
           o.pickup_man_id, o.pickup_assigned_at, o.pickup_assignment_mode,
+          o.pickup_task_status, o.pickup_accepted_at, o.pickup_arrived_at, o.pickup_bag_count,
+          o.pickup_issue_reason, o.pickup_issue_note, o.pickup_issue_reported_at,
+          o.dispatcher_direction, o.dispatcher_direction_action, o.dispatcher_direction_by, o.dispatcher_direction_at,
           o.ready_date, o.delivery_date, o.delivery_time_window, o.delivery_address,
           o.is_delivered, o.delivered_at, o.delivery_man_id, o.delivery_assigned_at, o.delivery_assignment_mode,
           o.gross_total, o.paid_amount, o.balance_amount, o.note, o.store_id,
@@ -625,8 +701,8 @@ router.get("/order/:orderId/history", auth, async (req, res) => {
     const o = rows[0];
 
     if (
-      Number(o.store_id) !== scope.storeId ||
-      (Number(o.pickup_man_id || 0) !== scope.driverId && Number(o.delivery_man_id || 0) !== scope.driverId)
+      Number(o.pickup_man_id || 0) !== scope.driverId &&
+      Number(o.delivery_man_id || 0) !== scope.driverId
     ) {
       return res.status(403).json({
         success: false,
@@ -767,6 +843,38 @@ router.get("/order/:orderId/history", auth, async (req, res) => {
     const pickupAddr = (o.pickup_address && String(o.pickup_address).trim()) || profileAddr || "";
     const deliveryAddr = (o.delivery_address && String(o.delivery_address).trim()) || profileAddr || "";
 
+    const dispatchComms = await getOrderPickupDispatchComms(orderId, 50).catch(() => []);
+    (dispatchComms || []).forEach((cm) => {
+      const isDir = cm.sender_role === "dispatcher";
+      const evTitle =
+        cm.event_type === "task_accepted"
+          ? "Driver Accepted Pick-up Task"
+          : cm.event_type === "arrived"
+          ? "Driver Arrived at Location"
+          : cm.event_type === "comm_request"
+          ? `Driver Communication Request: ${cm.reason_label || "On-Site Issue"}`
+          : cm.event_type === "direction"
+          ? `Dispatcher Direction: ${cm.action_label || "Next Action"}`
+          : cm.event_type === "completed"
+          ? "Pick-up Job Completed"
+          : "Dispatch Update";
+      timeline.push({
+        step: `comm_${cm.id}`,
+        icon: isDir ? "fa-bullhorn" : cm.event_type === "comm_request" ? "fa-exclamation-triangle" : "fa-route",
+        badgeClass:
+          cm.event_type === "comm_request"
+            ? "bg-danger"
+            : isDir
+            ? "bg-warning text-dark"
+            : cm.event_type === "completed"
+            ? "bg-success"
+            : "bg-info",
+        title: evTitle,
+        timestamp: cm.created_at ? formatHumanDateTime(cm.created_at) : "",
+        detail: `${cm.sender_name ? `${cm.sender_name}: ` : ""}${cm.message || ""}`.trim(),
+      });
+    });
+
     return res.status(200).json({
       success: true,
       order: {
@@ -790,6 +898,7 @@ router.get("/order/:orderId/history", auth, async (req, res) => {
         balanceFormatted: `${sym}${parseFloat(o.balance_amount || 0).toFixed(2)}`,
       },
       timeline,
+      dispatchComms,
       payments: (payments || []).map((p) => ({
         date: p.payment_date_formatted || "",
         amount: `${sym}${Number(p.payment_amount || 0).toFixed(2)}`,
@@ -842,6 +951,435 @@ router.post("/availability", auth, async (req, res) => {
   } catch (error) {
     console.error("POST /driver/availability error:", error);
     return res.status(500).json({ success: false, message: "Failed to update availability status." });
+  }
+});
+
+// ==========================================
+// 5. DRIVER FIELD EXECUTION WORKFLOW (STEPS 2, 3, 4 & 5)
+// ==========================================
+async function loadAssignedPickupOrderForDriver(orderId, driverId) {
+  await ensureDeliveryAssignmentSchema();
+  const rows = await mySqlQury(
+    `SELECT o.*,
+            COALESCE(c.name, '') AS customer_name,
+            COALESCE(c.first_name, '') AS customer_first_name,
+            COALESCE(c.last_name, '') AS customer_last_name,
+            COALESCE(c.number, '') AS customer_phone,
+            COALESCE(c.address, '') AS customer_address,
+            COALESCE(c.city, '') AS customer_city,
+            COALESCE(c.state, '') AS customer_state,
+            COALESCE(c.zipcode, '') AS customer_zipcode
+     FROM tbl_order o
+     LEFT JOIN tbl_customer c ON o.customer_id = c.id
+     WHERE o.id = ?
+     LIMIT 1`,
+    [orderId]
+  );
+  if (!rows || rows.length === 0) {
+    return { ok: false, status: 404, message: "Order not found." };
+  }
+  const order = rows[0];
+  if (Number(order.pickup_man_id || 0) !== Number(driverId)) {
+    return { ok: false, status: 403, message: "You are not assigned as the pick-up driver for this order." };
+  }
+  if ([5, 6, 8, 9].includes(Number(order.order_status || 1))) {
+    return { ok: false, status: 400, message: "This pick-up order is no longer active." };
+  }
+  if (String(order.is_picked_up || "0") === "1") {
+    return { ok: false, status: 400, message: `Order #${order.order_id} has already been marked Picked Up.` };
+  }
+  const customer = {
+    id: order.customer_id,
+    name: order.customer_name,
+    first_name: order.customer_first_name,
+    last_name: order.customer_last_name,
+    number: order.customer_phone,
+    address: order.customer_address,
+    city: order.customer_city,
+    state: order.customer_state,
+    zipcode: order.customer_zipcode,
+  };
+  const pickupAddress =
+    (order.pickup_address && String(order.pickup_address).trim()) ||
+    formatCustomerProfileAddress(customer) ||
+    "";
+  return { ok: true, order, customer, pickupAddress };
+}
+
+// Step 2: Driver Accepts Pick-up Task -> Sends Confirmation Notice to Dispatcher
+router.post("/orders/:id/pickup-accept", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    const scope = await resolveLoggedInDriver(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    const orderId = parseInt(req.params.id, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const loaded = await loadAssignedPickupOrderForDriver(orderId, scope.driverId);
+    if (!loaded.ok) {
+      return res.status(loaded.status).json({ success: false, message: loaded.message });
+    }
+    const { order, customer } = loaded;
+    const driver = scope.driver;
+    const driverName = driver.full_name || scope.accessdata?.topbardata?.name || "Driver";
+    const pickupDateDisplay = order.pickup_date
+      ? formatPickupDateWithWindow(order.pickup_date, order.pickup_time_window)
+      : "Scheduled";
+
+    await mySqlQury(
+      `UPDATE tbl_order
+       SET pickup_task_status = 'accepted',
+           pickup_accepted_at = COALESCE(pickup_accepted_at, CURRENT_TIMESTAMP)
+       WHERE id = ?`,
+      [orderId]
+    );
+
+    await recordPickupDispatchComm({
+      orderId,
+      storeId: order.store_id,
+      driverId: scope.driverId,
+      senderRole: "driver",
+      senderAdminId: scope.adminId,
+      senderName: driverName,
+      eventType: "task_accepted",
+      message: `Task accepted by driver ${driverName}.`,
+    });
+
+    const notifText = `Task Accepted: Driver ${driverName} accepted Pick-up #${order.order_id} (${pickupDateDisplay}).`;
+    await notifyOrderDispatcherReceivers({
+      order,
+      senderAdminId: scope.adminId,
+      text: notifText,
+    });
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      order_id: order.id,
+      order_code: order.order_id,
+      store_id: order.store_id,
+      pickup_man_id: scope.driverId,
+      pickup_task_status: "accepted",
+      is_dispatcher_pickup_alert: true,
+      driver_event: "pickup_accepted",
+      driver_name: driverName,
+      notification_text: notifText,
+      target_url: `/delivery-men/assign?tab=pickup&order_id=${order.id}`,
+      date: extractLocalDateIso(new Date()),
+    });
+
+    // Non-blocking multi-channel notice (WhatsApp + Email) to Store / Dispatcher
+    notifyDispatcherPickupTaskAccepted({
+      storeId: order.store_id,
+      order,
+      driver,
+      customer,
+      pickupDateDisplay,
+      triggeredBy: driverName,
+      sourcePage: "driver_portal",
+    }).catch((err) => console.warn("notifyDispatcherPickupTaskAccepted error:", err.message));
+
+    return res.status(200).json({
+      success: true,
+      pickup_task_status: "accepted",
+      pickupTaskMeta: getPickupTaskStatusMeta("accepted", { hasDriver: true, isPickedUp: false }),
+      message: `Pick-up #${order.order_id} accepted! Task Accepted Confirmation Notice sent to Dispatcher.`,
+    });
+  } catch (error) {
+    console.error("POST /driver/orders/:id/pickup-accept error:", error);
+    return res.status(500).json({ success: false, message: "Failed to accept pick-up task." });
+  }
+});
+
+// Step 3: Driver Arrived at Customer Pick-up Location
+router.post("/orders/:id/pickup-arrive", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    const scope = await resolveLoggedInDriver(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    const orderId = parseInt(req.params.id, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const loaded = await loadAssignedPickupOrderForDriver(orderId, scope.driverId);
+    if (!loaded.ok) {
+      return res.status(loaded.status).json({ success: false, message: loaded.message });
+    }
+    const { order } = loaded;
+    const driverName = scope.driver.full_name || scope.accessdata?.topbardata?.name || "Driver";
+
+    await mySqlQury(
+      `UPDATE tbl_order
+       SET pickup_task_status = 'arrived',
+           pickup_accepted_at = COALESCE(pickup_accepted_at, CURRENT_TIMESTAMP),
+           pickup_arrived_at = COALESCE(pickup_arrived_at, CURRENT_TIMESTAMP)
+       WHERE id = ?`,
+      [orderId]
+    );
+
+    await recordPickupDispatchComm({
+      orderId,
+      storeId: order.store_id,
+      driverId: scope.driverId,
+      senderRole: "driver",
+      senderAdminId: scope.adminId,
+      senderName: driverName,
+      eventType: "arrived",
+      message: `Driver ${driverName} arrived at customer location.`,
+    });
+
+    const notifText = `Driver Arrived: ${driverName} arrived at pick-up location for Order #${order.order_id}.`;
+    await notifyOrderDispatcherReceivers({
+      order,
+      senderAdminId: scope.adminId,
+      text: notifText,
+    });
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      order_id: order.id,
+      order_code: order.order_id,
+      store_id: order.store_id,
+      pickup_man_id: scope.driverId,
+      pickup_task_status: "arrived",
+      is_dispatcher_pickup_alert: true,
+      driver_event: "pickup_arrived",
+      driver_name: driverName,
+      notification_text: notifText,
+      target_url: `/delivery-men/assign?tab=pickup&order_id=${order.id}`,
+      date: extractLocalDateIso(new Date()),
+    });
+
+    return res.status(200).json({
+      success: true,
+      pickup_task_status: "arrived",
+      pickupTaskMeta: getPickupTaskStatusMeta("arrived", { hasDriver: true, isPickedUp: false }),
+      message: `Marked Arrived at Location for #${order.order_id}. Confirm bag collection or send a Communication Request if customer/bag is unavailable.`,
+    });
+  } catch (error) {
+    console.error("POST /driver/orders/:id/pickup-arrive error:", error);
+    return res.status(500).json({ success: false, message: "Failed to mark arrival at location." });
+  }
+});
+
+// Step 4 (Scenario A): Customer Gives Bag -> Driver Confirms Job Completed
+router.post("/orders/:id/pickup-complete", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    const scope = await resolveLoggedInDriver(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    const orderId = parseInt(req.params.id, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const loaded = await loadAssignedPickupOrderForDriver(orderId, scope.driverId);
+    if (!loaded.ok) {
+      return res.status(loaded.status).json({ success: false, message: loaded.message });
+    }
+    const { order, customer } = loaded;
+    const driver = scope.driver;
+    const driverName = driver.full_name || scope.accessdata?.topbardata?.name || "Driver";
+
+    const rawBagCount = req.body.bag_count;
+    const bagCount =
+      rawBagCount !== undefined && rawBagCount !== null && String(rawBagCount).trim() !== ""
+        ? Math.max(1, Math.min(999, parseInt(rawBagCount, 10) || 1))
+        : 1;
+    const cleanNote = String(req.body.note || "").trim().slice(0, 400);
+
+    await mySqlQury(
+      `UPDATE tbl_order
+       SET is_picked_up = '1',
+           picked_up_at = CURRENT_TIMESTAMP,
+           picked_up_by = ?,
+           pickup_task_status = 'completed',
+           pickup_accepted_at = COALESCE(pickup_accepted_at, CURRENT_TIMESTAMP),
+           pickup_arrived_at = COALESCE(pickup_arrived_at, CURRENT_TIMESTAMP),
+           pickup_bag_count = ?,
+           pickup_issue_reason = NULL,
+           pickup_issue_note = NULL
+       WHERE id = ?`,
+      [String(scope.adminId), bagCount, orderId]
+    );
+
+    await recordPickupDispatchComm({
+      orderId,
+      storeId: order.store_id,
+      driverId: scope.driverId,
+      senderRole: "driver",
+      senderAdminId: scope.adminId,
+      senderName: driverName,
+      eventType: "completed",
+      message: `Collected ${bagCount} ${bagCount === 1 ? "bag" : "bags"}.${cleanNote ? ` Note: ${cleanNote}` : ""}`,
+    });
+
+    const notifText = `Job Completed: Driver ${driverName} collected ${bagCount} ${bagCount === 1 ? "bag" : "bags"} for Pick-up #${order.order_id}.`;
+    await notifyOrderDispatcherReceivers({
+      order,
+      senderAdminId: scope.adminId,
+      text: notifText,
+    });
+
+    broadcastCalendarChange({
+      action: "status_changed",
+      order_id: order.id,
+      order_code: order.order_id,
+      store_id: order.store_id,
+      field: "pickup",
+      status: "1",
+      is_picked_up: "1",
+      pickup_task_status: "completed",
+      pickup_bag_count: bagCount,
+      is_dispatcher_pickup_alert: true,
+      driver_event: "pickup_completed",
+      driver_name: driverName,
+      notification_text: notifText,
+      target_url: `/order/view/${order.id}`,
+      date: extractLocalDateIso(new Date()),
+    });
+
+    notifyDispatcherPickupCompleted({
+      storeId: order.store_id,
+      order,
+      driver,
+      customer,
+      bagCount,
+      note: cleanNote,
+      triggeredBy: driverName,
+      sourcePage: "driver_portal",
+    }).catch((err) => console.warn("notifyDispatcherPickupCompleted error:", err.message));
+
+    return res.status(200).json({
+      success: true,
+      pickup_task_status: "completed",
+      is_picked_up: "1",
+      bag_count: bagCount,
+      message: `Order #${order.order_id} marked as Job Completed (${bagCount} ${bagCount === 1 ? "bag" : "bags"} collected).`,
+    });
+  } catch (error) {
+    console.error("POST /driver/orders/:id/pickup-complete error:", error);
+    return res.status(500).json({ success: false, message: "Failed to complete pick-up job." });
+  }
+});
+
+// Step 5 (Scenario B): Customer Not There / No Bag -> Send Communication Request to Dispatcher
+router.post("/orders/:id/pickup-comm-request", auth, async (req, res) => {
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({ success: false, message: "Database writes are disabled in demo mode." });
+    }
+    const scope = await resolveLoggedInDriver(req);
+    if (!scope.authorized) {
+      return res.status(scope.status || 403).json({ success: false, message: scope.message });
+    }
+    const orderId = parseInt(req.params.id, 10) || 0;
+    if (orderId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid order ID." });
+    }
+
+    const loaded = await loadAssignedPickupOrderForDriver(orderId, scope.driverId);
+    if (!loaded.ok) {
+      return res.status(loaded.status).json({ success: false, message: loaded.message });
+    }
+    const { order, customer, pickupAddress } = loaded;
+    const driver = scope.driver;
+    const driverName = driver.full_name || scope.accessdata?.topbardata?.name || "Driver";
+
+    const rawReason = String(req.body.reason_code || "").trim().toLowerCase();
+    const reasonCode = Object.prototype.hasOwnProperty.call(PICKUP_ISSUE_REASONS, rawReason)
+      ? rawReason
+      : "customer_not_home";
+    const reasonLabel = getPickupIssueReasonLabel(reasonCode);
+    const cleanMessage = String(req.body.message || req.body.note || "").trim().slice(0, 480);
+
+    await mySqlQury(
+      `UPDATE tbl_order
+       SET pickup_task_status = 'issue_reported',
+           pickup_accepted_at = COALESCE(pickup_accepted_at, CURRENT_TIMESTAMP),
+           pickup_arrived_at = COALESCE(pickup_arrived_at, CURRENT_TIMESTAMP),
+           pickup_issue_reason = ?,
+           pickup_issue_note = ?,
+           pickup_issue_reported_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [reasonCode, cleanMessage || null, orderId]
+    );
+
+    await recordPickupDispatchComm({
+      orderId,
+      storeId: order.store_id,
+      driverId: scope.driverId,
+      senderRole: "driver",
+      senderAdminId: scope.adminId,
+      senderName: driverName,
+      eventType: "comm_request",
+      reasonCode,
+      message: cleanMessage || reasonLabel,
+    });
+
+    const notifText = `ACTION NEEDED: Driver ${driverName} reported "${reasonLabel}" on Pick-up #${order.order_id}${cleanMessage ? ` — ${cleanMessage}` : ""}. Send next action direction.`;
+    await notifyOrderDispatcherReceivers({
+      order,
+      senderAdminId: scope.adminId,
+      text: notifText,
+    });
+
+    broadcastCalendarChange({
+      action: "order_updated",
+      order_id: order.id,
+      order_code: order.order_id,
+      store_id: order.store_id,
+      pickup_man_id: scope.driverId,
+      pickup_task_status: "issue_reported",
+      pickup_issue_reason: reasonCode,
+      pickup_issue_reason_label: reasonLabel,
+      pickup_issue_note: cleanMessage,
+      is_dispatcher_pickup_alert: true,
+      is_urgent: true,
+      driver_event: "pickup_comm_request",
+      driver_name: driverName,
+      notification_text: notifText,
+      target_url: `/delivery-men/assign?tab=pickup&order_id=${order.id}`,
+      date: extractLocalDateIso(new Date()),
+    });
+
+    notifyDispatcherPickupCommRequest({
+      storeId: order.store_id,
+      order,
+      driver,
+      customer,
+      reasonLabel,
+      note: cleanMessage,
+      pickupAddress,
+      triggeredBy: driverName,
+      sourcePage: "driver_portal",
+    }).catch((err) => console.warn("notifyDispatcherPickupCommRequest error:", err.message));
+
+    return res.status(200).json({
+      success: true,
+      pickup_task_status: "issue_reported",
+      pickupTaskMeta: getPickupTaskStatusMeta("issue_reported", { hasDriver: true, isPickedUp: false }),
+      reasonCode,
+      reasonLabel,
+      message: `Communication Request sent to Dispatcher for #${order.order_id}. You will be alerted as soon as direction is sent.`,
+    });
+  } catch (error) {
+    console.error("POST /driver/orders/:id/pickup-comm-request error:", error);
+    return res.status(500).json({ success: false, message: "Failed to send communication request to dispatcher." });
   }
 });
 

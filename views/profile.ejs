@@ -15,6 +15,13 @@
 
             <%
               const isCustomer = (accessdata?.logas === 'custmor');
+              const drv = (!isCustomer && typeof driverProfile !== 'undefined' && driverProfile)
+                ? driverProfile
+                : null;
+              const isDriverView = Boolean(drv);
+              const drvAvail = (typeof driverAvailabilityMeta !== 'undefined' && driverAvailabilityMeta)
+                ? driverAvailabilityMeta
+                : { label: 'Available', badgeClass: 'bg-success-subtle text-success border border-success-subtle' };
               const cust = (isCustomer && typeof customerProfile !== 'undefined' && customerProfile)
                 ? customerProfile
                 : (accessdata?.topbardata || {});
@@ -42,16 +49,20 @@
 
               let userDisplayName = isCustomer
                 ? ((custLastName && custFirstName) ? (custLastName + ', ' + custFirstName) : (cust.name || 'Customer'))
-                : (accessdata?.topbardata?.name || 'Administrator');
+                : (isDriverView ? (drv.full_name || accessdata?.topbardata?.name || 'Driver') : (accessdata?.topbardata?.name || 'Administrator'));
               let userRoleName = accessdata?.roll?.roll || '';
               let defaultAvatar = isCustomer ? '/images/profile-default.png' : '/images/default.png';
-              const rawImg = isCustomer ? (cust.img || accessdata?.topbardata?.img) : accessdata?.topbardata?.img;
+              const rawImg = isCustomer
+                ? (cust.img || accessdata?.topbardata?.img)
+                : (isDriverView ? (drv.profile_photo || accessdata?.topbardata?.img) : accessdata?.topbardata?.img);
               let userAvatarImg = (rawImg && String(rawImg).trim() !== '' && rawImg !== 'default.png')
                 ? ('/uploads/' + rawImg)
                 : defaultAvatar;
 
               if (isCustomer) {
                 userRoleName = userRoleName || 'Customer';
+              } else if (isDriverView) {
+                userRoleName = userRoleName || 'Route Driver';
               } else if (accessdata?.topbardata?.is_staff != 0) {
                 userRoleName = userRoleName || 'Staff';
               } else if (accessdata?.isstore === true || accessdata?.logas === 'store') {
@@ -60,7 +71,7 @@
                 userRoleName = userRoleName || 'Master Admin';
               }
 
-              const storeLabel = (isCustomer ? (sContact.name || cust.store_name) : null) || accessdata?.topbardata?.store_name || accessdata?.topbardata?.store || '';
+              const storeLabel = (isCustomer ? (sContact.name || cust.store_name) : (isDriverView ? (drv.store_name || sContact.name) : null)) || accessdata?.topbardata?.store_name || accessdata?.topbardata?.store || '';
               const isSmsOptedIn = Number(cust.sms_opt_in) === 1;
 
               const matchedServiceType = cTypes.find(ct => String(cust.customer_type || '') === String(ct.name));
@@ -86,7 +97,9 @@
                                 <p class="text-muted mb-0 fs-13">
                                     <%= isCustomer
                                       ? 'Update your personal information, SMS order notifications, and account password'
-                                      : 'Manage your account credentials, contact information, and profile photo' %>
+                                      : (isDriverView
+                                        ? 'View your complete driver profile, vehicle & license details, coverage zip codes, and update your password or photo'
+                                        : 'Manage your account credentials, contact information, and profile photo') %>
                                 </p>
                             </div>
                             <div class="d-flex align-items-center gap-2">
@@ -530,6 +543,357 @@
                                     </div>
                                 </div>
 
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+            <% } else if (isDriverView) { %>
+                <!-- Driver / Route Dispatcher Complete Profile Layout -->
+                <div class="row g-4 align-items-start">
+
+                    <!-- Left Column: Driver Identity Summary + Account Security / Photo Update -->
+                    <div class="col-12 col-xl-4">
+
+                        <!-- Driver Identity Summary Card -->
+                        <div class="card border-0 shadow-sm rounded-3 mb-4">
+                            <div class="card-body p-4 text-center">
+                                <div class="position-relative d-inline-block mb-3">
+                                    <img id="file-preview"
+                                        class="rounded-circle shadow-sm border border-3 border-primary"
+                                        src="<%= userAvatarImg %>"
+                                        onerror="this.onerror=null;this.src='<%= defaultAvatar %>';"
+                                        style="width: 112px; height: 112px; object-fit: cover;"
+                                        alt="Driver Avatar">
+                                    <label for="profile_image_input"
+                                        class="btn btn-primary btn-sm rounded-circle position-absolute bottom-0 end-0 p-0 shadow-sm d-inline-flex align-items-center justify-content-center"
+                                        style="width: 34px; height: 34px; cursor: pointer;"
+                                        title="<%= language.Choose_a_photo || 'Upload Photo' %>">
+                                        <i class="fa fa-camera text-white fs-13"></i>
+                                    </label>
+                                </div>
+                                <h4 class="fw-bold mb-1 text-dark"><%= userDisplayName %></h4>
+                                <div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-12">
+                                        <i class="fas fa-id-card me-1"></i><%= userRoleName %>
+                                    </span>
+                                    <span class="badge <%= drvAvail.badgeClass %> px-3 py-1 rounded-pill fw-semibold fs-12">
+                                        <%= drvAvail.label %>
+                                    </span>
+                                    <span class="badge <%= Number(drv.status) === 1 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' %> px-3 py-1 rounded-pill fw-semibold fs-12">
+                                        <%= Number(drv.status) === 1 ? 'Active' : 'Inactive' %>
+                                    </span>
+                                </div>
+
+                                <div class="border-top pt-3 text-start">
+                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                        <span class="text-muted small"><i class="fa fa-at me-2"></i>Username</span>
+                                        <span class="fw-semibold small text-truncate"><%= drv.username || accessdata?.topbardata?.username || '—' %></span>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                        <span class="text-muted small"><i class="fa fa-phone me-2"></i>Mobile</span>
+                                        <span class="fw-semibold small text-truncate"><%= drv.mobile_number || '—' %></span>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                        <span class="text-muted small"><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp</span>
+                                        <span class="fw-semibold small text-truncate"><%= drv.whatsapp_number || '—' %></span>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                        <span class="text-muted small"><i class="fa fa-envelope me-2"></i>Email</span>
+                                        <span class="fw-semibold small text-truncate"><%= drv.email || 'Not provided' %></span>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                        <span class="text-muted small"><i class="fa fa-store me-2"></i>Assigned Store</span>
+                                        <span class="fw-semibold small text-truncate"><%= storeLabel || '—' %></span>
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between pt-2 gap-2">
+                                        <span class="text-muted small"><i class="fa fa-calendar-alt me-2"></i>Joining Date</span>
+                                        <span class="fw-semibold small text-truncate"><%= drv.joining_date_formatted || '—' %></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Driver Account Security (Update Photo / Password) -->
+                        <div class="card border-0 shadow-sm rounded-3">
+                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-warning-subtle text-warning border border-warning-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+                                    <i class="fa fa-key"></i>
+                                </span>
+                                <div>
+                                    <h5 class="mb-0 fw-bold text-dark">Account Security &amp; Photo</h5>
+                                    <small class="text-muted">Update your profile photo or login password</small>
+                                </div>
+                            </div>
+                            <form id="profileUpdateForm" action="/updatestaff" method="POST" enctype="multipart/form-data">
+                                <input type="hidden" name="name" value="<%= drv.full_name || accessdata?.topbardata?.name || '' %>">
+                                <input type="hidden" name="number" value="<%= drv.mobile_number || accessdata?.topbardata?.number || '' %>">
+                                <input type="hidden" name="email" value="<%= drv.email || accessdata?.topbardata?.email || '' %>">
+                                <div class="card-body p-4">
+                                    <div class="row g-3">
+                                        <div class="col-12">
+                                            <label class="form-label fw-semibold" for="drv_username_readonly">Username</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-at"></i></span>
+                                                <input type="text" class="form-control bg-light-subtle text-muted" id="drv_username_readonly"
+                                                    name="username" value="<%= drv.username || accessdata?.topbardata?.username || '' %>" readonly tabindex="-1" aria-readonly="true">
+                                                <span class="input-group-text bg-light-subtle text-muted" title="Username cannot be changed"><i class="fa fa-lock"></i></span>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-12">
+                                            <label class="form-label fw-semibold" for="profile_image_input">Profile Photo</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-image"></i></span>
+                                                <input type="file" class="form-control" id="profile_image_input" name="image"
+                                                    accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
+                                            </div>
+                                            <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB).</small>
+                                        </div>
+
+                                        <div class="col-12">
+                                            <label class="form-label fw-semibold" for="profile_password">New Password</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                                <input type="password" class="form-control" id="profile_password" name="password"
+                                                    placeholder="Leave blank to keep current password" minlength="6" autocomplete="new-password">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                    <i class="fa fa-eye"></i>
+                                                </button>
+                                            </div>
+                                            <small class="text-muted fs-11 d-block mt-1">Minimum 6 characters when changing password.</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-footer bg-transparent border-top px-4 py-3 d-grid">
+                                    <button class="btn btn-primary fw-semibold shadow-sm" type="submit">
+                                        <i class="fa fa-save me-2"></i>Save Photo / Password
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                    </div>
+
+                    <!-- Right Column: Complete Read-Only Driver Details -->
+                    <div class="col-12 col-xl-8">
+
+                        <!-- Card 1: Personal, Contact & Emergency Details -->
+                        <div class="card border-0 shadow-sm rounded-3 mb-4">
+                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center gap-3">
+                                    <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+                                        <i class="fas fa-user-tie"></i>
+                                    </span>
+                                    <div>
+                                        <h5 class="mb-0 fw-bold text-dark">Personal &amp; Contact Information</h5>
+                                        <small class="text-muted">Registered driver contact &amp; emergency details (managed by store admin)</small>
+                                    </div>
+                                </div>
+                                <span class="badge bg-secondary-subtle border rounded-pill px-3 py-1 fw-semibold fs-12">
+                                    <i class="fa fa-lock me-1"></i>Store Managed
+                                </span>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Full Name</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.full_name || '—' %></div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Assigned Store</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fa fa-store text-primary me-1"></i><%= drv.store_name || '—' %>
+                                            <% if (drv.store_phone) { %>
+                                                <span class="text-muted fw-normal small ms-1">(<%= drv.store_phone %>)</span>
+                                            <% } %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Mobile Number</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fa fa-phone text-primary me-1"></i><%= drv.mobile_number || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">WhatsApp Number</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fab fa-whatsapp text-success me-1"></i><%= drv.whatsapp_number || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Email Address</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold text-truncate" title="<%= drv.email || '' %>">
+                                            <i class="fa fa-envelope text-info me-1"></i><%= drv.email || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Emergency Contact Name</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fa fa-user-shield text-warning me-1"></i><%= drv.emergency_contact_name || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Emergency Contact Phone</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fa fa-phone-volume text-warning me-1"></i><%= drv.emergency_contact_phone || '—' %>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 2: Address & Route Coverage Area -->
+                        <div class="card border-0 shadow-sm rounded-3 mb-4">
+                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-info-subtle text-info border border-info-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+                                    <i class="fas fa-map-marked-alt"></i>
+                                </span>
+                                <div>
+                                    <h5 class="mb-0 fw-bold text-dark">Address &amp; Service Coverage Area</h5>
+                                    <small class="text-muted">Home address, primary ZIP code, and assigned route coverage ZIP codes</small>
+                                </div>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Street Address</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fa fa-map-marker-alt text-danger me-1"></i><%= drv.address || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">City</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.city || '—' %></div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">State / Province</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.state || '—' %></div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Primary Zip Code</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fa fa-map-pin text-primary me-1"></i><%= drv.zipcode || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Additional Service Coverage Zip Codes</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle">
+                                            <% if (Array.isArray(drv.service_zip_list) && drv.service_zip_list.length > 0) { %>
+                                                <div class="d-flex flex-wrap gap-2">
+                                                    <% drv.service_zip_list.forEach(function(z) { %>
+                                                        <span class="badge bg-primary-subtle text-primary border rounded-pill px-3 py-1 fw-semibold">
+                                                            <i class="fa fa-map-pin me-1"></i><%= z %>
+                                                        </span>
+                                                    <% }); %>
+                                                </div>
+                                            <% } else { %>
+                                                <span class="text-muted small">Primary ZIP code only</span>
+                                            <% } %>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Card 3: Vehicle, Licensing & Verification Documents -->
+                        <div class="card border-0 shadow-sm rounded-3">
+                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-success-subtle text-success border border-success-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+                                    <i class="fas fa-truck"></i>
+                                </span>
+                                <div>
+                                    <h5 class="mb-0 fw-bold text-dark">Vehicle, Licensing &amp; Documents</h5>
+                                    <small class="text-muted">Assigned vehicle specifications, ID card, driving license, and verification files</small>
+                                </div>
+                            </div>
+                            <div class="card-body p-4">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Vehicle Type</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fas fa-truck text-success me-1"></i><%= drv.vehicle_type || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Vehicle Plate / Number</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.vehicle_number || '—' %></div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Vehicle Model</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.vehicle_model || '—' %></div>
+                                    </div>
+
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">ID Card Number</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="far fa-id-card text-primary me-1"></i><%= drv.id_card_number || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Driving License Number</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                            <i class="fas fa-id-badge text-info me-1"></i><%= drv.driving_license_number || '—' %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label fw-semibold small text-muted mb-1">License Expiry Date</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold d-flex align-items-center justify-content-between gap-2">
+                                            <span><%= drv.license_expiry_formatted || '—' %></span>
+                                            <% if (drv.license_expiry_formatted && drv.license_status === 'expired') { %>
+                                                <span class="badge bg-danger-subtle text-danger border">Expired</span>
+                                            <% } else if (drv.license_expiry_formatted && drv.license_status === 'expiring_soon') { %>
+                                                <span class="badge bg-warning-subtle text-warning border">Expiring Soon</span>
+                                            <% } else if (drv.license_expiry_formatted) { %>
+                                                <span class="badge bg-success-subtle text-success border">Valid</span>
+                                            <% } %>
+                                        </div>
+                                    </div>
+
+                                    <!-- Uploaded Verification Documents -->
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small text-muted mb-1">ID Card Document</label>
+                                        <div class="border rounded-3 p-3 bg-light-subtle text-center">
+                                            <% if (drv.id_card_image_url) { %>
+                                                <a href="<%= drv.id_card_image_url %>" target="_blank" rel="noopener" class="d-inline-block">
+                                                    <img src="<%= drv.id_card_image_url %>" alt="ID Card" class="img-fluid rounded border shadow-sm" style="max-height: 140px; object-fit: contain;">
+                                                </a>
+                                                <div class="mt-2">
+                                                    <a href="<%= drv.id_card_image_url %>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary">
+                                                        <i class="fas fa-external-link-alt me-1"></i>View Full Size
+                                                    </a>
+                                                </div>
+                                            <% } else { %>
+                                                <div class="text-muted small py-3"><i class="far fa-id-card me-1"></i>No ID card image uploaded</div>
+                                            <% } %>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Driving License Document</label>
+                                        <div class="border rounded-3 p-3 bg-light-subtle text-center">
+                                            <% if (drv.driving_license_image_url) { %>
+                                                <a href="<%= drv.driving_license_image_url %>" target="_blank" rel="noopener" class="d-inline-block">
+                                                    <img src="<%= drv.driving_license_image_url %>" alt="Driving License" class="img-fluid rounded border shadow-sm" style="max-height: 140px; object-fit: contain;">
+                                                </a>
+                                                <div class="mt-2">
+                                                    <a href="<%= drv.driving_license_image_url %>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary">
+                                                        <i class="fas fa-external-link-alt me-1"></i>View Full Size
+                                                    </a>
+                                                </div>
+                                            <% } else { %>
+                                                <div class="text-muted small py-3"><i class="fas fa-id-badge me-1"></i>No driving license image uploaded</div>
+                                            <% } %>
+                                        </div>
+                                    </div>
+
+                                    <% if (drv.notes && String(drv.notes).trim() !== '') { %>
+                                        <div class="col-12">
+                                            <label class="form-label fw-semibold small text-muted mb-1">Notes</label>
+                                            <div class="border rounded-3 px-3 py-2 bg-light-subtle small"><%= drv.notes %></div>
+                                        </div>
+                                    <% } %>
+                                </div>
                             </div>
                         </div>
 

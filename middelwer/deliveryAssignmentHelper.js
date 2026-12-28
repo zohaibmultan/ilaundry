@@ -46,6 +46,39 @@ async function ensureDeliveryAssignmentSchema() {
     if (!orderColSet.has("pickup_assignment_mode")) {
       await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_assignment_mode VARCHAR(20) NULL DEFAULT NULL");
     }
+    if (!orderColSet.has("pickup_task_status")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_task_status VARCHAR(30) NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_accepted_at")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_accepted_at DATETIME NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_arrived_at")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_arrived_at DATETIME NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_bag_count")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_bag_count INT NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_issue_reason")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_issue_reason VARCHAR(60) NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_issue_note")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_issue_note VARCHAR(500) NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("pickup_issue_reported_at")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN pickup_issue_reported_at DATETIME NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("dispatcher_direction")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN dispatcher_direction VARCHAR(500) NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("dispatcher_direction_action")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN dispatcher_direction_action VARCHAR(40) NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("dispatcher_direction_by")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN dispatcher_direction_by INT NULL DEFAULT NULL");
+    }
+    if (!orderColSet.has("dispatcher_direction_at")) {
+      await promiseConn.query("ALTER TABLE tbl_order ADD COLUMN dispatcher_direction_at DATETIME NULL DEFAULT NULL");
+    }
 
     const [orderIdx] = await promiseConn.query(
       "SHOW INDEX FROM tbl_order WHERE Key_name = 'idx_order_delivery_man'"
@@ -64,6 +97,34 @@ async function ensureDeliveryAssignmentSchema() {
         "ALTER TABLE tbl_order ADD INDEX idx_order_pickup_man (store_id, pickup_man_id, is_picked_up, pickup_date)"
       );
     }
+
+    const [pickupTaskIdx] = await promiseConn.query(
+      "SHOW INDEX FROM tbl_order WHERE Key_name = 'idx_order_pickup_task_status'"
+    );
+    if (!pickupTaskIdx || pickupTaskIdx.length === 0) {
+      await promiseConn.query(
+        "ALTER TABLE tbl_order ADD INDEX idx_order_pickup_task_status (store_id, pickup_task_status, pickup_man_id)"
+      );
+    }
+
+    await promiseConn.query(`
+      CREATE TABLE IF NOT EXISTS tbl_pickup_dispatch_comms (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        order_id INT NOT NULL,
+        store_id INT NOT NULL DEFAULT 0,
+        driver_id INT NULL DEFAULT NULL,
+        sender_role VARCHAR(20) NOT NULL,
+        sender_admin_id INT NULL DEFAULT NULL,
+        sender_name VARCHAR(120) NULL DEFAULT NULL,
+        event_type VARCHAR(40) NOT NULL,
+        reason_code VARCHAR(60) NULL DEFAULT NULL,
+        action_code VARCHAR(40) NULL DEFAULT NULL,
+        message VARCHAR(500) NULL DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_pdc_order (order_id, id),
+        INDEX idx_pdc_store_event (store_id, event_type, created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    `);
 
     const [reqCols] = await promiseConn.query("SHOW COLUMNS FROM tbl_delivery_requests");
     const reqColSet = new Set((reqCols || []).map((c) => c.Field));
@@ -176,6 +237,182 @@ function parseDriverServiceZipcodes(raw) {
     .split(/[\s,;]+/)
     .map((z) => z.trim())
     .filter(Boolean);
+}
+
+/**
+ * Evaluates whether a customer's ZIP code is covered by a store's `zipcode` or `service_zipcodes`.
+ */
+function evaluateStoreServiceZip(storeObj, customerZip) {
+  const cleanCustZip = String(customerZip || "").trim();
+  const storeZip = storeObj && storeObj.zipcode ? String(storeObj.zipcode).trim() : "";
+  const serviceZips = parseDriverServiceZipcodes(storeObj ? storeObj.service_zipcodes : "");
+  const allStoreZips = Array.from(new Set([storeZip, ...serviceZips].filter(Boolean)));
+  const configured = serviceZips.length > 0 || Boolean(storeZip);
+
+  if (!cleanCustZip) {
+    return {
+      configured,
+      covered: false,
+      matchedVia: null,
+      storeZip,
+      serviceZips: allStoreZips,
+      message: "Customer address has no ZIP code on file.",
+    };
+  }
+  if (!configured) {
+    return {
+      configured: false,
+      covered: true,
+      matchedVia: "unrestricted",
+      storeZip: "",
+      serviceZips: [],
+      message: "Store service ZIP codes are not restricted.",
+    };
+  }
+  if (storeZip && zipCodesMatch(storeZip, cleanCustZip)) {
+    return {
+      configured: true,
+      covered: true,
+      matchedVia: "store_primary",
+      storeZip,
+      serviceZips: allStoreZips,
+      message: `ZIP ${cleanCustZip} is verified in store's primary service area.`,
+    };
+  }
+  for (const sz of serviceZips) {
+    if (zipCodesMatch(sz, cleanCustZip)) {
+      return {
+        configured: true,
+        covered: true,
+        matchedVia: "store_service_area",
+        storeZip,
+        serviceZips: allStoreZips,
+        message: `ZIP ${cleanCustZip} is verified in store's service coverage area.`,
+      };
+    }
+  }
+  return {
+    configured: true,
+    covered: false,
+    matchedVia: null,
+    storeZip,
+    serviceZips: allStoreZips,
+    message: `ZIP ${cleanCustZip} is outside this store's configured service ZIP codes (${allStoreZips.slice(0, 6).join(", ")}${allStoreZips.length > 6 ? "…" : ""}).`,
+  };
+}
+
+const PICKUP_ISSUE_REASONS = {
+  customer_not_home: "Customer Not Available / Not Home",
+  no_bag_found: "No Laundry Bag Found",
+  access_issue: "Gate / Building Access Denied",
+  wrong_address: "Wrong or Incomplete Address",
+  other: "Other On-Site Issue",
+};
+
+const DISPATCHER_DIRECTION_ACTIONS = {
+  wait: "Wait at Location",
+  call_customer: "Contacting Customer — Stand By",
+  reschedule: "Reschedule Pick-up",
+  reassign: "Reassign to Another Driver",
+  leave_notice_skip: "Leave Notice & Skip Stop",
+  custom: "Follow Dispatcher Instruction",
+};
+
+function getPickupIssueReasonLabel(code) {
+  const k = String(code || "").trim().toLowerCase();
+  return PICKUP_ISSUE_REASONS[k] || (code ? String(code) : "On-Site Issue");
+}
+
+function getDispatcherActionLabel(code) {
+  const k = String(code || "").trim().toLowerCase();
+  return DISPATCHER_DIRECTION_ACTIONS[k] || (code ? String(code) : "Dispatcher Direction");
+}
+
+function normalizePickupTaskStatus(rawStatus, { hasDriver = false, isPickedUp = false } = {}) {
+  if (isPickedUp) return "completed";
+  const clean = String(rawStatus || "").trim().toLowerCase();
+  if (["assigned", "accepted", "arrived", "completed", "issue_reported", "skipped"].includes(clean)) {
+    return clean;
+  }
+  return hasDriver ? "assigned" : null;
+}
+
+function getPickupTaskStatusMeta(rawStatus, { hasDriver = false, isPickedUp = false } = {}) {
+  const status = normalizePickupTaskStatus(rawStatus, { hasDriver, isPickedUp });
+  switch (status) {
+    case "assigned":
+      return { status, label: "Awaiting Driver Acceptance", shortLabel: "Awaiting Accept", badgeClass: "bg-warning-subtle text-warning border border-warning-subtle", icon: "fa-hourglass-half" };
+    case "accepted":
+      return { status, label: "Task Accepted by Driver", shortLabel: "Task Accepted", badgeClass: "bg-info-subtle text-info border border-info-subtle", icon: "fa-thumbs-up" };
+    case "arrived":
+      return { status, label: "Driver Arrived at Location", shortLabel: "Arrived", badgeClass: "bg-primary-subtle text-primary border border-primary-subtle", icon: "fa-map-marker-alt" };
+    case "issue_reported":
+      return { status, label: "Action Needed — Driver Request", shortLabel: "Action Needed", badgeClass: "bg-danger-subtle text-danger border border-danger-subtle", icon: "fa-exclamation-triangle" };
+    case "skipped":
+      return { status, label: "Attempt Skipped / Notice Left", shortLabel: "Skipped", badgeClass: "bg-secondary-subtle text-secondary border border-secondary-subtle", icon: "fa-forward" };
+    case "completed":
+      return { status, label: "Job Completed (Bag Collected)", shortLabel: "Completed", badgeClass: "bg-success-subtle text-success border border-success-subtle", icon: "fa-check-double" };
+    default:
+      return { status: null, label: "Unassigned", shortLabel: "Unassigned", badgeClass: "bg-secondary-subtle text-secondary border", icon: "fa-user-clock" };
+  }
+}
+
+async function recordPickupDispatchComm({
+  orderId,
+  storeId = 0,
+  driverId = null,
+  senderRole = "driver",
+  senderAdminId = null,
+  senderName = "",
+  eventType = "comm_request",
+  reasonCode = null,
+  actionCode = null,
+  message = "",
+  txConn = null,
+}) {
+  await ensureDeliveryAssignmentSchema();
+  const cleanOrderId = parseInt(orderId, 10) || 0;
+  if (cleanOrderId <= 0) return null;
+  const cleanMsg = String(message || "").trim().slice(0, 500) || null;
+  const res = await queryRunner(
+    txConn,
+    `INSERT INTO tbl_pickup_dispatch_comms
+       (order_id, store_id, driver_id, sender_role, sender_admin_id, sender_name, event_type, reason_code, action_code, message)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      cleanOrderId,
+      parseInt(storeId, 10) || 0,
+      driverId ? parseInt(driverId, 10) || null : null,
+      String(senderRole || "driver").slice(0, 20),
+      senderAdminId ? parseInt(senderAdminId, 10) || null : null,
+      String(senderName || "").trim().slice(0, 120) || null,
+      String(eventType || "comm_request").slice(0, 40),
+      reasonCode ? String(reasonCode).trim().slice(0, 60) : null,
+      actionCode ? String(actionCode).trim().slice(0, 40) : null,
+      cleanMsg,
+    ]
+  );
+  return res && res.insertId ? Number(res.insertId) : null;
+}
+
+async function getOrderPickupDispatchComms(orderId, limit = 50) {
+  await ensureDeliveryAssignmentSchema();
+  const cleanOrderId = parseInt(orderId, 10) || 0;
+  if (cleanOrderId <= 0) return [];
+  const rows = await mySqlQury(
+    `SELECT id, order_id, store_id, driver_id, sender_role, sender_admin_id, sender_name,
+            event_type, reason_code, action_code, message, created_at
+     FROM tbl_pickup_dispatch_comms
+     WHERE order_id = ?
+     ORDER BY id ASC
+     LIMIT ?`,
+    [cleanOrderId, Math.max(1, Math.min(100, parseInt(limit, 10) || 50))]
+  );
+  return (rows || []).map((r) => ({
+    ...r,
+    reason_label: r.reason_code ? getPickupIssueReasonLabel(r.reason_code) : null,
+    action_label: r.action_code ? getDispatcherActionLabel(r.action_code) : null,
+  }));
 }
 
 /**
@@ -492,6 +729,126 @@ async function getStoreDriversWithMatchMeta({ storeId, customerZip = "", deliver
 }
 
 /**
+ * Loads all active drivers from OTHER stores (for Master Admin cross-store assignment),
+ * annotated with store name, open route task counts, and zip-code match metadata.
+ */
+async function loadActiveOtherStoreDriversWithLoad({
+  excludeStoreId = 0,
+  customerZip = "",
+  targetDateIso = "",
+  txConn = null,
+} = {}) {
+  const cleanExcludeId = parseInt(excludeStoreId, 10) || 0;
+  const drivers = await queryRunner(
+    txConn,
+    `SELECT d.id, d.store_id, d.admin_id, d.full_name, d.mobile_number, d.whatsapp_number, d.email,
+            d.zipcode, d.service_zipcodes, d.username, d.vehicle_type, d.vehicle_number, d.vehicle_model,
+            d.availability_status, d.profile_photo, d.status,
+            COALESCE(s.name, '') AS store_name
+     FROM tbl_delivery_men d
+     LEFT JOIN tbl_store s ON d.store_id = s.id
+     WHERE d.store_id != ? AND d.delet_flage = 0 AND d.status = 1
+     ORDER BY s.name ASC, d.full_name ASC`,
+    [cleanExcludeId]
+  );
+
+  if (!drivers || drivers.length === 0) return [];
+
+  const driverIds = drivers.map((d) => Number(d.id));
+  const placeholders = driverIds.map(() => "?").join(",");
+  const cleanDateIso = formatSqlDateIso(targetDateIso);
+
+  const [delivLoadRows, pickupLoadRows] = await Promise.all([
+    queryRunner(
+      txConn,
+      `SELECT delivery_man_id AS drv_id,
+              COUNT(*) AS open_total,
+              SUM(CASE WHEN ? != '' AND DATE(delivery_date) = ? THEN 1 ELSE 0 END) AS open_on_date
+       FROM tbl_order
+       WHERE delivery_man_id IN (${placeholders})
+         AND COALESCE(is_delivered, '0') != '1'
+         AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9)
+       GROUP BY delivery_man_id`,
+      [cleanDateIso || "", cleanDateIso || "", ...driverIds]
+    ),
+    queryRunner(
+      txConn,
+      `SELECT pickup_man_id AS drv_id,
+              COUNT(*) AS open_total,
+              SUM(CASE WHEN ? != '' AND DATE(pickup_date) = ? THEN 1 ELSE 0 END) AS open_on_date
+       FROM tbl_order
+       WHERE pickup_man_id IN (${placeholders})
+         AND COALESCE(is_picked_up, '0') != '1'
+         AND COALESCE(order_status, 1) NOT IN (4, 5, 6, 8, 9)
+       GROUP BY pickup_man_id`,
+      [cleanDateIso || "", cleanDateIso || "", ...driverIds]
+    ),
+  ]);
+
+  const delivMap = new Map();
+  (delivLoadRows || []).forEach((r) => {
+    delivMap.set(Number(r.drv_id), {
+      openTotal: Number(r.open_total || 0),
+      openOnDate: Number(r.open_on_date || 0),
+    });
+  });
+
+  const pickupMap = new Map();
+  (pickupLoadRows || []).forEach((r) => {
+    pickupMap.set(Number(r.drv_id), {
+      openTotal: Number(r.open_total || 0),
+      openOnDate: Number(r.open_on_date || 0),
+    });
+  });
+
+  const list = drivers.map((d) => {
+    const dl = delivMap.get(Number(d.id)) || { openTotal: 0, openOnDate: 0 };
+    const pl = pickupMap.get(Number(d.id)) || { openTotal: 0, openOnDate: 0 };
+    const evalRes = evaluateDriverZipMatch(d, customerZip);
+    return {
+      id: Number(d.id),
+      store_id: Number(d.store_id),
+      store_name: d.store_name || `Store #${d.store_id}`,
+      admin_id: d.admin_id ? Number(d.admin_id) : null,
+      full_name: d.full_name,
+      mobile_number: d.mobile_number,
+      whatsapp_number: d.whatsapp_number,
+      email: d.email,
+      zipcode: d.zipcode,
+      service_zipcodes: d.service_zipcodes,
+      serviceZipList: parseDriverServiceZipcodes(d.service_zipcodes),
+      username: d.username,
+      vehicle_type: d.vehicle_type,
+      vehicle_number: d.vehicle_number,
+      vehicle_model: d.vehicle_model,
+      availability_status: d.availability_status,
+      availabilityMeta: getAvailabilityMeta(d.availability_status),
+      profilePhotoUrl: d.profile_photo ? `/uploads/${d.profile_photo}` : "",
+      openDeliveryCount: dl.openTotal,
+      dateDeliveryCount: dl.openOnDate,
+      openPickupCount: pl.openTotal,
+      datePickupCount: pl.openOnDate,
+      openTotalCount: dl.openTotal + pl.openTotal,
+      dateTotalCount: dl.openOnDate + pl.openOnDate,
+      isZipMatch: evalRes.matched,
+      matchType: evalRes.matchType,
+      isOtherStore: true,
+    };
+  });
+
+  list.sort((a, b) => {
+    if (a.isZipMatch !== b.isZipMatch) return a.isZipMatch ? -1 : 1;
+    const avDiff = getAvailabilityPriority(a.availability_status) - getAvailabilityPriority(b.availability_status);
+    if (avDiff !== 0) return avDiff;
+    const stDiff = String(a.store_name || "").localeCompare(String(b.store_name || ""));
+    if (stDiff !== 0) return stDiff;
+    return String(a.full_name || "").localeCompare(String(b.full_name || ""));
+  });
+
+  return list;
+}
+
+/**
  * Atomically updates `tbl_order` pick-up driver assignment columns (independent of delivery_man_id).
  * Passing `driverId = null` unassigns the pick-up driver.
  */
@@ -515,15 +872,26 @@ async function assignPickupDriverToOrder({
      SET pickup_man_id = ?,
          pickup_assigned_at = ${cleanDriverId ? "CURRENT_TIMESTAMP" : "NULL"},
          pickup_assigned_by = ?,
-         pickup_assignment_mode = ?
+         pickup_assignment_mode = ?,
+         pickup_task_status = CASE
+           WHEN COALESCE(is_picked_up, '0') = '1' THEN 'completed'
+           WHEN ? IS NOT NULL THEN 'assigned'
+           ELSE NULL
+         END,
+         pickup_accepted_at = CASE WHEN COALESCE(is_picked_up, '0') = '1' THEN pickup_accepted_at ELSE NULL END,
+         pickup_arrived_at = CASE WHEN COALESCE(is_picked_up, '0') = '1' THEN pickup_arrived_at ELSE NULL END,
+         pickup_issue_reason = CASE WHEN COALESCE(is_picked_up, '0') = '1' THEN pickup_issue_reason ELSE NULL END,
+         pickup_issue_note = CASE WHEN COALESCE(is_picked_up, '0') = '1' THEN pickup_issue_note ELSE NULL END,
+         pickup_issue_reported_at = CASE WHEN COALESCE(is_picked_up, '0') = '1' THEN pickup_issue_reported_at ELSE NULL END
      WHERE id = ?`,
-    [cleanDriverId, cleanDriverId ? cleanAssignedBy : null, cleanMode, cleanOrderId]
+    [cleanDriverId, cleanDriverId ? cleanAssignedBy : null, cleanMode, cleanDriverId, cleanOrderId]
   );
 
   return {
     orderId: cleanOrderId,
     pickupManId: cleanDriverId,
     mode: cleanDriverId ? cleanMode : "unassigned",
+    pickupTaskStatus: cleanDriverId ? "assigned" : null,
   };
 }
 
@@ -745,8 +1113,18 @@ module.exports = {
   extractZipCodeFromAddress,
   parseDriverServiceZipcodes,
   evaluateDriverZipMatch,
+  evaluateStoreServiceZip,
+  PICKUP_ISSUE_REASONS,
+  DISPATCHER_DIRECTION_ACTIONS,
+  getPickupIssueReasonLabel,
+  getDispatcherActionLabel,
+  normalizePickupTaskStatus,
+  getPickupTaskStatusMeta,
+  recordPickupDispatchComm,
+  getOrderPickupDispatchComms,
   isAutoAssignableAvailability,
   loadActiveStoreDriversWithLoad,
+  loadActiveOtherStoreDriversWithLoad,
   findBestDeliveryManByZip,
   findBestDriverByZip: findBestDeliveryManByZip,
   getStoreDriversWithMatchMeta,

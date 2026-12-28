@@ -328,6 +328,41 @@
                           <% if (odPickupDriver.vehicle_type) { %><span class="ms-2"><i class="fas fa-truck me-1"></i><%= odPickupDriver.vehicle_type %><%= odPickupDriver.vehicle_number ? (' (' + odPickupDriver.vehicle_number + ')') : '' %></span><% } %>
                         </div>
                         <% } %>
+                        <%
+                          const odPickupTaskStatus = String(order.is_picked_up) === '1'
+                            ? 'completed'
+                            : (order.pickup_task_status || 'assigned');
+                          const odPickupStageMap = {
+                            assigned: { lbl: 'Awaiting Driver Acceptance', cls: 'bg-warning-subtle text-warning border', icon: 'fa-hourglass-half' },
+                            accepted: { lbl: 'Task Accepted by Driver', cls: 'bg-info-subtle text-info border', icon: 'fa-thumbs-up' },
+                            arrived: { lbl: 'Driver Arrived at Location', cls: 'bg-primary-subtle text-primary border', icon: 'fa-map-marker-alt' },
+                            issue_reported: { lbl: 'Action Needed — Driver Request', cls: 'bg-danger-subtle text-danger border', icon: 'fa-exclamation-triangle' },
+                            skipped: { lbl: 'Attempt Skipped / Notice Left', cls: 'bg-secondary-subtle text-secondary border', icon: 'fa-forward' },
+                            completed: { lbl: 'Job Completed' + (order.pickup_bag_count ? (' (' + order.pickup_bag_count + (Number(order.pickup_bag_count) === 1 ? ' bag)' : ' bags)')) : ''), cls: 'bg-success-subtle text-success border', icon: 'fa-check-double' }
+                          };
+                          const odStage = odPickupStageMap[odPickupTaskStatus] || odPickupStageMap.assigned;
+                        %>
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-1 mt-1">
+                          <span class="badge <%= odStage.cls %> fs-11">
+                            <i class="fas <%= odStage.icon %> me-1"></i><%= odStage.lbl %>
+                          </span>
+                          <% if (odCanManagePickupDispatch && String(order.is_picked_up) !== '1' && ![4, 5, 6, 8, 9].includes(Number(order.order_status))) { %>
+                          <a href="/delivery-men/assign?tab=pickup&order_id=<%= order.id %>&open_direction=1"
+                             class="btn btn-xs <%= odPickupTaskStatus === 'issue_reported' ? 'btn-danger' : 'btn-outline-warning' %> py-0 px-2 fw-semibold">
+                            <i class="fas fa-bullhorn me-1"></i><%= odPickupTaskStatus === 'issue_reported' ? 'Send Direction' : 'Direction Log' %>
+                          </a>
+                          <% } %>
+                        </div>
+                        <% if (odPickupTaskStatus === 'issue_reported' && (order.pickup_issue_reason || order.pickup_issue_note)) { %>
+                        <div class="alert alert-danger py-1 px-2 fs-11 mt-1 mb-0">
+                          <i class="fas fa-exclamation-triangle me-1"></i><strong>Driver Request:</strong> <%= order.pickup_issue_note || order.pickup_issue_reason %>
+                        </div>
+                        <% } %>
+                        <% if (order.dispatcher_direction) { %>
+                        <div class="alert alert-warning py-1 px-2 fs-11 mt-1 mb-0">
+                          <i class="fas fa-bullhorn me-1"></i><strong>Direction:</strong> <%= order.dispatcher_direction %>
+                        </div>
+                        <% } %>
                         <% } else if (odCanManagePickupDispatch && String(order.is_picked_up) !== '1' && ![4, 5, 6, 8, 9].includes(Number(order.order_status))) { %>
                         <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
                           <span class="badge bg-warning-subtle text-warning border border-warning-subtle">

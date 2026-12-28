@@ -77,7 +77,7 @@
                                                 <th style="width: 50px;">#</th>
                                                 <th><%= language.Staff_Name %></th>
                                                 <th><%= language.Contact %></th>
-                                                <th><%= language.Shop_Name || language.Store || 'Assigned Store' %></th>
+                                                <th>Store Name</th>
                                                 <th style="width: 110px;"><%= language.Status %></th>
                                                 <th class="text-center" style="width: 130px;"><%= language.Action %></th>
                                             </tr>
@@ -98,8 +98,8 @@
         <!-- Modal update -->
         <div class="modal fade" id="staff_update" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
-                <div class="modal-content border-0 shadow rounded-3">
-                    <div class="modal-header py-3 px-4 border-bottom bg-light-subtle d-flex align-items-center justify-content-between">
+                <form action="" id="update_staff_form" method="post" class="modal-content border-0 shadow rounded-3" novalidate>
+                    <div class="modal-header py-3 px-4 border-bottom bg-light-subtle d-flex align-items-center justify-content-between flex-shrink-0">
                         <div class="d-flex align-items-center gap-2">
                             <div class="p-2 bg-primary-subtle text-primary rounded-3 d-inline-flex align-items-center justify-content-center">
                                 <i class="fa fa-user-edit fs-5"></i>
@@ -108,167 +108,224 @@
                                 <h5 class="modal-title fw-bold text-dark mb-0">
                                     <%= language.Edit_Staff_Details || 'Edit Staff Member' %>
                                 </h5>
-                                <small class="text-muted fs-12">Update employee profile, login credentials, and branch assignment</small>
+                                <small class="text-muted fs-12">Update employee profile, branch role, password, and active status</small>
                             </div>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form action="" id="update_staff_form" method="post" class="need-validation" novalidate>
-                        <div class="modal-body p-4">
-                            <div class="row g-3">
-                                <!-- Staff Name -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="name_update">
-                                        <%= language.Staff_Name || 'Staff Full Name' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
-                                        <input type="text" class="form-control" name="name_update" id="name_update"
-                                            placeholder="Enter Staff Name" required>
-                                    </div>
-                                    <div class="invalid-feedback">Staff name is required.</div>
-                                </div>
 
-                                <!-- Phone Number -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="number_update">
-                                        <%= language.Phone_Number || 'Contact Phone Number' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-phone"></i></span>
-                                        <input type="tel" class="form-control" name="number_update" id="number_update"
-                                            placeholder="Enter Phone Number" required>
-                                    </div>
-                                    <div class="invalid-feedback">Valid phone number is required.</div>
-                                </div>
+                    <div class="modal-body p-4 overflow-auto">
+                        <input type="hidden" id="edit_staff_id" value="">
+                        <input type="hidden" name="roll_list_update" id="roll_list_update" value="">
 
-                                <!-- Email Address -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="email_update">
-                                        <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
-                                        <input type="email" class="form-control" name="email_update" id="email_update"
-                                            placeholder="e.g. staff@icleaners.com" required>
-                                    </div>
-                                    <div class="invalid-feedback">Valid email is required.</div>
-                                </div>
-
-                                <!-- Username -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="username_update">
-                                        <%= language.Username || 'Login Username' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-user-tag"></i></span>
-                                        <input type="text" class="form-control" name="username_update" id="username_update"
-                                            placeholder="Enter User Name" required autocomplete="off">
-                                    </div>
-                                    <div class="invalid-feedback">Username is required.</div>
-                                </div>
-
-                                <!-- Password (Optional on update) -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="password_update">
-                                        <%= language.Password || 'Update Password' %>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-lock"></i></span>
-                                        <input type="password" class="form-control" name="password_update" id="password_update"
-                                            placeholder="Leave blank to keep current" autocomplete="new-password">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleStaffPassword('password_update', this)" title="Toggle password visibility">
-                                            <i class="fa fa-eye"></i>
-                                        </button>
-                                    </div>
-                                    <small class="text-muted fs-11">Leave blank unless you wish to change credentials.</small>
-                                </div>
-
-                                <!-- Assigned Store -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="store_update">
-                                        <%= language.Store || language.Shop_Name || 'Assigned Store' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-store"></i></span>
-                                        <select class="form-select" name="store_update" id="store_update" required>
-                                            <option value="" disabled selected>Select Assigned Store</option>
-                                            <% if (typeof storeList !== 'undefined' && storeList.length > 0) { %>
-                                                <% storeList.forEach(function(s){ %>
-                                                    <option value="<%= s.id %>"><%= s.name %></option>
-                                                <% }) %>
-                                            <% } %>
-                                        </select>
-                                    </div>
-                                    <div class="invalid-feedback">Please select an assigned store.</div>
-                                </div>
-
-                                <!-- Role Preset -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="main_roll_id_update">
-                                        <%= language.Role_Preset || 'Role Preset' %>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-user-tag"></i></span>
-                                        <select class="form-select" name="main_roll_id_update" id="main_roll_id_update">
-                                            <option value="">Keep Current Preset</option>
-                                            <% if (typeof rolldata !== 'undefined' && rolldata && rolldata.length > 0) { %>
-                                                <% rolldata.forEach(function(r){ %>
-                                                    <option value="<%= r.id %>"><%= r.roll %> (<%= r.rollType || 'store' %>)</option>
-                                                <% }) %>
-                                            <% } %>
-                                        </select>
-                                    </div>
-                                    <div class="form-check mt-1">
-                                        <input class="form-check-input" type="checkbox" id="apply_role_preset" name="apply_role_preset" value="1">
-                                        <label class="form-check-label fs-11 text-muted" for="apply_role_preset">
-                                            <%= language.Reapply_Preset_Permissions || 'Reset custom permissions to selected preset defaults' %>
+                        <!-- Section 1 Card: Personal & Contact Details -->
+                        <div class="card border shadow-sm rounded-3 mb-3">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1">1</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-user text-primary me-1"></i>Personal &amp; Contact Details
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="row g-3">
+                                    <!-- Full Name -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="name_update">
+                                            <%= language.Staff_Name || 'Full Name' %> <span class="text-danger">*</span>
                                         </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
+                                            <input type="text" class="form-control" name="name_update" id="name_update"
+                                                placeholder="Enter Full Name" maxlength="120" required>
+                                        </div>
+                                        <div id="err_name_update" class="invalid-feedback d-none mt-1">Full name is required.</div>
+                                    </div>
+
+                                    <!-- Phone Number -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="number_update">
+                                            <%= language.Phone_Number || 'Phone Number' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-phone"></i></span>
+                                            <input type="tel" class="form-control" name="number_update" id="number_update"
+                                                placeholder="Enter Phone Number" inputmode="tel" maxlength="30" autocomplete="off" required>
+                                        </div>
+                                        <div id="err_number_update" class="small mt-1 d-none" aria-live="polite"></div>
+                                    </div>
+
+                                    <!-- Email Address -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="email_update">
+                                            <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-envelope"></i></span>
+                                            <input type="email" class="form-control" name="email_update" id="email_update"
+                                                placeholder="e.g. staff@icleaners.com" maxlength="150" required>
+                                        </div>
+                                        <div id="err_email_update" class="invalid-feedback d-none mt-1">Please enter a valid email address.</div>
+                                    </div>
+
+                                    <!-- Zip Code -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="zipcode_update">
+                                            <%= language.Zip_Code || 'Zip Code' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-map-pin"></i></span>
+                                            <input type="text" class="form-control" name="zipcode_update" id="zipcode_update"
+                                                placeholder="e.g. 11010" maxlength="20" autocomplete="postal-code" required>
+                                        </div>
+                                        <div id="err_zipcode_update" class="invalid-feedback d-none mt-1">Zip code is required.</div>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
 
-                                <input type="hidden" name="roll_list_update" id="roll_list_update" value="">
-
-                                <!-- Active Status Card -->
-                                <div class="col-12">
-                                    <div class="p-3 bg-light-subtle rounded-3 border d-flex justify-content-between align-items-center">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <i class="fa fa-shield-alt text-primary fs-5"></i>
-                                            <div>
-                                                <div class="fw-bold text-dark fs-13"><%= language.Is_Active || 'Active Authorization' %></div>
-                                                <small class="text-muted fs-11">Allow this staff member to log in and access system functions</small>
-                                            </div>
+                        <!-- Section 2 Card: Store & Role Assignment -->
+                        <div class="card border shadow-sm rounded-3 mb-3">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-info-subtle text-info rounded-pill px-2 py-1">2</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-store text-info me-1"></i>Store &amp; Role Assignment
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="row g-3">
+                                    <!-- Assigned Store -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="store_update">
+                                            <%= language.Store || language.Shop_Name || 'Assigned Store' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-store"></i></span>
+                                            <select class="form-select" name="store_update" id="store_update" required>
+                                                <option value="" disabled selected>Select Assigned Store</option>
+                                                <% if (typeof storeList !== 'undefined' && storeList.length > 0) { %>
+                                                    <% storeList.forEach(function(s){ %>
+                                                        <option value="<%= s.id %>"><%= s.name %></option>
+                                                    <% }) %>
+                                                <% } %>
+                                            </select>
                                         </div>
-                                        <div class="form-check form-switch m-0 fs-5">
-                                            <input class="form-check-input" type="checkbox" role="switch" id="active_update"
-                                                name="active_update" value="1">
+                                        <div id="err_store_update" class="invalid-feedback d-none mt-1">Please select an assigned store.</div>
+                                    </div>
+
+                                    <!-- Role Preset -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="main_roll_id_update">
+                                            <%= language.Role_Preset || 'Role' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user-tag"></i></span>
+                                            <select class="form-select" name="main_roll_id_update" id="main_roll_id_update">
+                                                <option value="">Keep Current Role</option>
+                                                <% if (typeof rolldata !== 'undefined' && rolldata && rolldata.length > 0) { %>
+                                                    <% rolldata.filter(function(r){ const rn = String((r && r.roll) || '').trim().toLowerCase(); return rn !== 'route dispatcher' && rn !== 'route driver'; }).forEach(function(r){ %>
+                                                        <option value="<%= r.id %>"><%= r.roll %> (<%= r.rollType || 'store' %>)</option>
+                                                    <% }) %>
+                                                <% } %>
+                                            </select>
+                                        </div>
+                                        <div class="form-check mt-2">
+                                            <input class="form-check-input" type="checkbox" id="apply_role_preset" name="apply_role_preset" value="1">
+                                            <label class="form-check-label fs-11 text-muted" for="apply_role_preset">
+                                                <%= language.Reapply_Preset_Permissions || 'Reset custom permissions to selected role defaults' %>
+                                            </label>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="modal-footer py-3 px-4 border-top bg-light-subtle d-flex justify-content-between align-items-center">
-                            <small class="text-muted"><i class="fa fa-info-circle me-1"></i> Required fields are marked with <span class="text-danger">*</span></small>
-                            <div class="d-flex align-items-center gap-2">
-                                <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-semibold" data-bs-dismiss="modal">
-                                    <i class="fa fa-times me-1"></i><%= language.Cancel || 'Cancel' %>
-                                </button>
-                                <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2">
-                                    <i class="fa fa-save"></i><%= language.Save || 'Save Changes' %>
-                                </button>
+                        <!-- Section 3 Card: Login Credentials -->
+                        <div class="card border shadow-sm rounded-3 mb-3">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-warning-subtle text-warning rounded-pill px-2 py-1">3</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-key text-warning me-1"></i>Login Credentials
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="row g-3">
+                                    <!-- Username (Immutable) -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="username_update">
+                                            <%= language.Username || 'Login Username' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user-tag"></i></span>
+                                            <input type="text" class="form-control bg-light-subtle" name="username_update" id="username_update"
+                                                readonly tabindex="-1" autocomplete="off">
+                                            <span class="input-group-text bg-light-subtle text-muted" title="Login username cannot be changed"><i class="fa fa-lock"></i></span>
+                                        </div>
+                                        <small class="text-muted fs-11 d-block mt-1">Login username is locked and cannot be changed.</small>
+                                    </div>
+
+                                    <!-- Password (Changeable) -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="password_update">
+                                            <%= language.Password || 'New Password' %> <span class="text-muted fw-normal fs-11">(Optional)</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                            <input type="password" class="form-control" name="password_update" id="password_update"
+                                                placeholder="Leave blank to keep current password" minlength="6" autocomplete="new-password">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleStaffPassword('password_update', this)" title="Toggle password visibility">
+                                                <i class="fa fa-eye"></i>
+                                            </button>
+                                        </div>
+                                        <div id="err_password_update" class="invalid-feedback d-none mt-1">New password must be at least 6 characters.</div>
+                                        <small class="text-muted fs-11 d-block mt-1">Enter at least 6 characters to change password.</small>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    </form>
-                </div>
+
+                        <!-- Section 4 Card: Is Active -->
+                        <div class="card border shadow-sm rounded-3 mb-0">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1">4</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-shield-alt text-success me-1"></i>Account Status
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="d-flex align-items-center justify-content-between gap-3">
+                                    <div>
+                                        <div class="fw-bold text-dark fs-13"><%= language.Is_Active || 'Is Active' %></div>
+                                        <small class="text-muted fs-11">Allow this staff member to log in and access system functions</small>
+                                    </div>
+                                    <div class="form-check form-switch m-0 fs-5 flex-shrink-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="active_update"
+                                            name="active_update" value="1">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer py-3 px-4 border-top bg-light-subtle d-flex justify-content-between align-items-center flex-shrink-0 sticky-bottom">
+                        <small class="text-muted"><i class="fa fa-info-circle me-1"></i> Required fields are marked with <span class="text-danger">*</span></small>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-semibold" data-bs-dismiss="modal">
+                                <i class="fa fa-times me-1"></i><%= language.Cancel || 'Cancel' %>
+                            </button>
+                            <button type="submit" id="btnSubmitEditStaff" class="btn btn-primary px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+                                <i class="fa fa-save"></i><%= language.Save || 'Save Changes' %>
+                            </button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </div>
 
         <!-- Modal add -->
         <div class="modal fade" id="staff_add" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
-                <div class="modal-content border-0 shadow rounded-3">
-                    <div class="modal-header py-3 px-4 border-bottom bg-light-subtle d-flex align-items-center justify-content-between">
+                <form action="/tool/addstaff" id="add_staff_form" method="post" class="modal-content border-0 shadow rounded-3" novalidate>
+                    <div class="modal-header py-3 px-4 border-bottom bg-light-subtle d-flex align-items-center justify-content-between flex-shrink-0">
                         <div class="d-flex align-items-center gap-2">
                             <div class="p-2 bg-primary-subtle text-primary rounded-3 d-inline-flex align-items-center justify-content-center">
                                 <i class="fa fa-user-plus fs-5"></i>
@@ -277,150 +334,212 @@
                                 <h5 class="modal-title fw-bold text-dark mb-0">
                                     <%= language.Add_New_Staff || 'Add New Staff Member' %>
                                 </h5>
-                                <small class="text-muted fs-12">Create a new employee profile and assign branch access</small>
+                                <small class="text-muted fs-12">Create a new employee profile with phone-based login credentials</small>
                             </div>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <form action="/tool/addstaff" method="post" class="need-validation" novalidate>
-                        <div class="modal-body p-4">
-                            <div class="row g-3">
-                                <!-- Staff Name -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="name">
-                                        <%= language.Staff_Name || 'Staff Full Name' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-user"></i></span>
-                                        <input type="text" class="form-control" name="name" id="name"
-                                            placeholder="Enter Staff Name" required>
-                                    </div>
-                                    <div class="invalid-feedback">Staff name is required.</div>
-                                </div>
 
-                                <!-- Phone Number -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="number">
-                                        <%= language.Phone_Number || 'Contact Phone Number' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-phone"></i></span>
-                                        <input type="tel" class="form-control" name="number" id="number"
-                                            placeholder="Enter Phone Number" required>
+                    <div class="modal-body p-4 overflow-auto">
+                        <!-- Section 1 Card: Personal & Contact Details -->
+                        <div class="card border shadow-sm rounded-3 mb-3">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1">1</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-user text-primary me-1"></i>Personal &amp; Contact Details
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="row g-3">
+                                    <!-- Full Name -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="name">
+                                            <%= language.Staff_Name || 'Full Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
+                                            <input type="text" class="form-control" name="name" id="name"
+                                                placeholder="Enter Full Name" maxlength="120" required>
+                                        </div>
+                                        <div id="err_name_add" class="invalid-feedback d-none mt-1">Full name is required.</div>
                                     </div>
-                                    <div class="invalid-feedback">Valid phone number is required.</div>
-                                </div>
 
-                                <!-- Email Address -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="email">
-                                        <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-envelope"></i></span>
-                                        <input type="email" class="form-control" name="email" id="email"
-                                            placeholder="e.g. staff@icleaners.com" required>
+                                    <!-- Phone Number -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="number">
+                                            <%= language.Phone_Number || 'Phone Number' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-phone"></i></span>
+                                            <input type="tel" class="form-control" name="number" id="number"
+                                                placeholder="Enter Phone Number" inputmode="tel" maxlength="30" autocomplete="off" required>
+                                        </div>
+                                        <div id="err_number_add" class="small mt-1 d-none" aria-live="polite"></div>
                                     </div>
-                                    <div class="invalid-feedback">Valid email is required.</div>
-                                </div>
 
-                                <!-- Username -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="username">
-                                        <%= language.Username || 'Login Username' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-user-tag"></i></span>
-                                        <input type="text" class="form-control" name="username" id="username"
-                                            placeholder="Enter User Name" required autocomplete="off">
+                                    <!-- Email Address -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="email">
+                                            <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-envelope"></i></span>
+                                            <input type="email" class="form-control" name="email" id="email"
+                                                placeholder="e.g. staff@icleaners.com" maxlength="150" required>
+                                        </div>
+                                        <div id="err_email_add" class="invalid-feedback d-none mt-1">Please enter a valid email address.</div>
                                     </div>
-                                    <div class="invalid-feedback">Username is required.</div>
-                                </div>
 
-                                <!-- Password -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="password">
-                                        <%= language.Password || 'Login Password' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-lock"></i></span>
-                                        <input type="password" class="form-control" name="password" id="password"
-                                            placeholder="Enter Password" required autocomplete="new-password">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleStaffPassword('password', this)" title="Toggle password visibility">
-                                            <i class="fa fa-eye"></i>
-                                        </button>
+                                    <!-- Zip Code -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="zipcode">
+                                            <%= language.Zip_Code || 'Zip Code' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-map-pin"></i></span>
+                                            <input type="text" class="form-control" name="zipcode" id="zipcode"
+                                                placeholder="e.g. 11010" maxlength="20" autocomplete="postal-code" required>
+                                        </div>
+                                        <div id="err_zipcode_add" class="invalid-feedback d-none mt-1">Zip code is required.</div>
                                     </div>
-                                    <div class="invalid-feedback">Password is required.</div>
                                 </div>
+                            </div>
+                        </div>
 
-                                <!-- Assigned Store -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="store_id">
-                                        <%= language.Store || language.Shop_Name || 'Assigned Store' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-store"></i></span>
-                                        <select class="form-select" name="store_id" id="store_id" required>
-                                            <option value="" disabled selected>Select Assigned Store</option>
-                                            <% if (typeof storeList !== 'undefined' && storeList.length > 0) { %>
-                                                <% storeList.forEach(function(s){ %>
-                                                    <option value="<%= s.id %>"><%= s.name %></option>
-                                                <% }) %>
-                                            <% } %>
-                                        </select>
+                        <!-- Section 2 Card: Store & Role Assignment -->
+                        <div class="card border shadow-sm rounded-3 mb-3">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-info-subtle text-info rounded-pill px-2 py-1">2</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-store text-info me-1"></i>Store &amp; Role Assignment
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="row g-3">
+                                    <!-- Assigned Store -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="store_id">
+                                            <%= language.Store || language.Shop_Name || 'Assigned Store' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-store"></i></span>
+                                            <select class="form-select" name="store_id" id="store_id" required>
+                                                <option value="" disabled <%= (typeof storeList === 'undefined' || storeList.length !== 1) ? 'selected' : '' %>>Select Assigned Store</option>
+                                                <% if (typeof storeList !== 'undefined' && storeList.length > 0) { %>
+                                                    <% storeList.forEach(function(s){ %>
+                                                        <option value="<%= s.id %>" <%= storeList.length === 1 ? 'selected' : '' %>><%= s.name %></option>
+                                                    <% }) %>
+                                                <% } %>
+                                            </select>
+                                        </div>
+                                        <div id="err_store_add" class="invalid-feedback d-none mt-1">Please select an assigned store.</div>
                                     </div>
-                                    <div class="invalid-feedback">Please select an assigned store.</div>
-                                </div>
 
-                                <!-- Role Preset -->
-                                <div class="col-12 col-md-6">
-                                    <label class="form-label fw-semibold" for="roll_list">
-                                        <%= language.Role_Preset || 'Role Preset' %> <span class="text-danger">*</span>
-                                    </label>
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light text-muted"><i class="fa fa-user-tag"></i></span>
-                                        <select class="form-select" name="roll_list" id="roll_list" required>
-                                            <% if (typeof rolldata !== 'undefined' && rolldata && rolldata.length > 0) { %>
-                                                <% rolldata.forEach(function(r, idx){ %>
+                                    <!-- Role Preset -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="roll_list">
+                                            <%= language.Role_Preset || 'Role' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user-tag"></i></span>
+                                            <select class="form-select" name="roll_list" id="roll_list" required>
+                                                <% const staffSelectableRoles = (typeof rolldata !== 'undefined' && Array.isArray(rolldata)) ? rolldata.filter(function(r){ const rn = String((r && r.roll) || '').trim().toLowerCase(); return rn !== 'route dispatcher' && rn !== 'route driver'; }) : []; %>
+                                                <option value="" disabled <%= staffSelectableRoles.length === 0 ? 'selected' : '' %>>Select Role</option>
+                                                <% staffSelectableRoles.forEach(function(r, idx){ %>
                                                     <option value="<%= r.id %>" <%= idx === 0 ? 'selected' : '' %>><%= r.roll %> (<%= r.rollType || 'store' %>)</option>
                                                 <% }) %>
-                                            <% } %>
-                                        </select>
-                                    </div>
-                                    <div class="invalid-feedback">Please select a role preset.</div>
-                                </div>
-
-                                <!-- Active Status Card -->
-                                <div class="col-12">
-                                    <div class="p-3 bg-light-subtle rounded-3 border d-flex justify-content-between align-items-center">
-                                        <div class="d-flex align-items-center gap-2">
-                                            <i class="fa fa-shield-alt text-success fs-5"></i>
-                                            <div>
-                                                <div class="fw-bold text-dark fs-13"><%= language.Is_Active || 'Active Authorization' %></div>
-                                                <small class="text-muted fs-11">Authorize this staff member immediately upon creation</small>
-                                            </div>
+                                            </select>
                                         </div>
-                                        <div class="form-check form-switch m-0 fs-5">
-                                            <input class="form-check-input" type="checkbox" role="switch" id="active" name="active" value="1" checked>
-                                        </div>
+                                        <div id="err_role_add" class="invalid-feedback d-none mt-1">Please select a role.</div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="modal-footer py-3 px-4 border-top bg-light-subtle d-flex justify-content-between align-items-center">
-                            <small class="text-muted"><i class="fa fa-info-circle me-1"></i> Required fields are marked with <span class="text-danger">*</span></small>
-                            <div class="d-flex align-items-center gap-2">
-                                <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-semibold" data-bs-dismiss="modal">
-                                    <i class="fa fa-times me-1"></i><%= language.Cancel || 'Cancel' %>
-                                </button>
-                                <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2">
-                                    <i class="fa fa-save"></i><%= language.Save || 'Create Staff' %>
-                                </button>
+                        <!-- Section 3 Card: Login Credentials -->
+                        <div class="card border shadow-sm rounded-3 mb-3">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-warning-subtle text-warning rounded-pill px-2 py-1">3</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-key text-warning me-1"></i>Login Credentials
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="row g-3">
+                                    <!-- Username (Auto-filled from phone & locked) -->
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold" for="username">
+                                            <%= language.Username || 'Login Username' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user-tag"></i></span>
+                                            <input type="text" class="form-control bg-light-subtle" name="username" id="username"
+                                                placeholder="Auto-filled from phone number" readonly tabindex="-1" autocomplete="off" required>
+                                            <span class="input-group-text bg-light-subtle text-muted" title="Username matches phone number and cannot be changed"><i class="fa fa-lock"></i></span>
+                                        </div>
+                                        <div id="err_username_add" class="invalid-feedback d-none mt-1">Enter a valid phone number to generate username.</div>
+                                        <small class="text-muted fs-11 d-block mt-1">Automatically set from phone number (not changeable).</small>
+                                    </div>
+
+                                    <!-- Password (Auto-filled from phone & changeable) -->
+                                    <div class="col-12 col-md-6">
+                                        <div class="d-flex align-items-center justify-content-between">
+                                            <label class="form-label fw-semibold" for="password">
+                                                <%= language.Password || 'Login Password' %> <span class="text-danger">*</span>
+                                            </label>
+                                            <button type="button" class="btn btn-link btn-sm p-0 fs-11 text-decoration-none d-none" id="btnResetAddStaffPwdToPhone">
+                                                <i class="fa fa-undo me-1"></i>Use Phone #
+                                            </button>
+                                        </div>
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
+                                            <input type="password" class="form-control" name="password" id="password"
+                                                placeholder="Auto-filled from phone (editable)" minlength="6" required autocomplete="new-password">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleStaffPassword('password', this)" title="Toggle password visibility">
+                                                <i class="fa fa-eye"></i>
+                                            </button>
+                                        </div>
+                                        <div id="err_password_add" class="invalid-feedback d-none mt-1">Password must be at least 6 characters.</div>
+                                        <small class="text-muted fs-11 d-block mt-1">Defaults to phone number; you may customize it (min 6 characters).</small>
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    </form>
-                </div>
+
+                        <!-- Section 4 Card: Is Active -->
+                        <div class="card border shadow-sm rounded-3 mb-0">
+                            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex align-items-center gap-2">
+                                <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1">4</span>
+                                <h6 class="fw-bold mb-0 text-dark">
+                                    <i class="fa fa-shield-alt text-success me-1"></i>Account Status
+                                </h6>
+                            </div>
+                            <div class="card-body p-3">
+                                <div class="d-flex align-items-center justify-content-between gap-3">
+                                    <div>
+                                        <div class="fw-bold text-dark fs-13"><%= language.Is_Active || 'Is Active' %></div>
+                                        <small class="text-muted fs-11">Authorize this staff member immediately upon creation</small>
+                                    </div>
+                                    <div class="form-check form-switch m-0 fs-5 flex-shrink-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="active" name="active" value="1" checked>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer py-3 px-4 border-top bg-light-subtle d-flex justify-content-between align-items-center flex-shrink-0 sticky-bottom">
+                        <small class="text-muted"><i class="fa fa-info-circle me-1"></i> Required fields are marked with <span class="text-danger">*</span></small>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-secondary px-3 py-2 fw-semibold" data-bs-dismiss="modal">
+                                <i class="fa fa-times me-1"></i><%= language.Cancel || 'Cancel' %>
+                            </button>
+                            <button type="submit" id="btnSubmitAddStaff" class="btn btn-primary px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+                                <i class="fa fa-save"></i><%= language.Save || 'Create Staff' %>
+                            </button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </div>
 
@@ -2476,8 +2595,12 @@
                         },
                         {
                             data: 'store',
-                            render: function(data) {
-                                return `<span class="badge bg-light text-dark px-2 py-1">${escapeHtml(data || 'Not Assigned')}</span>`;
+                            render: function(data, type, row) {
+                                const storeBadge = `<span class="badge bg-secondary-subtle border px-2 py-1"><i class="fa fa-store me-1 text-primary"></i>${escapeHtml(data || 'Not Assigned')}</span>`;
+                                const zipHtml = row.zipcode
+                                    ? `<div class="text-xs text-muted mt-1"><i class="fa fa-map-pin text-danger me-1"></i>ZIP: <span class="fw-semibold">${escapeHtml(row.zipcode)}</span></div>`
+                                    : '';
+                                return `<div>${storeBadge}${zipHtml}</div>`;
                             }
                         },
                         {
@@ -2501,7 +2624,7 @@
                                 if (row.canEdit) {
                                     html += `<a href="#" class="btn-dt-action btn-edit btn-staff-edit" data-bs-toggle="modal" data-bs-target="#staff_update"
                                                 data-id="${row.id}" data-name="${escapeHtml(row.name)}" data-number="${escapeHtml(row.number)}"
-                                                data-roll_id="${row.roll_id}" data-main_roll_id="${row.main_roll_id || ''}" data-email="${escapeHtml(row.email)}" data-username="${escapeHtml(row.username)}"
+                                                data-roll_id="${row.roll_id}" data-main_roll_id="${row.main_roll_id || ''}" data-email="${escapeHtml(row.email)}" data-zipcode="${escapeHtml(row.zipcode || '')}" data-username="${escapeHtml(row.username)}"
                                                 data-password="${escapeHtml(row.password)}" data-store-id="${row.store_ID}" data-approved="${row.approved}"
                                                 title="<%= language.Edit || 'Edit' %>"><i class="fas fa-pencil-alt"></i></a>`;
                                 }
@@ -2537,18 +2660,389 @@
                 });
             });
 
+            // ==========================================
+            // STAFF MODAL VALIDATION & REMOTE PHONE CHECK
+            // ==========================================
+            const STAFF_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            let addPasswordManuallyEdited = false;
+            const staffPhoneState = {
+                add: { timer: null, seq: 0, checkedValue: '', valid: null, message: '' },
+                edit: { timer: null, seq: 0, checkedValue: '', valid: null, message: '' }
+            };
+
+            function normalizeStaffPhoneDigits(val) {
+                return String(val || '').replace(/\D/g, '');
+            }
+
+            function setStaffFieldError($input, $errEl, message) {
+                if (message) {
+                    $input.removeClass('is-valid').addClass('is-invalid');
+                    $errEl.text(message).removeClass('d-none').addClass('d-block');
+                    return false;
+                }
+                $input.removeClass('is-invalid');
+                $errEl.text('').addClass('d-none').removeClass('d-block');
+                return true;
+            }
+
+            function setStaffPhoneFeedback(mode, state, message) {
+                const $input = mode === 'add' ? $('#number') : $('#number_update');
+                const $el = mode === 'add' ? $('#err_number_add') : $('#err_number_update');
+                $input.removeClass('is-valid is-invalid');
+                $el.removeClass('d-none d-block text-danger text-success text-muted');
+
+                if (state === 'clear') {
+                    $el.addClass('d-none').text('');
+                    return;
+                }
+                if (state === 'checking') {
+                    $el.addClass('d-block text-muted').html('<span class="spinner-border spinner-border-sm me-1"></span>Checking phone number...');
+                    return;
+                }
+                if (state === 'valid') {
+                    $input.addClass('is-valid');
+                    $el.addClass('d-block text-success').html('<i class="fa fa-check-circle me-1"></i>' + escapeHtml(message || 'Phone number is available.'));
+                    return;
+                }
+                $input.addClass('is-invalid');
+                $el.addClass('d-block text-danger').html('<i class="fa fa-exclamation-circle me-1"></i>' + escapeHtml(message || 'Phone number is invalid or already exists.'));
+            }
+
+            function checkStaffPhoneRemote(mode) {
+                return new Promise(function (resolve) {
+                    const st = staffPhoneState[mode];
+                    const $input = mode === 'add' ? $('#number') : $('#number_update');
+                    const rawVal = String($input.val() || '').trim();
+                    const digits = normalizeStaffPhoneDigits(rawVal);
+
+                    if (!rawVal || !digits) {
+                        st.checkedValue = rawVal;
+                        st.valid = false;
+                        st.message = 'Phone number is required.';
+                        setStaffPhoneFeedback(mode, 'invalid', st.message);
+                        return resolve(false);
+                    }
+                    if (digits.length < 7) {
+                        st.checkedValue = rawVal;
+                        st.valid = false;
+                        st.message = 'Please enter a valid phone number (at least 7 digits).';
+                        setStaffPhoneFeedback(mode, 'invalid', st.message);
+                        return resolve(false);
+                    }
+
+                    const seq = ++st.seq;
+                    st.valid = null;
+                    setStaffPhoneFeedback(mode, 'checking', '');
+
+                    const params = { number: rawVal, mode: mode };
+                    if (mode === 'edit') {
+                        const excludeId = String($('#edit_staff_id').val() || '').trim();
+                        if (excludeId) params.exclude_id = excludeId;
+                    }
+
+                    $.ajax({
+                        url: '/tool/staff/check-phone',
+                        type: 'GET',
+                        data: params,
+                        success: function (res) {
+                            if (seq !== st.seq) return resolve(false);
+                            st.checkedValue = rawVal;
+                            if (res && res.success && res.available) {
+                                st.valid = true;
+                                st.message = '';
+                                setStaffPhoneFeedback(mode, 'valid', res.message || 'Phone number is available.');
+                                return resolve(true);
+                            }
+                            const errMsg = (res && res.message) || 'Phone number already exists.';
+                            st.valid = false;
+                            st.message = errMsg;
+                            setStaffPhoneFeedback(mode, 'invalid', errMsg);
+                            return resolve(false);
+                        },
+                        error: function () {
+                            if (seq !== st.seq) return resolve(false);
+                            st.checkedValue = '';
+                            st.valid = false;
+                            st.message = 'Unable to verify phone number right now. Please try again.';
+                            setStaffPhoneFeedback(mode, 'invalid', st.message);
+                            return resolve(false);
+                        }
+                    });
+                });
+            }
+
+            function syncAddCredentialsFromPhone() {
+                const digits = normalizeStaffPhoneDigits($('#number').val());
+                $('#username').val(digits);
+                if (digits.length >= 7) {
+                    setStaffFieldError($('#username'), $('#err_username_add'), '');
+                }
+                if (!addPasswordManuallyEdited) {
+                    $('#password').val(digits);
+                    if (digits.length >= 6) {
+                        setStaffFieldError($('#password'), $('#err_password_add'), '');
+                    }
+                }
+            }
+
+            function validateAddStaffFieldsSync() {
+                let firstInvalid = null;
+                const track = function ($el, ok) {
+                    if (!ok && !firstInvalid) firstInvalid = $el;
+                };
+
+                const nameVal = String($('#name').val() || '').trim();
+                track($('#name'), setStaffFieldError($('#name'), $('#err_name_add'), nameVal ? '' : 'Full name is required.'));
+
+                const emailVal = String($('#email').val() || '').trim();
+                const emailErr = !emailVal
+                    ? 'Email address is required.'
+                    : (!STAFF_EMAIL_REGEX.test(emailVal) ? 'Please enter a valid email address.' : '');
+                track($('#email'), setStaffFieldError($('#email'), $('#err_email_add'), emailErr));
+
+                const zipVal = String($('#zipcode').val() || '').trim();
+                track($('#zipcode'), setStaffFieldError($('#zipcode'), $('#err_zipcode_add'), zipVal ? '' : 'Zip code is required.'));
+
+                const storeVal = String($('#store_id').val() || '').trim();
+                track($('#store_id'), setStaffFieldError($('#store_id'), $('#err_store_add'), storeVal ? '' : 'Please select an assigned store.'));
+
+                const roleVal = String($('#roll_list').val() || '').trim();
+                track($('#roll_list'), setStaffFieldError($('#roll_list'), $('#err_role_add'), roleVal ? '' : 'Please select a role.'));
+
+                const phoneDigits = normalizeStaffPhoneDigits($('#number').val());
+                const userVal = String($('#username').val() || '').trim();
+                const userErr = (!userVal || phoneDigits.length < 7) ? 'Enter a valid phone number to generate username.' : '';
+                track($('#username'), setStaffFieldError($('#username'), $('#err_username_add'), userErr));
+
+                const pwdVal = String($('#password').val() || '');
+                const pwdErr = !pwdVal
+                    ? 'Login password is required.'
+                    : (pwdVal.length < 6 ? 'Password must be at least 6 characters.' : '');
+                track($('#password'), setStaffFieldError($('#password'), $('#err_password_add'), pwdErr));
+
+                return { valid: !firstInvalid, firstInvalid: firstInvalid };
+            }
+
+            function validateEditStaffFieldsSync() {
+                let firstInvalid = null;
+                const track = function ($el, ok) {
+                    if (!ok && !firstInvalid) firstInvalid = $el;
+                };
+
+                const nameVal = String($('#name_update').val() || '').trim();
+                track($('#name_update'), setStaffFieldError($('#name_update'), $('#err_name_update'), nameVal ? '' : 'Full name is required.'));
+
+                const emailVal = String($('#email_update').val() || '').trim();
+                const emailErr = !emailVal
+                    ? 'Email address is required.'
+                    : (!STAFF_EMAIL_REGEX.test(emailVal) ? 'Please enter a valid email address.' : '');
+                track($('#email_update'), setStaffFieldError($('#email_update'), $('#err_email_update'), emailErr));
+
+                const zipVal = String($('#zipcode_update').val() || '').trim();
+                track($('#zipcode_update'), setStaffFieldError($('#zipcode_update'), $('#err_zipcode_update'), zipVal ? '' : 'Zip code is required.'));
+
+                const storeVal = String($('#store_update').val() || '').trim();
+                track($('#store_update'), setStaffFieldError($('#store_update'), $('#err_store_update'), storeVal ? '' : 'Please select an assigned store.'));
+
+                const pwdVal = String($('#password_update').val() || '');
+                const pwdErr = (pwdVal.length > 0 && pwdVal.length < 6) ? 'New password must be at least 6 characters.' : '';
+                track($('#password_update'), setStaffFieldError($('#password_update'), $('#err_password_update'), pwdErr));
+
+                return { valid: !firstInvalid, firstInvalid: firstInvalid };
+            }
+
+            function resetAddStaffModalValidation() {
+                addPasswordManuallyEdited = false;
+                clearTimeout(staffPhoneState.add.timer);
+                staffPhoneState.add.seq++;
+                staffPhoneState.add.checkedValue = '';
+                staffPhoneState.add.valid = null;
+                staffPhoneState.add.message = '';
+
+                const formEl = document.getElementById('add_staff_form');
+                if (formEl) formEl.reset();
+                $('#username').val('');
+                $('#password').val('').attr('type', 'password');
+                $('#btnResetAddStaffPwdToPhone').addClass('d-none');
+                $('#active').prop('checked', true);
+
+                ['#name', '#email', '#zipcode', '#store_id', '#roll_list', '#username', '#password'].forEach(function (sel) {
+                    $(sel).removeClass('is-invalid is-valid');
+                });
+                ['#err_name_add', '#err_email_add', '#err_zipcode_add', '#err_store_add', '#err_role_add', '#err_username_add', '#err_password_add'].forEach(function (sel) {
+                    $(sel).addClass('d-none').removeClass('d-block');
+                });
+                setStaffPhoneFeedback('add', 'clear', '');
+                $('#btnSubmitAddStaff').prop('disabled', false);
+            }
+
+            function resetEditStaffModalValidation() {
+                clearTimeout(staffPhoneState.edit.timer);
+                staffPhoneState.edit.seq++;
+                staffPhoneState.edit.checkedValue = '';
+                staffPhoneState.edit.valid = null;
+                staffPhoneState.edit.message = '';
+
+                ['#name_update', '#number_update', '#email_update', '#zipcode_update', '#store_update', '#password_update'].forEach(function (sel) {
+                    $(sel).removeClass('is-invalid is-valid');
+                });
+                ['#err_name_update', '#err_email_update', '#err_zipcode_update', '#err_store_update', '#err_password_update'].forEach(function (sel) {
+                    $(sel).addClass('d-none').removeClass('d-block');
+                });
+                setStaffPhoneFeedback('edit', 'clear', '');
+                $('#btnSubmitEditStaff').prop('disabled', false);
+            }
+
+            // Reset Add Staff Modal on open
+            $('#staff_add').on('show.bs.modal', function () {
+                resetAddStaffModalValidation();
+            });
+
+            // Live auto-sync Username & Password from Phone Number + debounced remote phone check (Add Staff)
+            $('#number').on('input', function () {
+                syncAddCredentialsFromPhone();
+                staffPhoneState.add.valid = null;
+                clearTimeout(staffPhoneState.add.timer);
+                const val = String($(this).val() || '').trim();
+                if (!val) {
+                    setStaffPhoneFeedback('add', 'invalid', 'Phone number is required.');
+                    return;
+                }
+                staffPhoneState.add.timer = setTimeout(function () {
+                    checkStaffPhoneRemote('add');
+                }, 350);
+            });
+
+            $('#number').on('blur', function () {
+                syncAddCredentialsFromPhone();
+                clearTimeout(staffPhoneState.add.timer);
+                checkStaffPhoneRemote('add');
+            });
+
+            $('#password').on('input', function () {
+                addPasswordManuallyEdited = true;
+                const digits = normalizeStaffPhoneDigits($('#number').val());
+                if (digits && $(this).val() !== digits) {
+                    $('#btnResetAddStaffPwdToPhone').removeClass('d-none');
+                } else {
+                    $('#btnResetAddStaffPwdToPhone').addClass('d-none');
+                }
+                const pwdVal = String($(this).val() || '');
+                const pwdErr = !pwdVal ? 'Login password is required.' : (pwdVal.length < 6 ? 'Password must be at least 6 characters.' : '');
+                setStaffFieldError($(this), $('#err_password_add'), pwdErr);
+            });
+
+            $('#btnResetAddStaffPwdToPhone').on('click', function () {
+                addPasswordManuallyEdited = false;
+                syncAddCredentialsFromPhone();
+                $(this).addClass('d-none');
+            });
+
+            // Live field validation on Add Staff modal
+            $('#name').on('input blur', function () {
+                setStaffFieldError($(this), $('#err_name_add'), String($(this).val() || '').trim() ? '' : 'Full name is required.');
+            });
+            $('#email').on('input blur', function () {
+                const v = String($(this).val() || '').trim();
+                const err = !v ? 'Email address is required.' : (!STAFF_EMAIL_REGEX.test(v) ? 'Please enter a valid email address.' : '');
+                setStaffFieldError($(this), $('#err_email_add'), err);
+            });
+            $('#zipcode').on('input blur', function () {
+                setStaffFieldError($(this), $('#err_zipcode_add'), String($(this).val() || '').trim() ? '' : 'Zip code is required.');
+            });
+            $('#store_id').on('change blur', function () {
+                setStaffFieldError($(this), $('#err_store_add'), String($(this).val() || '').trim() ? '' : 'Please select an assigned store.');
+            });
+            $('#roll_list').on('change blur', function () {
+                setStaffFieldError($(this), $('#err_role_add'), String($(this).val() || '').trim() ? '' : 'Please select a role.');
+            });
+
+            // Live remote phone check & field validation (Edit Staff)
+            $('#number_update').on('input', function () {
+                staffPhoneState.edit.valid = null;
+                clearTimeout(staffPhoneState.edit.timer);
+                const val = String($(this).val() || '').trim();
+                if (!val) {
+                    setStaffPhoneFeedback('edit', 'invalid', 'Phone number is required.');
+                    return;
+                }
+                staffPhoneState.edit.timer = setTimeout(function () {
+                    checkStaffPhoneRemote('edit');
+                }, 350);
+            });
+
+            $('#number_update').on('blur', function () {
+                clearTimeout(staffPhoneState.edit.timer);
+                checkStaffPhoneRemote('edit');
+            });
+
+            $('#name_update').on('input blur', function () {
+                setStaffFieldError($(this), $('#err_name_update'), String($(this).val() || '').trim() ? '' : 'Full name is required.');
+            });
+            $('#email_update').on('input blur', function () {
+                const v = String($(this).val() || '').trim();
+                const err = !v ? 'Email address is required.' : (!STAFF_EMAIL_REGEX.test(v) ? 'Please enter a valid email address.' : '');
+                setStaffFieldError($(this), $('#err_email_update'), err);
+            });
+            $('#zipcode_update').on('input blur', function () {
+                setStaffFieldError($(this), $('#err_zipcode_update'), String($(this).val() || '').trim() ? '' : 'Zip code is required.');
+            });
+            $('#store_update').on('change blur', function () {
+                setStaffFieldError($(this), $('#err_store_update'), String($(this).val() || '').trim() ? '' : 'Please select an assigned store.');
+            });
+            $('#password_update').on('input blur', function () {
+                const v = String($(this).val() || '');
+                const err = (v.length > 0 && v.length < 6) ? 'New password must be at least 6 characters.' : '';
+                setStaffFieldError($(this), $('#err_password_update'), err);
+            });
+
+            // Fail-closed Add Staff Submit
+            let isSubmittingAddStaff = false;
+            $('#add_staff_form').on('submit', function (e) {
+                if (isSubmittingAddStaff) return true;
+                e.preventDefault();
+                syncAddCredentialsFromPhone();
+
+                const formEl = this;
+                const syncCheck = validateAddStaffFieldsSync();
+                const $btn = $('#btnSubmitAddStaff');
+                const currentRawPhone = String($('#number').val() || '').trim();
+
+                const phonePromise =
+                    (staffPhoneState.add.valid === true && staffPhoneState.add.checkedValue === currentRawPhone)
+                        ? Promise.resolve(true)
+                        : checkStaffPhoneRemote('add');
+
+                $btn.prop('disabled', true);
+                phonePromise.then(function (phoneOk) {
+                    if (!syncCheck.valid || !phoneOk) {
+                        $btn.prop('disabled', false);
+                        const $focusTarget = !phoneOk ? $('#number') : syncCheck.firstInvalid;
+                        if ($focusTarget && $focusTarget.length) $focusTarget.focus();
+                        return;
+                    }
+                    isSubmittingAddStaff = true;
+                    HTMLFormElement.prototype.submit.call(formEl);
+                }).catch(function () {
+                    $btn.prop('disabled', false);
+                });
+            });
+
             function populateStaffUpdateModal(button) {
-                const $btn = $(button);
-                const id = $btn.attr('data-id');
+                const $btn = $(button).closest('.btn-staff-edit, [data-bs-toggle="modal"], a, button');
+                const id = $btn.attr('data-id') || '';
                 const name = $btn.attr('data-name') || '';
                 const number = $btn.attr('data-number') || '';
                 const email = $btn.attr('data-email') || '';
+                const zipcode = $btn.attr('data-zipcode') || '';
                 const username = $btn.attr('data-username') || '';
                 const rollId = $btn.attr('data-roll_id') || '';
                 const mainRollId = $btn.attr('data-main_roll_id') || '';
                 const storeId = $btn.attr('data-store-id') || '';
                 const approved = $btn.attr('data-approved');
 
+                resetEditStaffModalValidation();
+                $('#edit_staff_id').val(id);
                 if (id) {
                     $('#update_staff_form').attr('action', '/tool/updatestaff/' + id);
                 }
@@ -2556,14 +3050,17 @@
                 $('#name_update').val(name);
                 $('#number_update').val(number);
                 $('#email_update').val(email);
+                $('#zipcode_update').val(zipcode);
                 $('#username_update').val(username);
-                $('#password_update').val('');
+                $('#password_update').val('').attr('type', 'password');
                 $('#roll_list_update').val(rollId);
                 $('#main_roll_id_update').val(mainRollId);
                 $('#apply_role_preset').prop('checked', false);
 
                 if (storeId) {
                     $('#store_update').val(storeId);
+                } else {
+                    $('#store_update').val('');
                 }
 
                 $('#active_update').prop('checked', String(approved) === '1');
@@ -2579,13 +3076,41 @@
                 }
             });
 
+            // Fail-closed Edit Staff Submit
+            let isSubmittingEditStaff = false;
             $('#update_staff_form').on('submit', function (e) {
+                if (isSubmittingEditStaff) return true;
+                e.preventDefault();
+
                 const action = $(this).attr('action');
                 if (!action || action === '' || action === '/tool/updatestaff/' || action.includes('undefined')) {
-                    e.preventDefault();
                     alert('Invalid destination: please re-open the edit dialog and try again.');
                     return false;
                 }
+
+                const formEl = this;
+                const syncCheck = validateEditStaffFieldsSync();
+                const $btn = $('#btnSubmitEditStaff');
+                const currentRawPhone = String($('#number_update').val() || '').trim();
+
+                const phonePromise =
+                    (staffPhoneState.edit.valid === true && staffPhoneState.edit.checkedValue === currentRawPhone)
+                        ? Promise.resolve(true)
+                        : checkStaffPhoneRemote('edit');
+
+                $btn.prop('disabled', true);
+                phonePromise.then(function (phoneOk) {
+                    if (!syncCheck.valid || !phoneOk) {
+                        $btn.prop('disabled', false);
+                        const $focusTarget = !phoneOk ? $('#number_update') : syncCheck.firstInvalid;
+                        if ($focusTarget && $focusTarget.length) $focusTarget.focus();
+                        return;
+                    }
+                    isSubmittingEditStaff = true;
+                    HTMLFormElement.prototype.submit.call(formEl);
+                }).catch(function () {
+                    $btn.prop('disabled', false);
+                });
             });
 
             $(document).on('click', '.btn-delete-staff', function () {
