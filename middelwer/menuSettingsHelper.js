@@ -591,10 +591,18 @@ const DEFAULT_SIDEBAR_SECTIONS = [
             permKey: "master_settings",
           },
           {
+            key: "default_service_items",
+            href: "/tool/default-services",
+            defaultLabel: "Default Service Items",
+            langKey: "Default_Service_Items",
+            defaultIcon: "",
+            permKey: "default_service_items",
+          },
+          {
             key: "modules_roles",
             href: "/tool/roll",
-            defaultLabel: "Modules",
-            langKey: "Module",
+            defaultLabel: "Default Roles",
+            langKey: "Default_Roles",
             defaultIcon: "",
             permKey: "modules_roles",
           },
@@ -604,6 +612,226 @@ const DEFAULT_SIDEBAR_SECTIONS = [
   },
   {
     key: "sec_account",
+    defaultLabel: "Account",
+    items: [
+      {
+        key: "profile",
+        type: "link",
+        href: "/profile",
+        defaultLabel: "Profile Management",
+        langKey: null,
+        defaultIcon: "fa fa-user-circle",
+        permKey: "always",
+      },
+      {
+        key: "logout",
+        type: "link",
+        href: "/logout",
+        defaultLabel: "Logout",
+        langKey: "Logout",
+        defaultIcon: "fa fa-sign-out-alt",
+        permKey: "always",
+      },
+    ],
+  },
+];
+
+/**
+ * Dedicated Super Admin Sidebar Registry (Multi-Branch Platform Mode).
+ * Shows ONLY platform-level Super Admin tools (stores, global catalog defaults,
+ * roles/modules, payouts, cross-store reports, global settings) and hides all
+ * single-store counter/dispatch/catalog clutter (accessible via "Login to Store").
+ */
+const SUPER_ADMIN_SIDEBAR_SECTIONS = [
+  {
+    key: "sec_sa_overview",
+    defaultLabel: "Platform Overview",
+    items: [
+      {
+        key: "dashboard",
+        type: "link",
+        href: "/index",
+        defaultLabel: "Dashboard",
+        langKey: "Dashboard",
+        defaultIcon: "fa fa-th-large",
+        permKey: "always",
+      },
+      {
+        key: "stores",
+        type: "link",
+        href: "/tool/storelist",
+        defaultLabel: "Stores",
+        langKey: null,
+        defaultIcon: "fa fa-store",
+        permKey: "stores",
+      },
+    ],
+  },
+  {
+    key: "sec_sa_finance",
+    defaultLabel: "Finance & Reports",
+    items: [
+      {
+        key: "reports",
+        type: "group",
+        defaultLabel: "Reports",
+        langKey: "Reports",
+        defaultIcon: "fa fa-chart-line",
+        permKey: "reports_group",
+        children: [
+          {
+            key: "report_daily",
+            href: "/report/daily",
+            defaultLabel: "Daily Reports",
+            langKey: "Daily_Reports",
+            defaultIcon: "",
+            permKey: "operational_reports",
+          },
+          {
+            key: "report_order",
+            href: "/report/order",
+            defaultLabel: "Order Reports",
+            langKey: "Order_Reports",
+            defaultIcon: "",
+            permKey: "operational_reports",
+          },
+          {
+            key: "report_sales",
+            href: "/report/sales",
+            defaultLabel: "Sales Reports",
+            langKey: "Sales_Reports",
+            defaultIcon: "",
+            permKey: "financial_reports",
+          },
+          {
+            key: "report_cash_audit",
+            href: "/report/cash-audit",
+            defaultLabel: "Cashier Audit & Reconciliation",
+            langKey: "Cashier_Audit_Report",
+            defaultIcon: "",
+            permKey: "financial_reports",
+          },
+          {
+            key: "report_profit_loss",
+            href: "/report/profit-loss",
+            defaultLabel: "Profit & Loss",
+            langKey: "Profit_Loss_Report",
+            defaultIcon: "",
+            permKey: "financial_reports",
+          },
+          {
+            key: "report_expense",
+            href: "/report/expence",
+            defaultLabel: "Expense Reports",
+            langKey: "Expence_Reports",
+            defaultIcon: "",
+            permKey: "financial_reports",
+          },
+          {
+            key: "report_tax",
+            href: "/report/tax",
+            defaultLabel: "Tax Reports",
+            langKey: "Tax_Reports",
+            defaultIcon: "",
+            permKey: "financial_reports",
+          },
+          {
+            key: "report_comm_logs",
+            href: "/report/communication-logs",
+            defaultLabel: "Communication Logs",
+            langKey: "Communication_Logs_Report",
+            defaultIcon: "",
+            permKey: "operational_reports",
+          },
+        ],
+      },
+      {
+        key: "payout",
+        type: "link",
+        href: "/account/payout",
+        defaultLabel: "Pay Out",
+        langKey: "Pay_Out",
+        defaultIcon: "fa fa-money-check-alt",
+        permKey: "payout",
+      },
+    ],
+  },
+  {
+    key: "sec_sa_catalog_access",
+    defaultLabel: "Global Catalog & Access",
+    items: [
+      {
+        key: "default_service_items",
+        type: "link",
+        href: "/tool/default-services",
+        defaultLabel: "Default Service Items",
+        langKey: "Default_Service_Items",
+        defaultIcon: "fa fa-tshirt",
+        permKey: "default_service_items",
+      },
+      {
+        key: "modules_roles",
+        type: "link",
+        href: "/tool/roll",
+        defaultLabel: "Default Roles",
+        langKey: "Default_Roles",
+        defaultIcon: "fa fa-user-shield",
+        permKey: "modules_roles",
+      },
+    ],
+  },
+  {
+    key: "sec_sa_settings",
+    defaultLabel: "System Settings",
+    items: [
+      {
+        key: "master_settings",
+        type: "link",
+        href: "/tool/setting",
+        defaultLabel: "Master Settings",
+        langKey: "Master_Settings",
+        defaultIcon: "fa fa-sliders-h",
+        permKey: "master_settings",
+      },
+      {
+        key: "menu_settings",
+        type: "link",
+        href: "/tool/menu-settings",
+        defaultLabel: "Menu Settings",
+        langKey: "Menu_Settings",
+        defaultIcon: "fa fa-bars",
+        permKey: "menu_settings",
+      },
+      {
+        key: "notifications",
+        type: "group",
+        defaultLabel: "Notifications",
+        langKey: "Notifications",
+        defaultIcon: "fa fa-bell",
+        permKey: "notifications_group",
+        children: [
+          {
+            key: "notification_settings",
+            href: "/tool/notificationsetting",
+            defaultLabel: "Notification Settings",
+            langKey: "Notification_Settings",
+            defaultIcon: "",
+            permKey: "notification_settings",
+          },
+          {
+            key: "notification_templates",
+            href: "/tool/notification-templates",
+            defaultLabel: "Notification Templates",
+            langKey: "Notification_Templates",
+            defaultIcon: "",
+            permKey: "notification_templates",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    key: "sec_sa_account",
     defaultLabel: "Account",
     items: [
       {
@@ -1030,6 +1258,13 @@ function buildPermissionMap(accessdata) {
   const showMasterSetting = Boolean(isMaster && has("master_setting"));
   const showRoll = Boolean(isMaster && has("rollaccess"));
   const showMenuSettings = Boolean(isMaster || showStoreSetting);
+  const isSuperAdmin = Boolean(
+    isMaster &&
+      Number(accessdata?.topbardata?.is_staff || 0) === 0 &&
+      (!accessdata?.topbardata?.store_ID ||
+        String(accessdata.topbardata.store_ID).trim() === "" ||
+        String(accessdata.topbardata.store_ID).trim() === "0")
+  );
 
   return {
     always: true,
@@ -1069,6 +1304,7 @@ function buildPermissionMap(accessdata) {
     printer_settings: showPrinterSetting,
     menu_settings: showMenuSettings,
     master_settings: showMasterSetting,
+    default_service_items: isSuperAdmin,
     modules_roles: showRoll,
   };
 }
@@ -1083,13 +1319,75 @@ function resolveDisplayLabel(customLabel, langKey, defaultLabel, language) {
   return defaultLabel;
 }
 
+function isSuperAdminMultiBranch(accessdata) {
+  if (!accessdata || !accessdata.topbardata) return false;
+  if (accessdata.impersonation && accessdata.impersonation.active) return false;
+  const isMaster = accessdata.logas === "master";
+  const isStaff = Number(accessdata.topbardata.is_staff || 0) !== 0;
+  const rawStoreId = String(accessdata.topbardata.store_ID || "").trim();
+  const hasStore = rawStoreId !== "" && rawStoreId !== "0";
+  return Boolean(isMaster && !isStaff && !hasStore && accessdata.mutibranch === true);
+}
+
 /**
  * Pure view-layer resolver for Admin / Store Manager / Staff sidebar rendering.
- * Combines store's saved layout (from accessdata.sidebar_menu_config), canonical routes/badges,
- * active language bundle, and logged-in user's exact role permissions.
+ * - Multi-branch Super Admin receives the clean platform-only SUPER_ADMIN_SIDEBAR_SECTIONS.
+ * - Store Managers, Staff, Single-Branch Master, and Impersonated Store sessions
+ *   receive the customizable store layout (accessdata.sidebar_menu_config).
  */
 function buildSidebarMenuForView(accessdata, language = {}) {
   const perms = buildPermissionMap(accessdata);
+
+  if (isSuperAdminMultiBranch(accessdata)) {
+    const visibleSections = [];
+    for (const sec of SUPER_ADMIN_SIDEBAR_SECTIONS) {
+      const visibleItems = [];
+      for (const item of sec.items || []) {
+        if (!perms[item.permKey]) continue;
+        const label = resolveDisplayLabel("", item.langKey, item.defaultLabel, language);
+        const icon = sanitizeIconClass(item.defaultIcon, item.defaultIcon, false);
+
+        if (item.type === "group") {
+          const visibleChildren = [];
+          for (const child of item.children || []) {
+            if (!perms[child.permKey]) continue;
+            visibleChildren.push({
+              key: child.key,
+              href: child.href,
+              label: resolveDisplayLabel("", child.langKey, child.defaultLabel, language),
+              icon: "",
+            });
+          }
+          if (visibleChildren.length === 0) continue;
+          visibleItems.push({
+            key: item.key,
+            type: "group",
+            label,
+            icon,
+            children: visibleChildren,
+          });
+        } else {
+          visibleItems.push({
+            key: item.key,
+            type: "link",
+            href: item.href,
+            label,
+            icon,
+            badge: null,
+          });
+        }
+      }
+      if (visibleItems.length > 0) {
+        visibleSections.push({
+          key: sec.key,
+          label: sec.defaultLabel,
+          items: visibleItems,
+        });
+      }
+    }
+    return visibleSections;
+  }
+
   const rawConfig =
     accessdata && accessdata.sidebar_menu_config
       ? accessdata.sidebar_menu_config
@@ -1170,6 +1468,8 @@ function buildSidebarMenuForView(accessdata, language = {}) {
 module.exports = {
   CURATED_MENU_ICONS,
   DEFAULT_SIDEBAR_SECTIONS,
+  SUPER_ADMIN_SIDEBAR_SECTIONS,
+  isSuperAdminMultiBranch,
   buildDefaultMenuConfig,
   normalizeAndMergeMenuConfig,
   ensureStoreMenuSettingsTable,

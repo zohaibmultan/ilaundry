@@ -70,7 +70,7 @@
                                                 <th><%= language.Contact_Person || 'Contact Person' %></th>
                                                 <th style="width: 120px;"><%= language.Store_ID %></th>
                                                 <th style="width: 110px;"><%= language.Status %></th>
-                                                <th class="text-center" style="width: 100px;"><%= language.Action %></th>
+                                                <th class="text-center" style="width: 140px;"><%= language.Action %></th>
                                             </tr>
                                         </thead>
                                         <tbody></tbody>
@@ -83,6 +83,9 @@
             </div>
 
         </div>
+
+        <!-- Hidden POST form for Super Admin Login as Store -->
+        <form id="loginAsStoreForm" method="POST" action="" class="d-none"></form>
 
         <!-- Delete Store Confirmation Modal -->
         <div class="modal fade" id="deleteStoreModal" tabindex="-1" aria-hidden="true">
@@ -213,8 +216,19 @@
                             searchable: false,
                             className: 'text-center',
                             render: function(data, type, row) {
+                                const loginBtn = row.has_admin !== false
+                                    ? `<button type="button" class="btn-dt-action btn-accept btn-login-store"
+                                            data-id="${row.id}" data-name="${escapeHtml(row.name)}"
+                                            title="Login to Store as Super Admin">
+                                            <i class="fas fa-sign-in-alt"></i>
+                                       </button>`
+                                    : `<button type="button" class="btn-dt-action opacity-50" disabled
+                                            title="No Store Manager login account configured">
+                                            <i class="fas fa-sign-in-alt"></i>
+                                       </button>`;
                                 return `
                                     <div class="tbl-action-group justify-content-center">
+                                        ${loginBtn}
                                         <a href="/tool/approvedshop/${row.id}" class="btn-dt-action btn-edit" title="<%= language.Edit || 'Edit' %>">
                                             <i class="fas fa-pencil-alt"></i>
                                         </a>
@@ -242,6 +256,23 @@
                     const storeName = $(this).attr('data-name');
                     $('#deleteStoreModalName').text(storeName ? ('"' + storeName + '"') : '');
                     $('#deleteStoreConfirmBtn').attr('href', '/tool/deletestore/' + storeId);
+                });
+
+                $(document).on('click', '.btn-login-store', function () {
+                    const storeId = $(this).attr('data-id');
+                    if (!storeId || isNaN(Number(storeId))) return;
+                    const $form = $('#loginAsStoreForm');
+                    $form.attr('action', '/tool/login-as-store/' + encodeURIComponent(storeId));
+                    $form.trigger('submit');
+                });
+
+                $('#loginAsStoreForm').on('submit', function (e) {
+                    const action = $(this).attr('action');
+                    if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
+                        e.preventDefault();
+                        alert('Invalid store destination. Please try again.');
+                        return false;
+                    }
                 });
             });
         </script>

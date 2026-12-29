@@ -332,7 +332,7 @@
                                     <h5 class="card-title mb-0 fw-bold d-flex align-items-center text-dark">
                                         <i class="fa fa-clone text-primary me-2"></i><%= language.Quick_Start_Import || 'Quick-Start: Import Setup from Existing Store' %>
                                     </h5>
-                                    <small class="text-muted">Copy catalog, job types, prices, add-ons, and accounts so this branch is ready immediately.</small>
+                                    <small class="text-muted">Optionally copy job types, add-ons, accounts, racks, or settings. Active Default Service Items are always copied automatically.</small>
                                 </div>
                                 <span class="badge bg-primary-subtle text-primary border border-primary border-opacity-25">Optional</span>
                             </div>
@@ -376,34 +376,6 @@
                                                     </label>
                                                 </div>
                                                 <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_job_types">0</span>
-                                            </div>
-                                        </div>
-
-                                        <!-- Service Items -->
-                                        <div class="col-12 col-md-6">
-                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
-                                                <div class="form-check form-switch m-0">
-                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_services" name="import_services" value="1" checked>
-                                                    <label class="form-check-label fw-semibold small" for="import_services">
-                                                        Service Items &amp; Tiers
-                                                        <span class="d-block fw-normal text-muted fs-12">Garment items, images, pieces &amp; tiers</span>
-                                                    </label>
-                                                </div>
-                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_services">0</span>
-                                            </div>
-                                        </div>
-
-                                        <!-- WebPOS Job Item Prices -->
-                                        <div class="col-12 col-md-6">
-                                            <div class="border rounded-3 p-2.5 bg-light-subtle h-100 d-flex align-items-start justify-content-between gap-2">
-                                                <div class="form-check form-switch m-0">
-                                                    <input class="form-check-input import-module-check" type="checkbox" id="import_job_prices" name="import_job_prices" value="1" checked>
-                                                    <label class="form-check-label fw-semibold small" for="import_job_prices">
-                                                        WebPOS Job Item Prices
-                                                        <span class="d-block fw-normal text-muted fs-12" id="hint_job_prices">Remapped price matrix for WebPOS</span>
-                                                    </label>
-                                                </div>
-                                                <span class="badge bg-primary-subtle text-primary border flex-shrink-0" id="cnt_job_prices">0</span>
                                             </div>
                                         </div>
 
@@ -480,7 +452,7 @@
 
                                     <div class="alert alert-info py-2 px-3 mb-0 small d-flex align-items-center gap-2">
                                         <i class="fa fa-shield-alt flex-shrink-0"></i>
-                                        <span><strong>Excluded automatically:</strong> Orders, sales, payments, transactions, customers, staff, rack history, and gateway API credentials are never copied.</span>
+                                        <span><strong>Default Service Items:</strong> Active Default Service Items (without job mapping or pricing) are copied automatically. Orders, sales, payments, customers, staff, and gateway API credentials are never copied.</span>
                                     </div>
                                 </div>
                             </div>
@@ -692,49 +664,26 @@
             return true;
         }
 
-        // Quick-Start Store Setup Import preview & dependency logic
+        // Quick-Start Store Setup Import preview logic
         (function initStoreCloneControls() {
             const storeSelect = document.getElementById('import_from_store_id');
             const optionsPanel = document.getElementById('import_options_panel');
             const loadingBox = document.getElementById('import_summary_loading');
             if (!storeSelect || !optionsPanel) return;
 
-            const cbJobTypes = document.getElementById('import_job_types');
-            const cbServices = document.getElementById('import_services');
-            const cbJobPrices = document.getElementById('import_job_prices');
-            const hintJobPrices = document.getElementById('hint_job_prices');
-
-            function syncJobPricesDependency() {
-                if (!cbJobTypes || !cbServices || !cbJobPrices) return;
-                const canCopyPrices = cbJobTypes.checked && cbServices.checked;
-                if (!canCopyPrices) {
-                    cbJobPrices.checked = false;
-                    cbJobPrices.disabled = true;
-                    if (hintJobPrices) hintJobPrices.textContent = 'Requires both Job Types & Service Items';
-                } else {
-                    cbJobPrices.disabled = false;
-                    if (hintJobPrices) hintJobPrices.textContent = 'Remapped price matrix for WebPOS';
-                }
-            }
-
-            cbJobTypes?.addEventListener('change', syncJobPricesDependency);
-            cbServices?.addEventListener('change', syncJobPricesDependency);
-
             document.getElementById('btn_import_select_all')?.addEventListener('click', function() {
                 optionsPanel.querySelectorAll('.import-module-check').forEach(function(cb) {
                     cb.disabled = false;
                     cb.checked = true;
                 });
-                syncJobPricesDependency();
             });
 
             document.getElementById('btn_import_select_recommended')?.addEventListener('click', function() {
-                const recommendedIds = new Set(['import_job_types', 'import_services', 'import_job_prices', 'import_addons', 'import_accounts']);
+                const recommendedIds = new Set(['import_job_types', 'import_addons', 'import_accounts']);
                 optionsPanel.querySelectorAll('.import-module-check').forEach(function(cb) {
                     cb.disabled = false;
                     cb.checked = recommendedIds.has(cb.id);
                 });
-                syncJobPricesDependency();
             });
 
             storeSelect.addEventListener('change', async function() {
@@ -758,28 +707,22 @@
                     if (data && data.success && data.summary) {
                         const s = data.summary;
                         const elJt = document.getElementById('cnt_job_types');
-                        const elSvc = document.getElementById('cnt_services');
-                        const elPrices = document.getElementById('cnt_job_prices');
                         const elAddons = document.getElementById('cnt_addons');
                         const elAcc = document.getElementById('cnt_accounts');
                         const elRacks = document.getElementById('cnt_racks');
                         const elExp = document.getElementById('cnt_exp_cats');
 
                         if (elJt) elJt.textContent = (s.parent_job_types || 0) + ' + ' + (s.sub_job_types || 0) + ' sub';
-                        if (elSvc) elSvc.textContent = (s.services || 0) + ' items';
-                        if (elPrices) elPrices.textContent = (s.job_item_prices || 0) + ' prices';
                         if (elAddons) elAddons.textContent = (s.addons || 0) + ' add-ons';
                         if (elAcc) elAcc.textContent = (s.accounts || 0) + ' accounts';
                         if (elRacks) elRacks.textContent = (s.racks || 0) + ' racks';
                         if (elExp) elExp.textContent = ((s.expense_categories || 0) + (s.expense_category_types || 0)) + ' cats';
 
-                        syncJobPricesDependency();
                         optionsPanel.classList.remove('d-none');
                     }
                 } catch (err) {
                     if (loadingBox) loadingBox.classList.add('d-none');
                     optionsPanel.classList.remove('d-none');
-                    syncJobPricesDependency();
                 }
             });
         })();

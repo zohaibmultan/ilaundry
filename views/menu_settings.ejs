@@ -33,57 +33,38 @@
     <div class="container-fluid pb-5 mb-5">
 
       <!-- Page Banner Header -->
-      <div class="settings-banner mb-3">
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 w-100">
-          <div class="d-flex align-items-center">
-            <div class="settings-icon-badge badge-primary-glass">
-              <i class="fa fa-bars"></i>
-            </div>
-            <div>
-              <h4 class="settings-card-title mb-1">
-                <%= (typeof language !== 'undefined' && language && language.Menu_Settings) ? language.Menu_Settings : 'Sidebar Menu Settings' %>
-              </h4>
-              <p class="settings-card-subtitle mb-0">
-                Drag sections or menu items to reorganize, rename labels, and customize icons for
-                <strong class="text-primary"><%= targetDisplayName %></strong>
-                <% if (selectedStore > 0) { %>
-                  <span id="menuOverrideBadge" class="badge <%= hasOverride ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' %> ms-2">
-                    <%= hasOverride ? 'Custom Store Layout' : 'Inheriting Global Defaults' %>
-                  </span>
-                <% } else { %>
-                  <span id="menuOverrideBadge" class="badge <%= hasGlobal ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' %> ms-2">
-                    <%= hasGlobal ? 'Custom Global Layout' : 'Built-in Default Layout' %>
-                  </span>
-                <% } %>
-              </p>
-            </div>
+      <div class="settings-banner mb-4">
+        <div class="d-flex align-items-center gap-3">
+          <div class="settings-icon-badge badge-primary-glass">
+            <i class="fas fa-bars"></i>
           </div>
-
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <% if (isMasterUser && safeStores.length > 0) { %>
-            <div class="d-flex align-items-center gap-2">
-              <label for="menuStoreSelector" class="form-label mb-0 fw-semibold small text-nowrap">
-                <i class="fa fa-store me-1 text-primary"></i>Store:
-              </label>
-              <select id="menuStoreSelector" class="form-select form-select-sm" aria-label="Select store for menu settings">
-                <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>Global Defaults (All Stores)</option>
-                <% safeStores.forEach(function(st) { %>
-                <option value="<%= st.id %>" <%= selectedStore === Number(st.id) ? 'selected' : '' %>>
-                  <%= st.name %><%= st.city ? (' (' + st.city + ')') : '' %>
-                </option>
-                <% }) %>
-              </select>
-            </div>
-            <% } %>
-
-            <button type="button" id="btnExpandAllGroups" class="btn btn-sm btn-outline-secondary">
-              <i class="fa fa-angle-double-down me-1"></i>Expand Submenus
-            </button>
-            <button type="button" id="btnCollapseAllGroups" class="btn btn-sm btn-outline-secondary">
-              <i class="fa fa-angle-double-up me-1"></i>Collapse All
-            </button>
+          <div>
+            <h4 class="settings-card-title mb-1">
+              <%= (typeof language !== 'undefined' && language && language.Menu_Settings) ? language.Menu_Settings : 'Menu Settings' %>
+            </h4>
+            <p class="settings-card-subtitle mb-0">
+              Drag sections or menu items to reorganize, rename labels, and customize icons for <strong class="text-primary"><%= targetDisplayName %></strong>.
+            </p>
           </div>
         </div>
+
+        <% if (isMasterUser && safeStores.length > 0) { %>
+        <div class="d-flex align-items-center gap-2 flex-nowrap">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text bg-light-subtle text-primary" title="Select Store">
+              <i class="fas fa-store"></i>
+            </span>
+            <select id="menuStoreSelector" class="form-select form-select-sm" aria-label="Select store for menu settings" style="width: 300px;">
+              <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>Global Defaults (All Stores)</option>
+              <% safeStores.forEach(function(st) { %>
+              <option value="<%= st.id %>" <%= selectedStore === Number(st.id) ? 'selected' : '' %>>
+                <%= st.name %><%= st.city ? (' (' + st.city + ')') : '' %>
+              </option>
+              <% }) %>
+            </select>
+          </div>
+        </div>
+        <% } %>
       </div>
 
       <% if (!allowEdit) { %>
@@ -94,7 +75,7 @@
       <% } %>
 
       <!-- Builder + Live Preview Grid -->
-      <div class="row g-4 align-items-start">
+      <div class="row g-4">
         <!-- Left Column: Drag-and-Drop Menu Builder -->
         <div class="col-12 col-xl-8">
           <div class="settings-section-card p-3 p-md-4">
@@ -104,12 +85,9 @@
                   <i class="fa fa-arrows-alt text-primary me-2"></i>Drag-and-Drop Menu Organizer
                 </h5>
                 <small class="text-muted">
-                  Drag <i class="fa fa-grip-vertical mx-1"></i> handles to reorder sections, move menu items across sections, or reorder submenu links. Leave a label blank to use the default multi-language name.
+                  Drag <i class="fa fa-grip-vertical mx-1"></i> handles to reorder sections, move menu items across sections, or reorder submenu links.
                 </small>
               </div>
-              <span class="badge bg-info-subtle text-info px-3 py-2">
-                <i class="fa fa-shield-alt me-1"></i>Role Permissions Enforced Automatically
-              </span>
             </div>
 
             <!-- Sortable Sections Root (rendered via JS from server state) -->
@@ -120,14 +98,21 @@
         <!-- Right Column: Sticky Live Sidebar Preview -->
         <div class="col-12 col-xl-4">
           <div class="settings-section-card p-3 p-md-4 menu-live-preview-sticky">
-            <div class="d-flex align-items-center justify-content-between mb-3">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
               <div>
                 <h6 class="menu-builder-heading mb-0 fw-bold">
                   <i class="fa fa-eye text-primary me-2"></i>Live Sidebar Preview
                 </h6>
                 <small class="text-muted">Updates instantly as you drag or edit</small>
               </div>
-              <span id="menuDirtyPill" class="badge bg-secondary-subtle text-secondary">Saved</span>
+              <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                <button type="button" id="btnExpandAllGroups" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center" title="Expand All Submenus" aria-label="Expand All Submenus">
+                  <i class="fas fa-angle-double-down"></i>
+                </button>
+                <button type="button" id="btnCollapseAllGroups" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center" title="Collapse All Submenus" aria-label="Collapse All Submenus">
+                  <i class="fas fa-angle-double-up"></i>
+                </button>
+              </div>
             </div>
 
             <div id="menuLivePreviewBox" class="menu-live-preview-box"></div>
@@ -154,11 +139,11 @@
             </span>
           </div>
           <div class="d-flex align-items-center gap-2">
-            <button type="button" id="btnOpenResetMenuModal" class="btn btn-outline-danger btn-sm px-3">
-              <i class="fa fa-undo me-1"></i><%= selectedStore > 0 ? 'Reset to Global Default' : 'Reset to Built-in Default' %>
+            <button type="button" id="btnOpenResetMenuModal" class="btn btn-outline-danger px-3">
+              <i class="fa fa-undo me-1"></i> Reset
             </button>
-            <button type="button" id="btnSaveMenuSettings" class="btn btn-primary btn-sm px-4 fw-semibold">
-              <i class="fa fa-save me-1"></i>Save Menu Settings
+            <button type="button" id="btnSaveMenuSettings" class="btn btn-primary px-4 fw-semibold">
+              <i class="fa fa-save me-1"></i> Save
             </button>
           </div>
         </div>

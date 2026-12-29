@@ -198,12 +198,17 @@
                                                                     %>
                                                             </span>
                                                         </td>
-                                                        <td class="pe-4 py-3 text-end">
+                                                        <td class="pe-4 py-3 text-end text-nowrap">
                                                             <button type="button"
                                                                 class="btn btn-outline-primary btn-xs filter-store-btn"
                                                                 data-store-id="<%= s.store_id %>">
                                                                 <i class="fas fa-filter me-1"></i> <%= language.Snapshot || 'Snapshot' %>
                                                             </button>
+                                                            <form method="POST" action="/tool/login-as-store/<%= s.store_id %>" class="d-inline ms-1">
+                                                                <button type="submit" class="btn btn-success btn-xs" title="Login into <%= s.store_name %> as Super Admin">
+                                                                    <i class="fas fa-sign-in-alt me-1"></i> Login
+                                                                </button>
+                                                            </form>
                                                         </td>
                                                     </tr>
                                                     <% }) %>

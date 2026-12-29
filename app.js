@@ -159,6 +159,7 @@ app.use(function (req, res, next) {
 app.use("/", require("./routers/login"));
 app.use("/coustomer", require("./routers/coustomer"));
 app.use("/expense", require("./routers/expense"));
+app.use("/tool/default-services", require("./routers/default_services"));
 app.use("/tool", require("./routers/tool"));
 app.use("/services", require("./routers/services"));
 app.use("/report", require("./routers/reports"));

@@ -54,6 +54,25 @@
                 pillText: 'BILLING & ACCOUNT'
             }
         ];
+
+        const eventIconMap = {
+            order_placed: 'fas fa-receipt',
+            route_pickup_scheduled: 'fas fa-truck-loading',
+            pickup_request_accepted: 'fas fa-calendar-check',
+            route_intake_priced: 'fas fa-clipboard-list',
+            order_modified: 'fas fa-edit',
+            order_processing: 'fas fa-sync-alt',
+            schedule_rescheduled: 'fas fa-clock',
+            order_ready_pickup: 'fas fa-check-double',
+            order_out_for_delivery: 'fas fa-shipping-fast',
+            delivery_request_submitted: 'fas fa-box-open',
+            delivery_request_accepted: 'fas fa-check-circle',
+            delivery_request_declined: 'fas fa-times-circle',
+            order_delivered: 'fas fa-clipboard-check',
+            payment_received: 'fas fa-credit-card',
+            order_cancelled: 'fas fa-ban',
+            welcome_customer: 'fas fa-user-plus'
+        };
     %>
 
     <!--********** Content body start **********-->
@@ -79,47 +98,24 @@
                             </p>
                         </div>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <a href="/tool/notificationsetting?store_id=<%= selectedStore %>" class="btn btn-outline-primary btn-sm px-3 py-2 fw-semibold">
-                            <i class="fas fa-sliders-h me-1"></i> Gateways &amp; Event Switches
-                        </a>
-                        <% if (canEditSettings) { %>
-                            <button type="button" class="btn btn-outline-warning btn-sm px-3 py-2 fw-semibold" onclick="resetEventTemplate('all')">
-                                <i class="fas fa-undo me-1"></i> Reset All to Default
-                            </button>
-                        <% } %>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Master Admin Store Switcher -->
-            <% if (isMasterUser) { %>
-                <div class="card border-0 shadow-sm rounded-3 mb-4">
-                    <div class="card-body p-3 d-flex align-items-center justify-content-between flex-wrap gap-3 bg-light-subtle rounded-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="fas fa-layer-group text-primary fs-5"></i>
-                            <div>
-                                <span class="fw-bold d-block">Template Scope (Two-Tier Hierarchy):</span>
-                                <small class="text-muted">Edit Global Default templates for all stores, or select a specific branch to customize its wording</small>
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <select class="form-select form-select-sm" id="templateStoreSelector" onchange="switchTemplateStore(this.value)">
+                    <% if (isMasterUser) { %>
+                        <div class="d-flex align-items-center gap-2 flex-nowrap">
+                            <select class="form-select form-select-sm" id="templateStoreSelector" aria-label="Select template scope" onchange="switchTemplateStore(this.value)">
                                 <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>
-                                    🌐 Global Default Templates (Inherited by All Stores)
+                                    Global Default Templates (Inherited by All Stores)
                                 </option>
                                 <% if (typeof stores !== 'undefined' && Array.isArray(stores)) { %>
                                     <% stores.forEach(function(s) { %>
                                         <option value="<%= s.id %>" <%= Number(s.id) === selectedStore ? 'selected' : '' %>>
-                                            🏪 <%= s.name %> (<%= s.city || 'Branch' %>)
+                                            <%= s.name %> (<%= s.city || 'Branch' %>)
                                         </option>
                                     <% }); %>
                                 <% } %>
                             </select>
                         </div>
-                    </div>
+                    <% } %>
                 </div>
-            <% } %>
+            </div>
 
             <!-- Dynamic Merge Tags Bar -->
             <div class="settings-section-card mb-4">
@@ -193,19 +189,22 @@
                                         whatsappBody: ev.defaultWhatsappBody || ev.defaultSmsBody || ''
                                     };
                                     const isCustomized = Boolean(customFlagsMap[ev.key]);
+                                    const evIconClass = ev.icon || eventIconMap[ev.key] || (ev.categoryIcon ? ('fas ' + ev.categoryIcon) : cat.icon);
                                 %>
-                                <div class="col-12 template-event-col" id="event_card_<%= ev.key %>" data-title="<%= (ev.title + ' ' + ev.description + ' ' + ev.badge).toLowerCase() %>">
+                                <div class="col-12 template-event-col" id="event_card_<%= ev.key %>" data-title="<%= (ev.title + ' ' + ev.description + ' ' + (ev.badge || ev.triggerBadge || '')).toLowerCase() %>">
                                     <div class="settings-section-card">
                                         <!-- Event Header -->
                                         <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
                                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                                 <div class="settings-icon-badge <%= cat.badgeClass %>">
-                                                    <i class="<%= ev.icon %>"></i>
+                                                    <i class="<%= evIconClass %>"></i>
                                                 </div>
                                                 <div>
                                                     <div class="d-flex align-items-center gap-2 flex-wrap">
                                                         <h5 class="settings-card-title mb-0"><%= ev.title %></h5>
-                                                        <span class="badge bg-secondary-subtle text-secondary fw-normal"><%= ev.badge %></span>
+                                                        <% if (ev.badge) { %>
+                                                            <span class="badge bg-secondary-subtle text-secondary fw-normal"><%= ev.badge %></span>
+                                                        <% } %>
                                                         <% if (isCustomized) { %>
                                                             <span class="badge bg-primary-subtle text-primary" id="badge_status_<%= ev.key %>">
                                                                 <i class="fas fa-pen-fancy me-1"></i>Customized
@@ -237,28 +236,44 @@
                                             </div>
                                         </div>
 
-                                        <!-- Three-Column Editor: SMS, WhatsApp (Open-WA), and Email -->
-                                        <div class="row g-4">
-                                            <!-- SMS Template Editor -->
-                                            <div class="col-12 col-xl-4">
-                                                <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex flex-column justify-content-between">
-                                                    <div>
-                                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                                            <label class="form-label fw-bold mb-0" for="tpl_<%= ev.key %>_smsBody">
-                                                                <i class="fas fa-comment-sms text-info me-1"></i> SMS Template
-                                                            </label>
-                                                            <span class="badge bg-info-subtle text-info">Twilio SMS</span>
-                                                        </div>
-                                                        <textarea
-                                                            class="form-control template-merge-input"
-                                                            id="tpl_<%= ev.key %>_smsBody"
-                                                            name="tpl_<%= ev.key %>_smsBody"
-                                                            rows="6"
-                                                            data-event="<%= ev.key %>"
-                                                            data-field-label="<%= ev.title %> — SMS Message"
-                                                            oninput="updateSmsCounter('<%= ev.key %>')"
-                                                            <%= !canEditSettings ? 'readonly' : '' %>><%= activeTpl.smsBody %></textarea>
+                                        <!-- Tabbed Template Editor (One Template per Tab: SMS, WhatsApp, Email) -->
+                                        <ul class="nav nav-tabs mb-3" id="tplTabs_<%= ev.key %>" role="tablist">
+                                            <li class="nav-item" role="presentation">
+                                                <button class="nav-link active fw-semibold" id="tab_<%= ev.key %>_sms" data-bs-toggle="tab" data-bs-target="#pane_<%= ev.key %>_sms" type="button" role="tab" aria-controls="pane_<%= ev.key %>_sms" aria-selected="true">
+                                                    <i class="fas fa-comment-dots text-info me-1"></i>SMS Template
+                                                </button>
+                                            </li>
+                                            <li class="nav-item" role="presentation">
+                                                <button class="nav-link fw-semibold" id="tab_<%= ev.key %>_whatsapp" data-bs-toggle="tab" data-bs-target="#pane_<%= ev.key %>_whatsapp" type="button" role="tab" aria-controls="pane_<%= ev.key %>_whatsapp" aria-selected="false">
+                                                    <i class="fab fa-whatsapp text-success me-1"></i>WhatsApp Template
+                                                </button>
+                                            </li>
+                                            <li class="nav-item" role="presentation">
+                                                <button class="nav-link fw-semibold" id="tab_<%= ev.key %>_email" data-bs-toggle="tab" data-bs-target="#pane_<%= ev.key %>_email" type="button" role="tab" aria-controls="pane_<%= ev.key %>_email" aria-selected="false">
+                                                    <i class="fas fa-envelope text-primary me-1"></i>HTML Email Template
+                                                </button>
+                                            </li>
+                                        </ul>
+
+                                        <div class="tab-content" id="tplTabsContent_<%= ev.key %>">
+                                            <!-- Tab 1: SMS Template Editor -->
+                                            <div class="tab-pane fade show active" id="pane_<%= ev.key %>_sms" role="tabpanel" aria-labelledby="tab_<%= ev.key %>_sms">
+                                                <div class="p-3 rounded-3 border bg-light-subtle">
+                                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                                        <label class="form-label fw-bold mb-0" for="tpl_<%= ev.key %>_smsBody">
+                                                            <i class="fas fa-comment-dots text-info me-1"></i>SMS Template
+                                                        </label>
+                                                        <span class="badge bg-info-subtle text-info">Twilio SMS</span>
                                                     </div>
+                                                    <textarea
+                                                        class="form-control template-merge-input"
+                                                        id="tpl_<%= ev.key %>_smsBody"
+                                                        name="tpl_<%= ev.key %>_smsBody"
+                                                        rows="4"
+                                                        data-event="<%= ev.key %>"
+                                                        data-field-label="<%= ev.title %> — SMS Message"
+                                                        oninput="updateSmsCounter('<%= ev.key %>')"
+                                                        <%= !canEditSettings ? 'readonly' : '' %>><%= activeTpl.smsBody %></textarea>
                                                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-2 border-top small text-muted">
                                                         <span>
                                                             <i class="fas fa-info-circle text-info me-1"></i>Plain text + <code>{tags}</code>
@@ -268,26 +283,24 @@
                                                 </div>
                                             </div>
 
-                                            <!-- WhatsApp Template Editor (Open-WA) -->
-                                            <div class="col-12 col-xl-4">
-                                                <div class="p-3 rounded-3 border bg-light-subtle h-100 d-flex flex-column justify-content-between">
-                                                    <div>
-                                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                                            <label class="form-label fw-bold mb-0" for="tpl_<%= ev.key %>_whatsappBody">
-                                                                <i class="fab fa-whatsapp text-success me-1"></i> WhatsApp Template
-                                                            </label>
-                                                            <span class="badge bg-success-subtle text-success">Open-WA API</span>
-                                                        </div>
-                                                        <textarea
-                                                            class="form-control template-merge-input"
-                                                            id="tpl_<%= ev.key %>_whatsappBody"
-                                                            name="tpl_<%= ev.key %>_whatsappBody"
-                                                            rows="6"
-                                                            data-event="<%= ev.key %>"
-                                                            data-field-label="<%= ev.title %> — WhatsApp Message"
-                                                            oninput="updateWhatsappCounter('<%= ev.key %>')"
-                                                            <%= !canEditSettings ? 'readonly' : '' %>><%= activeTpl.whatsappBody || ev.defaultWhatsappBody || activeTpl.smsBody %></textarea>
+                                            <!-- Tab 2: WhatsApp Template Editor (Open-WA) -->
+                                            <div class="tab-pane fade" id="pane_<%= ev.key %>_whatsapp" role="tabpanel" aria-labelledby="tab_<%= ev.key %>_whatsapp">
+                                                <div class="p-3 rounded-3 border bg-light-subtle">
+                                                    <div class="d-flex align-items-center justify-content-between mb-2">
+                                                        <label class="form-label fw-bold mb-0" for="tpl_<%= ev.key %>_whatsappBody">
+                                                            <i class="fab fa-whatsapp text-success me-1"></i>WhatsApp Template
+                                                        </label>
+                                                        <span class="badge bg-success-subtle text-success">Open-WA API</span>
                                                     </div>
+                                                    <textarea
+                                                        class="form-control template-merge-input"
+                                                        id="tpl_<%= ev.key %>_whatsappBody"
+                                                        name="tpl_<%= ev.key %>_whatsappBody"
+                                                        rows="5"
+                                                        data-event="<%= ev.key %>"
+                                                        data-field-label="<%= ev.title %> — WhatsApp Message"
+                                                        oninput="updateWhatsappCounter('<%= ev.key %>')"
+                                                        <%= !canEditSettings ? 'readonly' : '' %>><%= activeTpl.whatsappBody || ev.defaultWhatsappBody || activeTpl.smsBody %></textarea>
                                                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2 pt-2 border-top small text-muted">
                                                         <span>
                                                             <i class="fas fa-info-circle text-success me-1"></i>Supports <code>*bold*</code> + auto order totals
@@ -297,18 +310,18 @@
                                                 </div>
                                             </div>
 
-                                            <!-- Email Template Editor -->
-                                            <div class="col-12 col-xl-4">
-                                                <div class="p-3 rounded-3 border bg-light-subtle h-100">
+                                            <!-- Tab 3: HTML Email Template Editor -->
+                                            <div class="tab-pane fade" id="pane_<%= ev.key %>_email" role="tabpanel" aria-labelledby="tab_<%= ev.key %>_email">
+                                                <div class="p-3 rounded-3 border bg-light-subtle">
                                                     <div class="d-flex align-items-center justify-content-between mb-2">
                                                         <span class="fw-bold">
-                                                            <i class="fas fa-envelope text-primary me-1"></i> HTML Email Template
+                                                            <i class="fas fa-envelope text-primary me-1"></i>HTML Email Template
                                                         </span>
                                                         <span class="badge bg-primary-subtle text-primary">SMTP Email</span>
                                                     </div>
 
-                                                    <div class="row g-2">
-                                                        <div class="col-12">
+                                                    <div class="row g-3">
+                                                        <div class="col-12 col-md-6">
                                                             <label class="form-label small fw-semibold mb-1" for="tpl_<%= ev.key %>_emailSubject">
                                                                 Email Subject Line
                                                             </label>
@@ -322,7 +335,7 @@
                                                                 <%= !canEditSettings ? 'readonly' : '' %>>
                                                         </div>
 
-                                                        <div class="col-12">
+                                                        <div class="col-12 col-md-6">
                                                             <label class="form-label small fw-semibold mb-1" for="tpl_<%= ev.key %>_emailHeadline">
                                                                 Email Header Banner Headline
                                                             </label>
@@ -344,11 +357,11 @@
                                                                 class="form-control form-control-sm template-merge-input"
                                                                 id="tpl_<%= ev.key %>_emailBody"
                                                                 name="tpl_<%= ev.key %>_emailBody"
-                                                                rows="3"
+                                                                rows="4"
                                                                 data-event="<%= ev.key %>"
                                                                 data-field-label="<%= ev.title %> — Email Message Body"
                                                                 <%= !canEditSettings ? 'readonly' : '' %>><%= activeTpl.emailBody %></textarea>
-                                                            <div class="small text-muted mt-1">
+                                                            <div class="small text-muted mt-2">
                                                                 <i class="fas fa-table text-primary me-1"></i>
                                                                 Order events auto-include itemized table, racks &amp; footer.
                                                             </div>
@@ -372,16 +385,16 @@
                             Scope: <%= selectedStore === 0 ? 'Global Default Templates' : (activeStoreObj ? activeStoreObj.name : 'Store Templates') %>
                         </span>
                         <small class="text-muted d-none d-sm-inline">
-                            Saves all 12 WhatsApp (Open-WA), SMS &amp; Email Notification Templates for the selected scope.
+                            Saves all <%= eventsList.length %> WhatsApp (Open-WA), SMS &amp; Email Notification Templates for the selected scope.
                         </small>
                     </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <a href="/tool/notificationsetting?store_id=<%= selectedStore %>" class="btn btn-outline-secondary px-3">
-                            <i class="fas fa-sliders-h me-1"></i> Notification Switches
-                        </a>
+                    <div class="d-flex align-items-center gap-2 flex-nowrap">
                         <% if (canEditSettings) { %>
-                            <button type="submit" id="btn_save_notification_templates" class="btn btn-primary px-4">
-                                <i class="fas fa-save me-2"></i> Save All Templates
+                            <button type="button" class="btn btn-outline-warning px-3 fw-semibold text-nowrap" onclick="resetEventTemplate('all')" title="Reset all templates to default">
+                                <i class="fas fa-undo me-1"></i> Reset
+                            </button>
+                            <button type="submit" id="btn_save_notification_templates" class="btn btn-primary px-4 fw-semibold text-nowrap">
+                                <i class="fas fa-save me-1"></i> Save
                             </button>
                         <% } %>
                     </div>
@@ -410,7 +423,7 @@
                     <div class="mb-4">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <span class="fw-bold small text-uppercase text-info">
-                                <i class="fas fa-comment-sms me-1"></i> SMS Message Preview (Twilio)
+                                <i class="fas fa-comment-dots me-1"></i> SMS Message Preview (Twilio)
                             </span>
                             <span class="badge bg-info-subtle text-info" id="preview_sms_length">0 chars</span>
                         </div>
@@ -656,7 +669,7 @@
             updateSmsCounter(eventKey);
             updateWhatsappCounter(eventKey);
             if (typeof toastr !== 'undefined') {
-                toastr.info('Default template text restored in editor. Click "Save All Templates" to persist.');
+                toastr.info('Default template text restored in editor. Click "Save" to persist.');
             }
         }
 

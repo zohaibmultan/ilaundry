@@ -2,1121 +2,1270 @@
 <html lang="en" class="h-100">
 
 <head>
-    <!-- meta and links start -->
     <%- include('templet/meta')-%>
 </head>
 
 <body>
     <%- include('templet/preloder_topbar_sidebar',{titel: accessdata?.topbardata?.name})-%>
 
+    <%
+        const isCustomer = (accessdata?.logas === 'custmor');
+        const drv = (!isCustomer && typeof driverProfile !== 'undefined' && driverProfile)
+            ? driverProfile
+            : null;
+        const isDriverView = Boolean(drv);
+        const drvAvail = (typeof driverAvailabilityMeta !== 'undefined' && driverAvailabilityMeta)
+            ? driverAvailabilityMeta
+            : { label: 'Available', badgeClass: 'bg-success-subtle text-success border border-success-subtle' };
+        const cust = (isCustomer && typeof customerProfile !== 'undefined' && customerProfile)
+            ? customerProfile
+            : (accessdata?.topbardata || {});
+        const cTypes = (typeof customerTypes !== 'undefined' && Array.isArray(customerTypes)) ? customerTypes : [];
+        const cPrefs = (typeof communicationPreferences !== 'undefined' && Array.isArray(communicationPreferences)) ? communicationPreferences : [];
+        const sContact = (typeof storeContact !== 'undefined' && storeContact)
+            ? storeContact
+            : { name: cust.store_name || '', phone: cust.store_phone || '', email: cust.store_email || '' };
+
+        // Resolve partitioned First / Last Name safely even for legacy records
+        let custFirstName = (cust.first_name || '').trim();
+        let custLastName = (cust.last_name || '').trim();
+        if (isCustomer && !custFirstName && !custLastName && cust.name) {
+            const rawN = String(cust.name).trim();
+            if (rawN.includes(',')) {
+                const pts = rawN.split(',');
+                custLastName = pts[0].trim();
+                custFirstName = pts.slice(1).join(',').trim();
+            } else {
+                const pts = rawN.split(/\s+/);
+                custFirstName = pts[0] || '';
+                custLastName = pts.slice(1).join(' ') || '';
+            }
+        }
+
+        const userDisplayName = isCustomer
+            ? ((custLastName && custFirstName) ? (custLastName + ', ' + custFirstName) : (cust.name || 'Customer'))
+            : (isDriverView ? (drv.full_name || accessdata?.topbardata?.name || 'Driver') : (accessdata?.topbardata?.name || 'Administrator'));
+
+        let userRoleName = accessdata?.roll?.roll || '';
+        const defaultAvatar = isCustomer ? '/images/profile-default.png' : '/images/default.png';
+        const rawImg = isCustomer
+            ? (cust.img || accessdata?.topbardata?.img)
+            : (isDriverView ? (drv.profile_photo || accessdata?.topbardata?.img) : accessdata?.topbardata?.img);
+        const userAvatarImg = (rawImg && String(rawImg).trim() !== '' && rawImg !== 'default.png')
+            ? ('/uploads/' + rawImg)
+            : defaultAvatar;
+
+        if (isCustomer) {
+            userRoleName = userRoleName || 'Customer';
+        } else if (isDriverView) {
+            userRoleName = userRoleName || 'Route Driver';
+        } else if (accessdata?.topbardata?.is_staff != 0) {
+            userRoleName = userRoleName || 'Staff';
+        } else if (accessdata?.isstore === true || accessdata?.logas === 'store') {
+            userRoleName = userRoleName || 'Store Manager';
+        } else {
+            userRoleName = userRoleName || 'Master Admin';
+        }
+
+        const storeLabel = (isCustomer ? (sContact.name || cust.store_name) : (isDriverView ? (drv.store_name || sContact.name) : null))
+            || accessdata?.topbardata?.store_name
+            || accessdata?.topbardata?.store
+            || '';
+        const isSmsOptedIn = Number(cust.sms_opt_in) === 1;
+
+        const matchedServiceType = cTypes.find(ct => String(cust.customer_type || '') === String(ct.name));
+        const serviceTypeDisplay = matchedServiceType
+            ? (matchedServiceType.name + (matchedServiceType.description ? (' — ' + matchedServiceType.description) : ''))
+            : (cust.customer_type || 'Counter • Counter');
+
+        const matchedCommPref = cPrefs.find(pref => Number(cust.communication_preference_id) === Number(pref.id));
+        const commPrefDisplay = matchedCommPref
+            ? (matchedCommPref.name + (matchedCommPref.description ? (' — ' + matchedCommPref.description) : ''))
+            : 'Not Set';
+    %>
+
     <!--********** Content body start **********-->
     <div class="content-body">
-        <div class="container-fluid pb-5">
+        <div class="container-fluid min-vh-100 pb-5 mb-5">
 
-            <%
-              const isCustomer = (accessdata?.logas === 'custmor');
-              const drv = (!isCustomer && typeof driverProfile !== 'undefined' && driverProfile)
-                ? driverProfile
-                : null;
-              const isDriverView = Boolean(drv);
-              const drvAvail = (typeof driverAvailabilityMeta !== 'undefined' && driverAvailabilityMeta)
-                ? driverAvailabilityMeta
-                : { label: 'Available', badgeClass: 'bg-success-subtle text-success border border-success-subtle' };
-              const cust = (isCustomer && typeof customerProfile !== 'undefined' && customerProfile)
-                ? customerProfile
-                : (accessdata?.topbardata || {});
-              const cTypes = (typeof customerTypes !== 'undefined' && Array.isArray(customerTypes)) ? customerTypes : [];
-              const cPrefs = (typeof communicationPreferences !== 'undefined' && Array.isArray(communicationPreferences)) ? communicationPreferences : [];
-              const sContact = (typeof storeContact !== 'undefined' && storeContact)
-                ? storeContact
-                : { name: cust.store_name || '', phone: cust.store_phone || '', email: cust.store_email || '' };
-
-              // Resolve partitioned First / Last Name safely even for legacy records
-              let custFirstName = (cust.first_name || '').trim();
-              let custLastName = (cust.last_name || '').trim();
-              if (isCustomer && !custFirstName && !custLastName && cust.name) {
-                const rawN = String(cust.name).trim();
-                if (rawN.includes(',')) {
-                  const pts = rawN.split(',');
-                  custLastName = pts[0].trim();
-                  custFirstName = pts.slice(1).join(',').trim();
-                } else {
-                  const pts = rawN.split(/\s+/);
-                  custFirstName = pts[0] || '';
-                  custLastName = pts.slice(1).join(' ') || '';
-                }
-              }
-
-              let userDisplayName = isCustomer
-                ? ((custLastName && custFirstName) ? (custLastName + ', ' + custFirstName) : (cust.name || 'Customer'))
-                : (isDriverView ? (drv.full_name || accessdata?.topbardata?.name || 'Driver') : (accessdata?.topbardata?.name || 'Administrator'));
-              let userRoleName = accessdata?.roll?.roll || '';
-              let defaultAvatar = isCustomer ? '/images/profile-default.png' : '/images/default.png';
-              const rawImg = isCustomer
-                ? (cust.img || accessdata?.topbardata?.img)
-                : (isDriverView ? (drv.profile_photo || accessdata?.topbardata?.img) : accessdata?.topbardata?.img);
-              let userAvatarImg = (rawImg && String(rawImg).trim() !== '' && rawImg !== 'default.png')
-                ? ('/uploads/' + rawImg)
-                : defaultAvatar;
-
-              if (isCustomer) {
-                userRoleName = userRoleName || 'Customer';
-              } else if (isDriverView) {
-                userRoleName = userRoleName || 'Route Driver';
-              } else if (accessdata?.topbardata?.is_staff != 0) {
-                userRoleName = userRoleName || 'Staff';
-              } else if (accessdata?.isstore === true || accessdata?.logas === 'store') {
-                userRoleName = userRoleName || 'Store Manager';
-              } else {
-                userRoleName = userRoleName || 'Master Admin';
-              }
-
-              const storeLabel = (isCustomer ? (sContact.name || cust.store_name) : (isDriverView ? (drv.store_name || sContact.name) : null)) || accessdata?.topbardata?.store_name || accessdata?.topbardata?.store || '';
-              const isSmsOptedIn = Number(cust.sms_opt_in) === 1;
-
-              const matchedServiceType = cTypes.find(ct => String(cust.customer_type || '') === String(ct.name));
-              const serviceTypeDisplay = matchedServiceType
-                ? (matchedServiceType.name + (matchedServiceType.description ? (' — ' + matchedServiceType.description) : ''))
-                : (cust.customer_type || 'Counter • Counter');
-
-              const matchedCommPref = cPrefs.find(pref => Number(cust.communication_preference_id) === Number(pref.id));
-              const commPrefDisplay = matchedCommPref
-                ? (matchedCommPref.name + (matchedCommPref.description ? (' — ' + matchedCommPref.description) : ''))
-                : 'Not Set';
-            %>
-
-            <!-- Page Header Card -->
-            <div class="row mb-4">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-3">
-                        <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                            <div>
-                                <h3 class="mb-1 fw-bold text-dark d-flex align-items-center">
-                                    <i class="fa fa-user-circle text-primary me-2"></i><%= language.Profile || 'My Profile' %>
-                                </h3>
-                                <p class="text-muted mb-0 fs-13">
-                                    <%= isCustomer
-                                      ? 'Update your personal information, SMS order notifications, and account password'
-                                      : (isDriverView
-                                        ? 'View your complete driver profile, vehicle & license details, coverage zip codes, and update your password or photo'
-                                        : 'Manage your account credentials, contact information, and profile photo') %>
-                                </p>
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <a href="/index" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
-                                    <i class="fa fa-arrow-left me-1"></i> <%= language.Back_to_Dashboard || 'Back to Dashboard' %>
-                                </a>
-                            </div>
-                        </div>
+            <!-- Clean Page Banner Header (Matches Master Settings) -->
+            <div class="settings-banner mb-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="settings-icon-badge badge-primary-glass">
+                        <i class="fas fa-user-circle"></i>
+                    </div>
+                    <div>
+                        <h4 class="settings-card-title mb-1">
+                            <%= language.Profile || 'My Profile' %>
+                        </h4>
+                        <p class="settings-card-subtitle mb-0">
+                            <%= isCustomer
+                                ? 'Manage your personal details, SMS order alerts, and account password.'
+                                : (isDriverView
+                                    ? 'View your complete driver profile, route coverage, documents, and update photo or password.'
+                                    : 'Manage your account details, profile photo, and login security.') %>
+                        </p>
                     </div>
                 </div>
             </div>
 
             <% if (isCustomer) { %>
-                <!-- Customer Multi-Card Layout -->
-                <div class="row g-4 align-items-start">
+                <!-- ======================================================
+                     CUSTOMER PROFILE LAYOUT
+                     ====================================================== -->
+                <div class="row g-4">
 
-                    <!-- Left Column: Profile Summary Card + Change Password Form (Form 2) -->
-                    <div class="col-12 col-xl-4">
-
-                        <!-- Profile Identity Summary Card -->
-                        <div class="card border-0 shadow-sm rounded-3 mb-4">
-                            <div class="card-body p-4 text-center">
+                    <!-- Left Sticky Identity & Section Nav -->
+                    <div class="col-12 col-lg-4 col-xl-3">
+                        <div class="ms-nav-sticky">
+                            <!-- Identity Summary Card -->
+                            <div class="settings-section-card mb-3 ms-auto-height text-center">
                                 <div class="position-relative d-inline-block mb-3">
                                     <img id="file-preview"
                                         class="rounded-circle shadow-sm border border-3 border-primary"
                                         src="<%= userAvatarImg %>"
                                         onerror="this.onerror=null;this.src='<%= defaultAvatar %>';"
-                                        style="width: 112px; height: 112px; object-fit: cover;"
+                                        style="width: 104px; height: 104px; object-fit: cover;"
                                         alt="Profile Avatar">
                                     <label for="profile_image_input"
                                         class="btn btn-primary btn-sm rounded-circle position-absolute bottom-0 end-0 p-0 shadow-sm d-inline-flex align-items-center justify-content-center"
                                         style="width: 34px; height: 34px; cursor: pointer;"
                                         title="<%= language.Choose_a_photo || 'Upload Photo' %>">
-                                        <i class="fa fa-camera text-white fs-13"></i>
+                                        <i class="fas fa-camera text-white fs-12"></i>
                                     </label>
                                 </div>
-                                <h4 class="fw-bold mb-1 text-dark"><%= userDisplayName %></h4>
+                                <h5 class="settings-card-title mb-1"><%= userDisplayName %></h5>
                                 <div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3">
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-12">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-11">
                                         <%= userRoleName %>
                                     </span>
-                                    <span id="summary_sms_badge" class="badge <%= isSmsOptedIn ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle' %> px-3 py-1 rounded-pill fw-semibold fs-12">
-                                        <i class="fa fa-sms me-1"></i><%= isSmsOptedIn ? 'SMS Alerts On' : 'SMS Alerts Off' %>
+                                    <span id="summary_sms_badge" class="badge <%= isSmsOptedIn ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle' %> px-3 py-1 rounded-pill fw-semibold fs-11">
+                                        <i class="fas fa-sms me-1"></i><%= isSmsOptedIn ? 'SMS On' : 'SMS Off' %>
                                     </span>
                                 </div>
 
-                                <div class="border-top pt-3 text-start">
+                                <div class="border-top pt-3 text-start small">
                                     <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-at me-2"></i>Username</span>
-                                        <span class="fw-semibold small text-truncate"><%= cust.username || '—' %></span>
+                                        <span class="text-muted"><i class="fas fa-at fa-fw me-1"></i>Username</span>
+                                        <span class="fw-semibold text-truncate"><%= cust.username || '—' %></span>
                                     </div>
                                     <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-phone me-2"></i>Phone</span>
-                                        <span class="fw-semibold small text-truncate"><%= cust.number || '—' %></span>
+                                        <span class="text-muted"><i class="fas fa-phone fa-fw me-1"></i>Phone</span>
+                                        <span class="fw-semibold text-truncate"><%= cust.number || '—' %></span>
                                     </div>
-                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-envelope me-2"></i>Email</span>
-                                        <span class="fw-semibold small text-truncate"><%= cust.email || 'Not provided' %></span>
+                                    <div class="d-flex align-items-center justify-content-between py-2 <%= storeLabel ? 'border-bottom' : '' %> gap-2">
+                                        <span class="text-muted"><i class="fas fa-envelope fa-fw me-1"></i>Email</span>
+                                        <span class="fw-semibold text-truncate"><%= cust.email || 'Not set' %></span>
                                     </div>
                                     <% if (storeLabel) { %>
                                         <div class="d-flex align-items-center justify-content-between pt-2 gap-2">
-                                            <span class="text-muted small"><i class="fa fa-store me-2"></i>Assigned Store</span>
-                                            <span class="fw-semibold small text-truncate"><%= storeLabel %></span>
+                                            <span class="text-muted"><i class="fas fa-store fa-fw me-1"></i>Store</span>
+                                            <span class="fw-semibold text-truncate"><%= storeLabel %></span>
                                         </div>
                                     <% } %>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- FORM 2: Change Password Card -->
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
-                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-warning-subtle text-warning border border-warning-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                    <i class="fa fa-key"></i>
-                                </span>
-                                <div>
-                                    <h5 class="mb-0 fw-bold text-dark">Change Password</h5>
-                                    <small class="text-muted">Update your account password securely</small>
+                            <!-- Profile Sections Bootstrap List Group -->
+                            <div class="card border-0 shadow-sm rounded-3 mb-0 overflow-hidden d-none d-lg-block ms-auto-height">
+                                <div class="card-header py-3 px-3 border-bottom">
+                                    <h6 class="mb-0 fw-bold text-uppercase fs-12 d-flex align-items-center gap-2">
+                                        <i class="fas fa-compass text-primary"></i>
+                                        <span>Profile Sections</span>
+                                    </h6>
+                                </div>
+                                <div class="list-group list-group-flush ms-list-group" id="profileSectionNav">
+                                    <a class="list-group-item list-group-item-action active d-flex align-items-center justify-content-between py-3 px-3" href="#sec-cust-personal" data-section="sec-cust-personal" aria-current="true">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-id-card fa-fw"></i>
+                                            <span class="fw-semibold">Personal Details</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-75"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-cust-sms" data-section="sec-cust-sms">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-comment-dots fa-fw"></i>
+                                            <span class="fw-semibold">SMS Notifications</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-cust-password" data-section="sec-cust-password">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-key fa-fw"></i>
+                                            <span class="fw-semibold">Change Password</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-cust-address" data-section="sec-cust-address">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-map-marked-alt fa-fw"></i>
+                                            <span class="fw-semibold">Address &amp; Preferences</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
                                 </div>
                             </div>
-                            <form id="customerPasswordForm" action="/updatecustompro/password" method="POST">
-                                <div class="card-body p-4">
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="cust_username_readonly">
-                                                <%= language.Username || 'Username' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-at"></i></span>
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_username_readonly"
-                                                    value="<%= cust.username || '' %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Username cannot be changed"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="current_password">
-                                                Current Password <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-shield-alt"></i></span>
-                                                <input type="password" class="form-control" id="current_password" name="current_password"
-                                                    placeholder="Enter current password" autocomplete="current-password" required>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('current_password', this)" title="Toggle visibility">
-                                                    <i class="fa fa-eye"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="profile_password">
-                                                New Password <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
-                                                <input type="password" class="form-control" id="profile_password" name="password"
-                                                    placeholder="Minimum 6 characters" autocomplete="new-password" minlength="6" required>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
-                                                    <i class="fa fa-eye"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="profile_confirm_password">
-                                                Confirm New Password <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-check-circle"></i></span>
-                                                <input type="password" class="form-control" id="profile_confirm_password" name="confirm_password"
-                                                    placeholder="Re-enter new password" autocomplete="new-password" minlength="6" required>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_confirm_password', this)" title="Toggle visibility">
-                                                    <i class="fa fa-eye"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <small class="text-muted fs-12 d-block">Password must be at least 6 characters long.</small>
-                                            <div id="profile_password_mismatch" class="alert alert-danger py-2 px-3 small fw-semibold mt-2 mb-0 d-none" role="alert">
-                                                <i class="fa fa-exclamation-triangle me-1"></i>New Password and Confirm Password do not match.
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="card-footer bg-transparent border-top px-4 py-3 d-grid">
-                                    <button class="btn btn-primary fw-semibold shadow-sm" type="submit">
-                                        <i class="fa fa-key me-2"></i>Update Password
-                                    </button>
-                                </div>
-                            </form>
                         </div>
-
                     </div>
 
-                    <!-- Right Column: Form 1 (Editable Details + SMS Toggle) + Read-Only Address & Preferences Card -->
-                    <div class="col-12 col-xl-8">
+                    <!-- Right Content Column -->
+                    <div class="col-12 col-lg-8 col-xl-9 d-flex flex-column gap-4">
 
-                        <!-- FORM 1: Update Customer Details & SMS Notification Preference -->
-                        <form id="profileUpdateForm" action="/updatecustompro" method="POST" enctype="multipart/form-data">
+                        <!-- FORM 1: Customer Personal Details & SMS Preference -->
+                        <form id="profileUpdateForm" action="/updatecustompro" method="POST" enctype="multipart/form-data" class="d-flex flex-column gap-4">
 
-                            <!-- Section Card 1: Personal & Contact Details -->
-                            <div class="card border-0 shadow-sm rounded-3 mb-4">
-                                <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-3">
-                                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                            <i class="fa fa-id-card"></i>
-                                        </span>
+                            <!-- Section 1: Personal & Contact Details -->
+                            <section id="sec-cust-personal" class="settings-section-card mb-0 ms-auto-height">
+                                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <div class="d-flex align-items-center">
+                                        <div class="settings-icon-badge badge-primary-glass">
+                                            <i class="fas fa-id-card"></i>
+                                        </div>
                                         <div>
-                                            <h5 class="mb-0 fw-bold text-dark">Personal &amp; Contact Details</h5>
-                                            <small class="text-muted">Keep your contact information and delivery instructions current</small>
+                                            <h5 class="settings-card-title mb-0">Personal &amp; Contact Details</h5>
+                                            <p class="settings-card-subtitle mb-0">Update your name, contact info, photo, and delivery notes</p>
                                         </div>
                                     </div>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold fs-12">
-                                        <i class="fa fa-pen me-1"></i>Editable
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold fs-11">
+                                        <i class="fas fa-pen me-1"></i>Editable
                                     </span>
                                 </div>
-                                <div class="card-body p-4">
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_first_name">
-                                                <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
-                                                <input type="text" class="form-control" id="cust_first_name" name="first_name"
-                                                    value="<%= custFirstName %>" placeholder="Enter first name" required>
-                                            </div>
-                                        </div>
 
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_last_name">
-                                                <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
-                                                <input type="text" class="form-control" id="cust_last_name" name="last_name"
-                                                    value="<%= custLastName %>" placeholder="Enter last name" required>
-                                            </div>
-                                        </div>
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_first_name">
+                                            <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text" class="form-control" id="cust_first_name" name="first_name"
+                                            value="<%= custFirstName %>" placeholder="Enter first name" required>
+                                    </div>
 
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_number">
-                                                <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-phone"></i></span>
-                                                <input type="text" class="form-control" id="cust_number" name="number"
-                                                    value="<%= cust.number || '' %>" placeholder="Enter phone number" required>
-                                            </div>
-                                        </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_last_name">
+                                            <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text" class="form-control" id="cust_last_name" name="last_name"
+                                            value="<%= custLastName %>" placeholder="Enter last name" required>
+                                    </div>
 
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_email">
-                                                <%= language.Email || 'Email Address' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-envelope"></i></span>
-                                                <input type="email" class="form-control" id="cust_email" name="email"
-                                                    value="<%= cust.email || '' %>" placeholder="Enter email address (optional)">
-                                            </div>
-                                        </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_number">
+                                            <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text" class="form-control" id="cust_number" name="number"
+                                            value="<%= cust.number || '' %>" placeholder="Enter phone number" required>
+                                    </div>
 
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_dob">
-                                                <%= language.Date_of_Birth || 'Date of Birth' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-calendar-alt"></i></span>
-                                                <input type="date" class="form-control" id="cust_dob" name="dob"
-                                                    value="<%= cust.dob_formatted || '' %>">
-                                            </div>
-                                        </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_email">
+                                            <%= language.Email || 'Email Address' %>
+                                        </label>
+                                        <input type="email" class="form-control" id="cust_email" name="email"
+                                            value="<%= cust.email || '' %>" placeholder="Enter email address (optional)">
+                                    </div>
 
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="profile_image_input">
-                                                <%= language.Choose_a_photo || 'Profile Photo' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-image"></i></span>
-                                                <input type="file" class="form-control" id="profile_image_input" name="image"
-                                                    accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                            </div>
-                                            <small class="text-muted fs-12 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to keep current photo.</small>
-                                        </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_dob">
+                                            <%= language.Date_of_Birth || 'Date of Birth' %>
+                                        </label>
+                                        <input type="date" class="form-control" id="cust_dob" name="dob"
+                                            value="<%= cust.dob_formatted || '' %>">
+                                    </div>
 
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="cust_memo">
-                                                Special Instructions / Delivery Notes
-                                            </label>
-                                            <textarea class="form-control" id="cust_memo" name="memo" rows="2"
-                                                placeholder="e.g. Gate code, starch preference, leave at front desk..."><%= cust.memo || '' %></textarea>
-                                        </div>
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_image_input">
+                                            <%= language.Choose_a_photo || 'Profile Photo' %>
+                                        </label>
+                                        <input type="file" class="form-control" id="profile_image_input" name="image"
+                                            accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
+                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB).</small>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_memo">
+                                            Special Instructions / Delivery Notes
+                                        </label>
+                                        <textarea class="form-control" id="cust_memo" name="memo" rows="2"
+                                            placeholder="e.g. Gate code, starch preference, leave at front desk..."><%= cust.memo || '' %></textarea>
                                     </div>
                                 </div>
-                            </div>
+                            </section>
 
-                            <!-- Section Card 2: SMS Order Status Notifications -->
-                            <div class="card border-0 shadow-sm rounded-3 mb-4">
-                                <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-3">
-                                        <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-success-subtle text-success border border-success-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                            <i class="fa fa-sms"></i>
-                                        </span>
+                            <!-- Section 2: SMS Order Status Notifications -->
+                            <section id="sec-cust-sms" class="settings-section-card mb-0 ms-auto-height">
+                                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                    <div class="d-flex align-items-center">
+                                        <div class="settings-icon-badge badge-info-glass">
+                                            <i class="fas fa-comment-dots"></i>
+                                        </div>
                                         <div>
-                                            <h5 class="mb-0 fw-bold text-dark">Order Status Notifications</h5>
-                                            <small class="text-muted">Manage automated SMS alerts for your garment orders</small>
+                                            <h5 class="settings-card-title mb-0">Order Status Notifications</h5>
+                                            <p class="settings-card-subtitle mb-0">Automated SMS alerts for your garment orders</p>
                                         </div>
                                     </div>
-                                    <span id="sms_status_badge" class="badge <%= isSmsOptedIn ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle' %> rounded-pill px-3 py-1 fw-semibold fs-12">
+                                    <span id="sms_status_badge" class="badge <%= isSmsOptedIn ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle' %> rounded-pill px-3 py-1 fw-semibold fs-11">
                                         <%= isSmsOptedIn ? 'Enabled' : 'Disabled' %>
                                     </span>
                                 </div>
-                                <div class="card-body p-4">
-                                    <div class="border rounded-3 p-3 bg-light-subtle d-flex align-items-center justify-content-between gap-3 flex-wrap">
-                                        <div class="flex-grow-1">
-                                            <label class="form-check-label fw-bold d-block mb-1" for="cust_sms_opt_in">
-                                                Receive SMS order status notifications
-                                            </label>
-                                            <p class="text-muted small mb-0">
-                                                Enable to receive text message updates when your orders are checked in, ready for pickup, or scheduled for route delivery. Disable at any time to stop automated SMS alerts.
-                                            </p>
-                                        </div>
-                                        <div class="form-check form-switch fs-4 m-0 flex-shrink-0">
-                                            <input class="form-check-input" type="checkbox" role="switch" id="cust_sms_opt_in" name="sms_opt_in" value="1"
-                                                <%= isSmsOptedIn ? 'checked' : '' %>>
-                                        </div>
+
+                                <div class="border rounded-3 p-3 bg-light-subtle d-flex align-items-center justify-content-between gap-3 flex-wrap">
+                                    <div class="flex-grow-1">
+                                        <label class="form-check-label fw-bold d-block mb-1" for="cust_sms_opt_in">
+                                            Receive SMS order status notifications
+                                        </label>
+                                        <p class="text-muted small mb-0">
+                                            Get text updates when orders are checked in, ready for pickup, or scheduled for delivery.
+                                        </p>
+                                    </div>
+                                    <div class="form-check form-switch fs-4 m-0 flex-shrink-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="cust_sms_opt_in" name="sms_opt_in" value="1"
+                                            <%= isSmsOptedIn ? 'checked' : '' %>>
                                     </div>
                                 </div>
-                                <div class="card-footer bg-transparent border-top px-4 py-3 d-flex justify-content-end align-items-center gap-2 flex-wrap">
-                                    <a href="/index" class="btn btn-outline-secondary px-4">
-                                        <%= language.Cancel || 'Cancel' %>
-                                    </a>
-                                    <button class="btn btn-primary px-4 fw-semibold shadow-sm" type="submit">
-                                        <i class="fa fa-save me-2"></i>Save Profile Details
+
+                                <div class="d-flex justify-content-end align-items-center gap-2 mt-4 pt-3 border-top">
+                                    <button type="reset" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+                                        <i class="fas fa-undo me-1"></i>Reset
+                                    </button>
+                                    <button class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm" type="submit">
+                                        <i class="fas fa-save me-1"></i>Save Profile
                                     </button>
                                 </div>
-                            </div>
+                            </section>
 
                         </form>
 
-                        <!-- Section Card 3: Address & Account Preferences (Read-Only) -->
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-info-subtle text-info border border-info-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                        <i class="fa fa-map-marked-alt"></i>
-                                    </span>
+                        <!-- FORM 2: Change Password -->
+                        <section id="sec-cust-password" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-ops-glass">
+                                        <i class="fas fa-key"></i>
+                                    </div>
                                     <div>
-                                        <h5 class="mb-0 fw-bold text-dark">Address &amp; Account Preferences</h5>
-                                        <small class="text-muted">Service address, pickup/delivery mode, and primary communication channel</small>
+                                        <h5 class="settings-card-title mb-0">Change Password</h5>
+                                        <p class="settings-card-subtitle mb-0">Keep your account login credentials secure</p>
                                     </div>
                                 </div>
-                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1 fw-semibold fs-12">
-                                    <i class="fa fa-lock me-1"></i>Read Only
+                            </div>
+
+                            <form id="customerPasswordForm" action="/updatecustompro/password" method="POST">
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="cust_username_readonly">
+                                            <%= language.Username || 'Username' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control bg-light-subtle text-muted" id="cust_username_readonly"
+                                                value="<%= cust.username || '' %>" readonly tabindex="-1" aria-readonly="true">
+                                            <span class="input-group-text bg-light-subtle text-muted" title="Username cannot be changed"><i class="fas fa-lock"></i></span>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="current_password">
+                                            Current Password <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="current_password" name="current_password"
+                                                placeholder="Enter current password" autocomplete="current-password" required>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('current_password', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_password">
+                                            New Password <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="profile_password" name="password"
+                                                placeholder="Minimum 6 characters" autocomplete="new-password" minlength="6" required>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_confirm_password">
+                                            Confirm New Password <span class="text-danger">*</span>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="profile_confirm_password" name="confirm_password"
+                                                placeholder="Re-enter new password" autocomplete="new-password" minlength="6" required>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_confirm_password', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <div id="profile_password_mismatch" class="alert alert-danger py-2 px-3 small fw-semibold mb-0 d-none" role="alert">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>New Password and Confirm Password do not match.
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-4 pt-3 border-top">
+                                    <small class="text-muted">Minimum 6 characters required.</small>
+                                    <button class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm" type="submit">
+                                        <i class="fas fa-key me-1"></i>Update Password
+                                    </button>
+                                </div>
+                            </form>
+                        </section>
+
+                        <!-- Section 4: Address & Account Preferences (Read-Only) -->
+                        <section id="sec-cust-address" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-info-glass">
+                                        <i class="fas fa-map-marked-alt"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0">Address &amp; Account Preferences</h5>
+                                        <p class="settings-card-subtitle mb-0">Service address, pickup/delivery mode, and communication preference</p>
+                                    </div>
+                                </div>
+                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1 fw-semibold fs-11">
+                                    <i class="fas fa-lock me-1"></i>Store Managed
                                 </span>
                             </div>
-                            <div class="card-body p-4">
 
-                                <!-- Info Card: Instructions to Contact Store for Changes -->
-                                <div class="alert alert-info bg-info-subtle border border-info-subtle rounded-3 p-3 mb-4" role="alert">
-                                    <div class="d-flex align-items-start gap-3">
-                                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-info text-white flex-shrink-0 mt-1" style="width: 32px; height: 32px;">
-                                            <i class="fa fa-info"></i>
+                            <div class="alert alert-info bg-info-subtle border border-info-subtle rounded-3 p-3 mb-4 small" role="alert">
+                                <div class="fw-bold mb-1"><i class="fas fa-info-circle me-1"></i>Need to update your address or service preferences?</div>
+                                <p class="mb-2">Contact your store team to keep routes and billing accurate:</p>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <% if (sContact.name) { %>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-semibold">
+                                            <i class="fas fa-store me-1"></i><%= sContact.name %>
                                         </span>
-                                        <div class="flex-grow-1">
-                                            <h6 class="fw-bold mb-1">Store-Managed Details — Changes Restricted</h6>
-                                            <p class="small mb-2">
-                                                To keep your pickup/delivery routes and billing preferences accurate, your address, preferred service type, and communication channel cannot be modified directly from your account. If you need any updates, please contact our store team and we will gladly update them for you:
-                                            </p>
-                                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                                <% if (sContact.name) { %>
-                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-semibold">
-                                                        <i class="fa fa-store me-1"></i><%= sContact.name %>
-                                                    </span>
-                                                <% } %>
-                                                <% if (sContact.phone) { %>
-                                                    <a href="tel:<%= sContact.phone.replace(/[^\d+]/g, '') %>" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3">
-                                                        <i class="fa fa-phone me-1"></i><%= sContact.phone %>
-                                                    </a>
-                                                <% } %>
-                                                <% if (sContact.email) { %>
-                                                    <a href="mailto:<%= sContact.email %>" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3">
-                                                        <i class="fa fa-envelope me-1"></i><%= sContact.email %>
-                                                    </a>
-                                                <% } %>
-                                                <% if (!sContact.phone && !sContact.email) { %>
-                                                    <span class="small fw-semibold">Please call or email your local store front desk for assistance.</span>
-                                                <% } %>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    <% } %>
+                                    <% if (sContact.phone) { %>
+                                        <a href="tel:<%= sContact.phone.replace(/[^\d+]/g, '') %>" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3">
+                                            <i class="fas fa-phone me-1"></i><%= sContact.phone %>
+                                        </a>
+                                    <% } %>
+                                    <% if (sContact.email) { %>
+                                        <a href="mailto:<%= sContact.email %>" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold px-3">
+                                            <i class="fas fa-envelope me-1"></i><%= sContact.email %>
+                                        </a>
+                                    <% } %>
+                                    <% if (!sContact.phone && !sContact.email) { %>
+                                        <span class="fw-semibold">Please call or email your local store front desk.</span>
+                                    <% } %>
                                 </div>
-
-                                <!-- Sub-section A: Read-Only Address Details -->
-                                <div class="mb-4">
-                                    <h6 class="fw-bold text-uppercase text-muted small mb-3 d-flex align-items-center gap-2">
-                                        <i class="fa fa-map-marker-alt text-primary"></i>
-                                        <span>Address Details</span>
-                                    </h6>
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="cust_address">
-                                                <%= language.Street_Address || 'Street Address' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-home"></i></span>
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_address"
-                                                    value="<%= cust.address || '—' %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Managed by store"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-md-5">
-                                            <label class="form-label fw-semibold" for="cust_city">
-                                                <%= language.City || 'City' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_city"
-                                                    value="<%= cust.city || '—' %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Managed by store"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-md-4">
-                                            <label class="form-label fw-semibold" for="cust_state">
-                                                <%= language.State || 'State / Province' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_state"
-                                                    value="<%= cust.state || '—' %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Managed by store"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-md-3">
-                                            <label class="form-label fw-semibold" for="cust_zipcode">
-                                                <%= language.Zip_Code || 'Zip / Postal Code' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_zipcode"
-                                                    value="<%= cust.zipcode || '—' %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Managed by store"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <hr class="my-4">
-
-                                <!-- Sub-section B: Read-Only Service & Communication Preferences -->
-                                <div>
-                                    <h6 class="fw-bold text-uppercase text-muted small mb-3 d-flex align-items-center gap-2">
-                                        <i class="fa fa-sliders-h text-primary"></i>
-                                        <span>Service &amp; Communication Preferences</span>
-                                    </h6>
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_service_type">
-                                                Preferred Service Type
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-truck"></i></span>
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_service_type"
-                                                    value="<%= serviceTypeDisplay %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Managed by store"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold" for="cust_comm_pref">
-                                                Communication Preference
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-comments"></i></span>
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="cust_comm_pref"
-                                                    value="<%= commPrefDisplay %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Managed by store"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
                             </div>
-                        </div>
+
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label fw-semibold small text-muted mb-1" for="cust_address">
+                                        <%= language.Street_Address || 'Street Address' %>
+                                    </label>
+                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_address"
+                                        value="<%= cust.address || '—' %>" readonly tabindex="-1" aria-readonly="true">
+                                </div>
+
+                                <div class="col-12 col-md-5">
+                                    <label class="form-label fw-semibold small text-muted mb-1" for="cust_city">
+                                        <%= language.City || 'City' %>
+                                    </label>
+                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_city"
+                                        value="<%= cust.city || '—' %>" readonly tabindex="-1" aria-readonly="true">
+                                </div>
+
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1" for="cust_state">
+                                        <%= language.State || 'State / Province' %>
+                                    </label>
+                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_state"
+                                        value="<%= cust.state || '—' %>" readonly tabindex="-1" aria-readonly="true">
+                                </div>
+
+                                <div class="col-12 col-md-3">
+                                    <label class="form-label fw-semibold small text-muted mb-1" for="cust_zipcode">
+                                        <%= language.Zip_Code || 'Zip / Postal Code' %>
+                                    </label>
+                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_zipcode"
+                                        value="<%= cust.zipcode || '—' %>" readonly tabindex="-1" aria-readonly="true">
+                                </div>
+
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1" for="cust_service_type">
+                                        Preferred Service Type
+                                    </label>
+                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_service_type"
+                                        value="<%= serviceTypeDisplay %>" readonly tabindex="-1" aria-readonly="true">
+                                </div>
+
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1" for="cust_comm_pref">
+                                        Communication Preference
+                                    </label>
+                                    <input type="text" class="form-control bg-light-subtle text-muted" id="cust_comm_pref"
+                                        value="<%= commPrefDisplay %>" readonly tabindex="-1" aria-readonly="true">
+                                </div>
+                            </div>
+                        </section>
 
                     </div>
                 </div>
 
             <% } else if (isDriverView) { %>
-                <!-- Driver / Route Dispatcher Complete Profile Layout -->
-                <div class="row g-4 align-items-start">
+                <!-- ======================================================
+                     DRIVER / ROUTE DISPATCHER PROFILE LAYOUT
+                     ====================================================== -->
+                <div class="row g-4">
 
-                    <!-- Left Column: Driver Identity Summary + Account Security / Photo Update -->
-                    <div class="col-12 col-xl-4">
-
-                        <!-- Driver Identity Summary Card -->
-                        <div class="card border-0 shadow-sm rounded-3 mb-4">
-                            <div class="card-body p-4 text-center">
+                    <!-- Left Sticky Identity & Section Nav -->
+                    <div class="col-12 col-lg-4 col-xl-3">
+                        <div class="ms-nav-sticky">
+                            <!-- Driver Identity Card -->
+                            <div class="settings-section-card mb-3 ms-auto-height text-center">
                                 <div class="position-relative d-inline-block mb-3">
                                     <img id="file-preview"
                                         class="rounded-circle shadow-sm border border-3 border-primary"
                                         src="<%= userAvatarImg %>"
                                         onerror="this.onerror=null;this.src='<%= defaultAvatar %>';"
-                                        style="width: 112px; height: 112px; object-fit: cover;"
+                                        style="width: 104px; height: 104px; object-fit: cover;"
                                         alt="Driver Avatar">
                                     <label for="profile_image_input"
                                         class="btn btn-primary btn-sm rounded-circle position-absolute bottom-0 end-0 p-0 shadow-sm d-inline-flex align-items-center justify-content-center"
                                         style="width: 34px; height: 34px; cursor: pointer;"
                                         title="<%= language.Choose_a_photo || 'Upload Photo' %>">
-                                        <i class="fa fa-camera text-white fs-13"></i>
+                                        <i class="fas fa-camera text-white fs-12"></i>
                                     </label>
                                 </div>
-                                <h4 class="fw-bold mb-1 text-dark"><%= userDisplayName %></h4>
-                                <div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3">
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-12">
-                                        <i class="fas fa-id-card me-1"></i><%= userRoleName %>
+                                <h5 class="settings-card-title mb-1"><%= userDisplayName %></h5>
+                                <div class="d-flex justify-content-center align-items-center flex-wrap gap-1 mb-3">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill fw-semibold fs-11">
+                                        <%= userRoleName %>
                                     </span>
-                                    <span class="badge <%= drvAvail.badgeClass %> px-3 py-1 rounded-pill fw-semibold fs-12">
+                                    <span class="badge <%= drvAvail.badgeClass %> px-2 py-1 rounded-pill fw-semibold fs-11">
                                         <%= drvAvail.label %>
                                     </span>
-                                    <span class="badge <%= Number(drv.status) === 1 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' %> px-3 py-1 rounded-pill fw-semibold fs-12">
+                                    <span class="badge <%= Number(drv.status) === 1 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle' %> px-2 py-1 rounded-pill fw-semibold fs-11">
                                         <%= Number(drv.status) === 1 ? 'Active' : 'Inactive' %>
                                     </span>
                                 </div>
 
-                                <div class="border-top pt-3 text-start">
+                                <div class="border-top pt-3 text-start small">
                                     <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-at me-2"></i>Username</span>
-                                        <span class="fw-semibold small text-truncate"><%= drv.username || accessdata?.topbardata?.username || '—' %></span>
+                                        <span class="text-muted"><i class="fas fa-at fa-fw me-1"></i>Username</span>
+                                        <span class="fw-semibold text-truncate"><%= drv.username || accessdata?.topbardata?.username || '—' %></span>
                                     </div>
                                     <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-phone me-2"></i>Mobile</span>
-                                        <span class="fw-semibold small text-truncate"><%= drv.mobile_number || '—' %></span>
+                                        <span class="text-muted"><i class="fas fa-phone fa-fw me-1"></i>Mobile</span>
+                                        <span class="fw-semibold text-truncate"><%= drv.mobile_number || '—' %></span>
                                     </div>
                                     <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fab fa-whatsapp text-success me-2"></i>WhatsApp</span>
-                                        <span class="fw-semibold small text-truncate"><%= drv.whatsapp_number || '—' %></span>
+                                        <span class="text-muted"><i class="fab fa-whatsapp fa-fw text-success me-1"></i>WhatsApp</span>
+                                        <span class="fw-semibold text-truncate"><%= drv.whatsapp_number || '—' %></span>
                                     </div>
                                     <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-envelope me-2"></i>Email</span>
-                                        <span class="fw-semibold small text-truncate"><%= drv.email || 'Not provided' %></span>
-                                    </div>
-                                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
-                                        <span class="text-muted small"><i class="fa fa-store me-2"></i>Assigned Store</span>
-                                        <span class="fw-semibold small text-truncate"><%= storeLabel || '—' %></span>
+                                        <span class="text-muted"><i class="fas fa-store fa-fw me-1"></i>Store</span>
+                                        <span class="fw-semibold text-truncate"><%= storeLabel || '—' %></span>
                                     </div>
                                     <div class="d-flex align-items-center justify-content-between pt-2 gap-2">
-                                        <span class="text-muted small"><i class="fa fa-calendar-alt me-2"></i>Joining Date</span>
-                                        <span class="fw-semibold small text-truncate"><%= drv.joining_date_formatted || '—' %></span>
+                                        <span class="text-muted"><i class="fas fa-calendar-alt fa-fw me-1"></i>Joined</span>
+                                        <span class="fw-semibold text-truncate"><%= drv.joining_date_formatted || '—' %></span>
                                     </div>
+                                </div>
+                            </div>
+
+                            <!-- Driver Sections Bootstrap List Group -->
+                            <div class="card border-0 shadow-sm rounded-3 mb-0 overflow-hidden d-none d-lg-block ms-auto-height">
+                                <div class="card-header py-3 px-3 border-bottom">
+                                    <h6 class="mb-0 fw-bold text-uppercase fs-12 d-flex align-items-center gap-2">
+                                        <i class="fas fa-compass text-primary"></i>
+                                        <span>Profile Sections</span>
+                                    </h6>
+                                </div>
+                                <div class="list-group list-group-flush ms-list-group" id="profileSectionNav">
+                                    <a class="list-group-item list-group-item-action active d-flex align-items-center justify-content-between py-3 px-3" href="#sec-drv-personal" data-section="sec-drv-personal" aria-current="true">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-user-tie fa-fw"></i>
+                                            <span class="fw-semibold">Personal &amp; Contact</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-75"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-drv-coverage" data-section="sec-drv-coverage">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-map-marked-alt fa-fw"></i>
+                                            <span class="fw-semibold">Address &amp; Coverage</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-drv-vehicle" data-section="sec-drv-vehicle">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-truck fa-fw"></i>
+                                            <span class="fw-semibold">Vehicle &amp; Documents</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-drv-security" data-section="sec-drv-security">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-key fa-fw"></i>
+                                            <span class="fw-semibold">Security &amp; Photo</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
                                 </div>
                             </div>
                         </div>
+                    </div>
 
-                        <!-- Driver Account Security (Update Photo / Password) -->
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
-                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-warning-subtle text-warning border border-warning-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                    <i class="fa fa-key"></i>
+                    <!-- Right Content Column -->
+                    <div class="col-12 col-lg-8 col-xl-9 d-flex flex-column gap-4">
+
+                        <!-- Section 1: Personal, Contact & Emergency Details -->
+                        <section id="sec-drv-personal" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-primary-glass">
+                                        <i class="fas fa-user-tie"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0">Personal &amp; Contact Information</h5>
+                                        <p class="settings-card-subtitle mb-0">Registered driver contact and emergency details</p>
+                                    </div>
+                                </div>
+                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1 fw-semibold fs-11">
+                                    <i class="fas fa-lock me-1"></i>Store Managed
                                 </span>
-                                <div>
-                                    <h5 class="mb-0 fw-bold text-dark">Account Security &amp; Photo</h5>
-                                    <small class="text-muted">Update your profile photo or login password</small>
+                            </div>
+
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Full Name</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.full_name || '—' %></div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Assigned Store</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-store text-primary me-1"></i><%= drv.store_name || '—' %>
+                                        <% if (drv.store_phone) { %>
+                                            <span class="text-muted fw-normal small ms-1">(<%= drv.store_phone %>)</span>
+                                        <% } %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Mobile Number</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-phone text-primary me-1"></i><%= drv.mobile_number || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">WhatsApp Number</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fab fa-whatsapp text-success me-1"></i><%= drv.whatsapp_number || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Email Address</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold text-truncate" title="<%= drv.email || '' %>">
+                                        <i class="fas fa-envelope text-info me-1"></i><%= drv.email || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Emergency Contact Name</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-user-shield text-warning me-1"></i><%= drv.emergency_contact_name || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Emergency Contact Phone</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-phone-volume text-warning me-1"></i><%= drv.emergency_contact_phone || '—' %>
+                                    </div>
                                 </div>
                             </div>
+                        </section>
+
+                        <!-- Section 2: Address & Route Coverage Area -->
+                        <section id="sec-drv-coverage" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-info-glass">
+                                        <i class="fas fa-map-marked-alt"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0">Address &amp; Service Coverage Area</h5>
+                                        <p class="settings-card-subtitle mb-0">Home address, primary ZIP, and assigned coverage ZIP codes</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Street Address</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-map-marker-alt text-danger me-1"></i><%= drv.address || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">City</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.city || '—' %></div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">State / Province</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.state || '—' %></div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Primary Zip Code</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-map-pin text-primary me-1"></i><%= drv.zipcode || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Additional Service Coverage Zip Codes</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle">
+                                        <% if (Array.isArray(drv.service_zip_list) && drv.service_zip_list.length > 0) { %>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <% drv.service_zip_list.forEach(function(z) { %>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-semibold">
+                                                        <i class="fas fa-map-pin me-1"></i><%= z %>
+                                                    </span>
+                                                <% }); %>
+                                            </div>
+                                        <% } else { %>
+                                            <span class="text-muted small">Primary ZIP code only</span>
+                                        <% } %>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Section 3: Vehicle, Licensing & Documents -->
+                        <section id="sec-drv-vehicle" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-primary-glass">
+                                        <i class="fas fa-truck"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0">Vehicle, Licensing &amp; Documents</h5>
+                                        <p class="settings-card-subtitle mb-0">Vehicle info, ID card, license status, and uploaded documents</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-3">
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Vehicle Type</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-truck text-success me-1"></i><%= drv.vehicle_type || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Vehicle Plate / Number</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.vehicle_number || '—' %></div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Vehicle Model</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.vehicle_model || '—' %></div>
+                                </div>
+
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">ID Card Number</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="far fa-id-card text-primary me-1"></i><%= drv.id_card_number || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Driving License Number</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
+                                        <i class="fas fa-id-badge text-info me-1"></i><%= drv.driving_license_number || '—' %>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="form-label fw-semibold small text-muted mb-1">License Expiry Date</label>
+                                    <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold d-flex align-items-center justify-content-between gap-2">
+                                        <span><%= drv.license_expiry_formatted || '—' %></span>
+                                        <% if (drv.license_expiry_formatted && drv.license_status === 'expired') { %>
+                                            <span class="badge bg-danger-subtle text-danger border">Expired</span>
+                                        <% } else if (drv.license_expiry_formatted && drv.license_status === 'expiring_soon') { %>
+                                            <span class="badge bg-warning-subtle text-warning border">Expiring Soon</span>
+                                        <% } else if (drv.license_expiry_formatted) { %>
+                                            <span class="badge bg-success-subtle text-success border">Valid</span>
+                                        <% } %>
+                                    </div>
+                                </div>
+
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1">ID Card Document</label>
+                                    <div class="border rounded-3 p-3 bg-light-subtle text-center">
+                                        <% if (drv.id_card_image_url) { %>
+                                            <a href="<%= drv.id_card_image_url %>" target="_blank" rel="noopener" class="d-inline-block">
+                                                <img src="<%= drv.id_card_image_url %>" alt="ID Card" class="img-fluid rounded border shadow-sm" style="max-height: 140px; object-fit: contain;">
+                                            </a>
+                                            <div class="mt-2">
+                                                <a href="<%= drv.id_card_image_url %>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary">
+                                                    <i class="fas fa-external-link-alt me-1"></i>View Full Size
+                                                </a>
+                                            </div>
+                                        <% } else { %>
+                                            <div class="text-muted small py-3"><i class="far fa-id-card me-1"></i>No ID card image uploaded</div>
+                                        <% } %>
+                                    </div>
+                                </div>
+
+                                <div class="col-12 col-md-6">
+                                    <label class="form-label fw-semibold small text-muted mb-1">Driving License Document</label>
+                                    <div class="border rounded-3 p-3 bg-light-subtle text-center">
+                                        <% if (drv.driving_license_image_url) { %>
+                                            <a href="<%= drv.driving_license_image_url %>" target="_blank" rel="noopener" class="d-inline-block">
+                                                <img src="<%= drv.driving_license_image_url %>" alt="Driving License" class="img-fluid rounded border shadow-sm" style="max-height: 140px; object-fit: contain;">
+                                            </a>
+                                            <div class="mt-2">
+                                                <a href="<%= drv.driving_license_image_url %>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary">
+                                                    <i class="fas fa-external-link-alt me-1"></i>View Full Size
+                                                </a>
+                                            </div>
+                                        <% } else { %>
+                                            <div class="text-muted small py-3"><i class="fas fa-id-badge me-1"></i>No driving license image uploaded</div>
+                                        <% } %>
+                                    </div>
+                                </div>
+
+                                <% if (drv.notes && String(drv.notes).trim() !== '') { %>
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold small text-muted mb-1">Notes</label>
+                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle small"><%= drv.notes %></div>
+                                    </div>
+                                <% } %>
+                            </div>
+                        </section>
+
+                        <!-- Section 4: Account Security & Photo Update -->
+                        <section id="sec-drv-security" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-ops-glass">
+                                        <i class="fas fa-key"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0">Account Security &amp; Photo</h5>
+                                        <p class="settings-card-subtitle mb-0">Update your profile photo or login password</p>
+                                    </div>
+                                </div>
+                            </div>
+
                             <form id="profileUpdateForm" action="/updatestaff" method="POST" enctype="multipart/form-data">
                                 <input type="hidden" name="name" value="<%= drv.full_name || accessdata?.topbardata?.name || '' %>">
                                 <input type="hidden" name="number" value="<%= drv.mobile_number || accessdata?.topbardata?.number || '' %>">
                                 <input type="hidden" name="email" value="<%= drv.email || accessdata?.topbardata?.email || '' %>">
-                                <div class="card-body p-4">
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="drv_username_readonly">Username</label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-at"></i></span>
-                                                <input type="text" class="form-control bg-light-subtle text-muted" id="drv_username_readonly"
-                                                    name="username" value="<%= drv.username || accessdata?.topbardata?.username || '' %>" readonly tabindex="-1" aria-readonly="true">
-                                                <span class="input-group-text bg-light-subtle text-muted" title="Username cannot be changed"><i class="fa fa-lock"></i></span>
-                                            </div>
-                                        </div>
 
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="profile_image_input">Profile Photo</label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-image"></i></span>
-                                                <input type="file" class="form-control" id="profile_image_input" name="image"
-                                                    accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                            </div>
-                                            <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB).</small>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold" for="profile_password">New Password</label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
-                                                <input type="password" class="form-control" id="profile_password" name="password"
-                                                    placeholder="Leave blank to keep current password" minlength="6" autocomplete="new-password">
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
-                                                    <i class="fa fa-eye"></i>
-                                                </button>
-                                            </div>
-                                            <small class="text-muted fs-11 d-block mt-1">Minimum 6 characters when changing password.</small>
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="drv_username_readonly">Username</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control bg-light-subtle text-muted" id="drv_username_readonly"
+                                                name="username" value="<%= drv.username || accessdata?.topbardata?.username || '' %>" readonly tabindex="-1" aria-readonly="true">
+                                            <span class="input-group-text bg-light-subtle text-muted" title="Username cannot be changed"><i class="fas fa-lock"></i></span>
                                         </div>
                                     </div>
+
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_image_input">Profile Photo</label>
+                                        <input type="file" class="form-control" id="profile_image_input" name="image"
+                                            accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
+                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB).</small>
+                                    </div>
+
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_password">New Password</label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="profile_password" name="password"
+                                                placeholder="Leave blank to keep current" minlength="6" autocomplete="new-password">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                        <small class="text-muted fs-11 d-block mt-1">Min. 6 characters when changing.</small>
+                                    </div>
                                 </div>
-                                <div class="card-footer bg-transparent border-top px-4 py-3 d-grid">
-                                    <button class="btn btn-primary fw-semibold shadow-sm" type="submit">
-                                        <i class="fa fa-save me-2"></i>Save Photo / Password
+
+                                <div class="d-flex justify-content-end align-items-center gap-2 mt-4 pt-3 border-top">
+                                    <button type="reset" class="btn btn-outline-secondary btn-sm px-3 fw-semibold">
+                                        <i class="fas fa-undo me-1"></i>Reset
+                                    </button>
+                                    <button class="btn btn-primary btn-sm px-4 fw-semibold shadow-sm" type="submit">
+                                        <i class="fas fa-save me-1"></i>Save Photo / Password
                                     </button>
                                 </div>
                             </form>
-                        </div>
-
-                    </div>
-
-                    <!-- Right Column: Complete Read-Only Driver Details -->
-                    <div class="col-12 col-xl-8">
-
-                        <!-- Card 1: Personal, Contact & Emergency Details -->
-                        <div class="card border-0 shadow-sm rounded-3 mb-4">
-                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                        <i class="fas fa-user-tie"></i>
-                                    </span>
-                                    <div>
-                                        <h5 class="mb-0 fw-bold text-dark">Personal &amp; Contact Information</h5>
-                                        <small class="text-muted">Registered driver contact &amp; emergency details (managed by store admin)</small>
-                                    </div>
-                                </div>
-                                <span class="badge bg-secondary-subtle border rounded-pill px-3 py-1 fw-semibold fs-12">
-                                    <i class="fa fa-lock me-1"></i>Store Managed
-                                </span>
-                            </div>
-                            <div class="card-body p-4">
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Full Name</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.full_name || '—' %></div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Assigned Store</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fa fa-store text-primary me-1"></i><%= drv.store_name || '—' %>
-                                            <% if (drv.store_phone) { %>
-                                                <span class="text-muted fw-normal small ms-1">(<%= drv.store_phone %>)</span>
-                                            <% } %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Mobile Number</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fa fa-phone text-primary me-1"></i><%= drv.mobile_number || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">WhatsApp Number</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fab fa-whatsapp text-success me-1"></i><%= drv.whatsapp_number || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Email Address</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold text-truncate" title="<%= drv.email || '' %>">
-                                            <i class="fa fa-envelope text-info me-1"></i><%= drv.email || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Emergency Contact Name</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fa fa-user-shield text-warning me-1"></i><%= drv.emergency_contact_name || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Emergency Contact Phone</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fa fa-phone-volume text-warning me-1"></i><%= drv.emergency_contact_phone || '—' %>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 2: Address & Route Coverage Area -->
-                        <div class="card border-0 shadow-sm rounded-3 mb-4">
-                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
-                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-info-subtle text-info border border-info-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                    <i class="fas fa-map-marked-alt"></i>
-                                </span>
-                                <div>
-                                    <h5 class="mb-0 fw-bold text-dark">Address &amp; Service Coverage Area</h5>
-                                    <small class="text-muted">Home address, primary ZIP code, and assigned route coverage ZIP codes</small>
-                                </div>
-                            </div>
-                            <div class="card-body p-4">
-                                <div class="row g-3">
-                                    <div class="col-12">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Street Address</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fa fa-map-marker-alt text-danger me-1"></i><%= drv.address || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">City</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.city || '—' %></div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">State / Province</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.state || '—' %></div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Primary Zip Code</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fa fa-map-pin text-primary me-1"></i><%= drv.zipcode || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-12">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Additional Service Coverage Zip Codes</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle">
-                                            <% if (Array.isArray(drv.service_zip_list) && drv.service_zip_list.length > 0) { %>
-                                                <div class="d-flex flex-wrap gap-2">
-                                                    <% drv.service_zip_list.forEach(function(z) { %>
-                                                        <span class="badge bg-primary-subtle text-primary border rounded-pill px-3 py-1 fw-semibold">
-                                                            <i class="fa fa-map-pin me-1"></i><%= z %>
-                                                        </span>
-                                                    <% }); %>
-                                                </div>
-                                            <% } else { %>
-                                                <span class="text-muted small">Primary ZIP code only</span>
-                                            <% } %>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card 3: Vehicle, Licensing & Verification Documents -->
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header bg-transparent border-bottom py-3 px-4 d-flex align-items-center gap-3">
-                                <span class="d-inline-flex align-items-center justify-content-center rounded-3 bg-success-subtle text-success border border-success-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                                    <i class="fas fa-truck"></i>
-                                </span>
-                                <div>
-                                    <h5 class="mb-0 fw-bold text-dark">Vehicle, Licensing &amp; Documents</h5>
-                                    <small class="text-muted">Assigned vehicle specifications, ID card, driving license, and verification files</small>
-                                </div>
-                            </div>
-                            <div class="card-body p-4">
-                                <div class="row g-3">
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Vehicle Type</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fas fa-truck text-success me-1"></i><%= drv.vehicle_type || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Vehicle Plate / Number</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.vehicle_number || '—' %></div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Vehicle Model</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold"><%= drv.vehicle_model || '—' %></div>
-                                    </div>
-
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">ID Card Number</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="far fa-id-card text-primary me-1"></i><%= drv.id_card_number || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Driving License Number</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold">
-                                            <i class="fas fa-id-badge text-info me-1"></i><%= drv.driving_license_number || '—' %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label fw-semibold small text-muted mb-1">License Expiry Date</label>
-                                        <div class="border rounded-3 px-3 py-2 bg-light-subtle fw-semibold d-flex align-items-center justify-content-between gap-2">
-                                            <span><%= drv.license_expiry_formatted || '—' %></span>
-                                            <% if (drv.license_expiry_formatted && drv.license_status === 'expired') { %>
-                                                <span class="badge bg-danger-subtle text-danger border">Expired</span>
-                                            <% } else if (drv.license_expiry_formatted && drv.license_status === 'expiring_soon') { %>
-                                                <span class="badge bg-warning-subtle text-warning border">Expiring Soon</span>
-                                            <% } else if (drv.license_expiry_formatted) { %>
-                                                <span class="badge bg-success-subtle text-success border">Valid</span>
-                                            <% } %>
-                                        </div>
-                                    </div>
-
-                                    <!-- Uploaded Verification Documents -->
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold small text-muted mb-1">ID Card Document</label>
-                                        <div class="border rounded-3 p-3 bg-light-subtle text-center">
-                                            <% if (drv.id_card_image_url) { %>
-                                                <a href="<%= drv.id_card_image_url %>" target="_blank" rel="noopener" class="d-inline-block">
-                                                    <img src="<%= drv.id_card_image_url %>" alt="ID Card" class="img-fluid rounded border shadow-sm" style="max-height: 140px; object-fit: contain;">
-                                                </a>
-                                                <div class="mt-2">
-                                                    <a href="<%= drv.id_card_image_url %>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary">
-                                                        <i class="fas fa-external-link-alt me-1"></i>View Full Size
-                                                    </a>
-                                                </div>
-                                            <% } else { %>
-                                                <div class="text-muted small py-3"><i class="far fa-id-card me-1"></i>No ID card image uploaded</div>
-                                            <% } %>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label fw-semibold small text-muted mb-1">Driving License Document</label>
-                                        <div class="border rounded-3 p-3 bg-light-subtle text-center">
-                                            <% if (drv.driving_license_image_url) { %>
-                                                <a href="<%= drv.driving_license_image_url %>" target="_blank" rel="noopener" class="d-inline-block">
-                                                    <img src="<%= drv.driving_license_image_url %>" alt="Driving License" class="img-fluid rounded border shadow-sm" style="max-height: 140px; object-fit: contain;">
-                                                </a>
-                                                <div class="mt-2">
-                                                    <a href="<%= drv.driving_license_image_url %>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary">
-                                                        <i class="fas fa-external-link-alt me-1"></i>View Full Size
-                                                    </a>
-                                                </div>
-                                            <% } else { %>
-                                                <div class="text-muted small py-3"><i class="fas fa-id-badge me-1"></i>No driving license image uploaded</div>
-                                            <% } %>
-                                        </div>
-                                    </div>
-
-                                    <% if (drv.notes && String(drv.notes).trim() !== '') { %>
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold small text-muted mb-1">Notes</label>
-                                            <div class="border rounded-3 px-3 py-2 bg-light-subtle small"><%= drv.notes %></div>
-                                        </div>
-                                    <% } %>
-                                </div>
-                            </div>
-                        </div>
+                        </section>
 
                     </div>
                 </div>
 
             <% } else { %>
-                <!-- Admin / Store / Staff Profile Card -->
-                <div class="row justify-content-center">
-                    <div class="col-12">
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-body p-4 p-md-5">
+                <!-- ======================================================
+                     ADMIN / STORE MANAGER / STAFF PROFILE LAYOUT
+                     ====================================================== -->
+                <form id="profileUpdateForm" action="/updatestaff" method="POST" enctype="multipart/form-data">
+                    <div class="row g-4">
 
-                                <!-- Avatar Header & Live Preview -->
-                                <div class="text-center mb-4 pb-3 border-bottom">
+                        <!-- Left Sticky Identity & Section Nav -->
+                        <div class="col-12 col-lg-4 col-xl-3">
+                            <div class="ms-nav-sticky">
+                                <!-- Identity Summary Card -->
+                                <div class="settings-section-card mb-3 ms-auto-height text-center">
                                     <div class="position-relative d-inline-block mb-3">
                                         <img id="file-preview"
                                             class="rounded-circle shadow-sm border border-3 border-primary"
                                             src="<%= userAvatarImg %>"
                                             onerror="this.onerror=null;this.src='<%= defaultAvatar %>';"
-                                            style="width: 120px; height: 120px; object-fit: cover;"
+                                            style="width: 104px; height: 104px; object-fit: cover;"
                                             alt="Profile Avatar">
                                         <label for="profile_image_input"
-                                            class="btn btn-primary btn-sm rounded-circle position-absolute bottom-0 end-0 p-2 shadow-sm d-inline-flex align-items-center justify-content-center"
-                                            style="cursor: pointer; width: 36px; height: 36px;"
+                                            class="btn btn-primary btn-sm rounded-circle position-absolute bottom-0 end-0 p-0 shadow-sm d-inline-flex align-items-center justify-content-center"
+                                            style="width: 34px; height: 34px; cursor: pointer;"
                                             title="<%= language.Choose_a_photo || 'Upload Photo' %>">
-                                            <i class="fa fa-camera text-white fs-14"></i>
+                                            <i class="fas fa-camera text-white fs-12"></i>
                                         </label>
                                     </div>
-                                    <h4 class="fw-bold mb-1 text-dark"><%= userDisplayName %></h4>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-12">
-                                        <%= userRoleName %>
-                                    </span>
-                                    <% if (storeLabel) { %>
-                                        <div class="text-muted small mt-1">
-                                            <i class="fa fa-store me-1 text-muted"></i>
-                                            <%= storeLabel %>
+                                    <h5 class="settings-card-title mb-1"><%= userDisplayName %></h5>
+                                    <div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill fw-semibold fs-11">
+                                            <%= userRoleName %>
+                                        </span>
+                                    </div>
+
+                                    <div class="border-top pt-3 text-start small">
+                                        <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                            <span class="text-muted"><i class="fas fa-at fa-fw me-1"></i>Username</span>
+                                            <span class="fw-semibold text-truncate"><%= accessdata?.topbardata?.username || '—' %></span>
                                         </div>
-                                    <% } %>
+                                        <div class="d-flex align-items-center justify-content-between py-2 border-bottom gap-2">
+                                            <span class="text-muted"><i class="fas fa-phone fa-fw me-1"></i>Phone</span>
+                                            <span class="fw-semibold text-truncate"><%= accessdata?.topbardata?.number || '—' %></span>
+                                        </div>
+                                        <div class="d-flex align-items-center justify-content-between py-2 <%= storeLabel ? 'border-bottom' : '' %> gap-2">
+                                            <span class="text-muted"><i class="fas fa-envelope fa-fw me-1"></i>Email</span>
+                                            <span class="fw-semibold text-truncate" title="<%= accessdata?.topbardata?.email || '' %>"><%= accessdata?.topbardata?.email || '—' %></span>
+                                        </div>
+                                        <% if (storeLabel) { %>
+                                            <div class="d-flex align-items-center justify-content-between pt-2 gap-2">
+                                                <span class="text-muted"><i class="fas fa-store fa-fw me-1"></i>Store</span>
+                                                <span class="fw-semibold text-truncate"><%= storeLabel %></span>
+                                            </div>
+                                        <% } %>
+                                    </div>
                                 </div>
 
-                                <form id="profileUpdateForm" action="/updatestaff" method="POST" enctype="multipart/form-data">
-                                    <div class="row g-3">
-                                        <!-- Full Name -->
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                <%= language.Name || 'Full Name' %> <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-user"></i></span>
-                                                <input type="text" class="form-control" name="name"
-                                                    value="<%= accessdata?.topbardata?.name || '' %>"
-                                                    placeholder="Enter full name" required>
-                                            </div>
-                                        </div>
-
-                                        <!-- Contact Number -->
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-phone"></i></span>
-                                                <input type="text" class="form-control" name="number"
-                                                    value="<%= accessdata?.topbardata?.number || '' %>"
-                                                    placeholder="Enter contact number" required>
-                                            </div>
-                                        </div>
-
-                                        <!-- Email Address -->
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-envelope"></i></span>
-                                                <input type="email" class="form-control" name="email"
-                                                    value="<%= accessdata?.topbardata?.email || '' %>"
-                                                    placeholder="Enter email address" required>
-                                            </div>
-                                        </div>
-
-                                        <!-- Profile Photo Upload -->
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                <%= language.Choose_a_photo || 'Profile Photo' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-image"></i></span>
-                                                <input type="file" class="form-control" id="profile_image_input" name="image"
-                                                    accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                            </div>
-                                            <small class="text-muted fs-12 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to retain current avatar.</small>
-                                        </div>
-
-                                        <!-- Username (Read-only) -->
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                <%= language.Username || 'Username' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-at"></i></span>
-                                                <input type="text" class="form-control bg-light-subtle text-muted" name="username"
-                                                    value="<%= accessdata?.topbardata?.username || '' %>"
-                                                    readonly tabindex="-1" aria-readonly="true">
-                                            </div>
-                                            <small class="text-muted fs-12 d-block mt-1"><i class="fa fa-lock me-1"></i>Username cannot be changed.</small>
-                                        </div>
-
-                                        <!-- Password (Leave blank to keep unchanged) -->
-                                        <div class="col-md-6">
-                                            <label class="form-label fw-semibold">
-                                                <%= language.Password || 'New Password' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-lock"></i></span>
-                                                <input type="password" class="form-control" id="profile_password" name="password"
-                                                    placeholder="Leave blank to keep current password" autocomplete="new-password">
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
-                                                    <i class="fa fa-eye"></i>
-                                                </button>
-                                            </div>
-                                            <small class="text-muted fs-12 d-block mt-1">Only fill this field if you want to change your password.</small>
-                                        </div>
+                                <!-- Profile Sections Bootstrap List Group -->
+                                <div class="card border-0 shadow-sm rounded-3 mb-0 overflow-hidden d-none d-lg-block ms-auto-height">
+                                    <div class="card-header py-3 px-3 border-bottom">
+                                        <h6 class="mb-0 fw-bold text-uppercase fs-12 d-flex align-items-center gap-2">
+                                            <i class="fas fa-compass text-primary"></i>
+                                            <span>Profile Sections</span>
+                                        </h6>
                                     </div>
-
-                                    <hr class="my-4">
-
-                                    <div class="d-flex justify-content-end align-items-center gap-2">
-                                        <a href="/index" class="btn btn-outline-secondary px-4">
-                                            <%= language.Cancel || 'Cancel' %>
+                                    <div class="list-group list-group-flush ms-list-group" id="profileSectionNav">
+                                        <a class="list-group-item list-group-item-action active d-flex align-items-center justify-content-between py-3 px-3" href="#sec-account" data-section="sec-account" aria-current="true">
+                                            <span class="d-flex align-items-center gap-2">
+                                                <i class="fas fa-id-card fa-fw"></i>
+                                                <span class="fw-semibold">Account Details</span>
+                                            </span>
+                                            <i class="fas fa-chevron-right fs-11 opacity-75"></i>
                                         </a>
-                                        <button class="btn btn-primary px-4 fw-semibold shadow-sm" type="submit">
-                                            <i class="fa fa-save me-2"></i><%= language.Save_Data || 'Save Profile' %>
-                                        </button>
+                                        <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-photo" data-section="sec-photo">
+                                            <span class="d-flex align-items-center gap-2">
+                                                <i class="fas fa-camera fa-fw"></i>
+                                                <span class="fw-semibold">Profile Photo</span>
+                                            </span>
+                                            <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                        </a>
+                                        <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-security" data-section="sec-security">
+                                            <span class="d-flex align-items-center gap-2">
+                                                <i class="fas fa-shield-alt fa-fw"></i>
+                                                <span class="fw-semibold">Login &amp; Security</span>
+                                            </span>
+                                            <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                        </a>
                                     </div>
-                                </form>
-
+                                </div>
                             </div>
                         </div>
+
+                        <!-- Right Content Sections -->
+                        <div class="col-12 col-lg-8 col-xl-9 d-flex flex-column gap-4">
+
+                            <!-- Section 1: Account Details -->
+                            <section id="sec-account" class="settings-section-card mb-0 ms-auto-height">
+                                <div class="settings-card-header">
+                                    <div class="d-flex align-items-center">
+                                        <div class="settings-icon-badge badge-primary-glass">
+                                            <i class="fas fa-id-card"></i>
+                                        </div>
+                                        <div>
+                                            <h5 class="settings-card-title mb-0">Account Details</h5>
+                                            <p class="settings-card-subtitle mb-0">Name, contact phone, and email address</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="staff_full_name">
+                                            <%= language.Name || 'Full Name' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text" class="form-control" id="staff_full_name" name="name"
+                                            value="<%= accessdata?.topbardata?.name || '' %>"
+                                            placeholder="Enter full name" required>
+                                    </div>
+
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="staff_phone">
+                                            <%= language.Contact_Number || 'Contact Number' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text" class="form-control" id="staff_phone" name="number"
+                                            value="<%= accessdata?.topbardata?.number || '' %>"
+                                            placeholder="Enter contact number" required>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label fw-semibold small mb-1" for="staff_email">
+                                            <%= language.Email || 'Email Address' %> <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="email" class="form-control" id="staff_email" name="email"
+                                            value="<%= accessdata?.topbardata?.email || '' %>"
+                                            placeholder="Enter email address" required>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- Section 2: Profile Photo -->
+                            <section id="sec-photo" class="settings-section-card mb-0 ms-auto-height">
+                                <div class="settings-card-header">
+                                    <div class="d-flex align-items-center">
+                                        <div class="settings-icon-badge badge-info-glass">
+                                            <i class="fas fa-camera"></i>
+                                        </div>
+                                        <div>
+                                            <h5 class="settings-card-title mb-0"><%= language.Choose_a_photo || 'Profile Photo' %></h5>
+                                            <p class="settings-card-subtitle mb-0">Shown in the top navigation bar and profile card</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="p-3 rounded-3 border bg-light-subtle d-flex align-items-center gap-3 flex-wrap">
+                                    <img id="file-preview-card"
+                                        class="rounded-circle border shadow-sm flex-shrink-0"
+                                        src="<%= userAvatarImg %>"
+                                        onerror="this.onerror=null;this.src='<%= defaultAvatar %>';"
+                                        style="width: 64px; height: 64px; object-fit: cover;"
+                                        alt="Current Avatar Preview">
+                                    <div class="flex-grow-1">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_image_input">Upload New Photo</label>
+                                        <input type="file" class="form-control form-control-sm" id="profile_image_input" name="image"
+                                            accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
+                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to keep current avatar.</small>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- Section 3: Login & Security -->
+                            <section id="sec-security" class="settings-section-card mb-0 ms-auto-height">
+                                <div class="settings-card-header">
+                                    <div class="d-flex align-items-center">
+                                        <div class="settings-icon-badge badge-ops-glass">
+                                            <i class="fas fa-shield-alt"></i>
+                                        </div>
+                                        <div>
+                                            <h5 class="settings-card-title mb-0">Login &amp; Security</h5>
+                                            <p class="settings-card-subtitle mb-0">Username and optional password update</p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="staff_username">
+                                            <%= language.Username || 'Username' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control bg-light-subtle text-muted" id="staff_username" name="username"
+                                                value="<%= accessdata?.topbardata?.username || '' %>"
+                                                readonly tabindex="-1" aria-readonly="true">
+                                            <span class="input-group-text bg-light-subtle text-muted" title="Username cannot be changed"><i class="fas fa-lock"></i></span>
+                                        </div>
+                                        <small class="text-muted fs-11 d-block mt-1">Username cannot be changed.</small>
+                                    </div>
+
+                                    <div class="col-12 col-md-6">
+                                        <label class="form-label fw-semibold small mb-1" for="profile_password">
+                                            <%= language.Password || 'New Password' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="profile_password" name="password"
+                                                placeholder="Leave blank to keep current password" autocomplete="new-password">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="togglePasswordVisibility('profile_password', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                        <small class="text-muted fs-11 d-block mt-1">Only enter a password if you want to change it.</small>
+                                    </div>
+                                </div>
+                            </section>
+
+                        </div>
                     </div>
-                </div>
+
+                    <!-- Sticky Glass Save Footer Bar -->
+                    <div class="settings-sticky-footer mt-4">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="badge bg-primary-subtle text-primary d-none d-md-inline-flex align-items-center px-3 py-2 rounded-pill">
+                                <i class="fas fa-user-circle me-1"></i><%= userRoleName %>
+                            </span>
+                            <small class="text-muted d-none d-sm-inline">Updates your profile details, photo, and password.</small>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-nowrap">
+                            <button type="reset" class="btn btn-outline-secondary px-3 fw-semibold text-nowrap">
+                                <i class="fas fa-undo me-1"></i><%= language.Reset || 'Reset' %>
+                            </button>
+                            <button class="btn btn-primary px-4 fw-semibold shadow-sm text-nowrap" type="submit">
+                                <i class="fas fa-save me-1"></i><%= language.Save || 'Save' %>
+                            </button>
+                        </div>
+                    </div>
+                </form>
             <% } %>
 
         </div>
     </div>
     <!--********** Content body end **********-->
 
-    <!--**********************************
-        Footer start
-    ***********************************-->
     <%- include('templet/footer')-%>
-    <!--**********************************
-        Footer end
-    ***********************************-->
-
     </div>
     <!--********** Main wrapper end **********-->
 
     <%- include('templet/script')-%>
 
     <script>
-        // Real-time avatar image preview
+        var INITIAL_AVATAR_URL = <%- JSON.stringify(userAvatarImg) %>;
+
+        // Real-time avatar image preview across summary & upload cards
         function showPreview(event) {
             if (event.target.files && event.target.files.length > 0) {
-                const file = event.target.files[0];
-                const preview = document.getElementById("file-preview");
-                if (preview) {
-                    preview.src = URL.createObjectURL(file);
-                }
+                var objectUrl = URL.createObjectURL(event.target.files[0]);
+                ['file-preview', 'file-preview-card'].forEach(function (id) {
+                    var el = document.getElementById(id);
+                    if (el) el.src = objectUrl;
+                });
             }
         }
 
-        // Password visibility toggle helper
-        // Uses global window.togglePasswordVisibility from /js/core/app-utils.js
+        document.addEventListener('DOMContentLoaded', function () {
+            // Smooth section navigation + scroll-spy for sticky Bootstrap List Group
+            var navLinks = document.querySelectorAll('#profileSectionNav .list-group-item');
+            function setActiveProfileNav(sectionId) {
+                navLinks.forEach(function (l) {
+                    var isMatch = l.getAttribute('data-section') === sectionId;
+                    l.classList.toggle('active', isMatch);
+                    if (isMatch) l.setAttribute('aria-current', 'true');
+                    else l.removeAttribute('aria-current');
+                });
+            }
 
-        // Live badge sync for SMS notifications toggle switch
-        document.getElementById('cust_sms_opt_in')?.addEventListener('change', function() {
-            const enabled = Boolean(this.checked);
-            const cardBadge = document.getElementById('sms_status_badge');
-            const summaryBadge = document.getElementById('summary_sms_badge');
-            if (cardBadge) {
-                cardBadge.textContent = enabled ? 'Enabled' : 'Disabled';
-                cardBadge.className = enabled
-                    ? 'badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold fs-12'
-                    : 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1 fw-semibold fs-12';
-            }
-            if (summaryBadge) {
-                summaryBadge.innerHTML = '<i class="fa fa-sms me-1"></i>' + (enabled ? 'SMS Alerts On' : 'SMS Alerts Off');
-                summaryBadge.className = enabled
-                    ? 'badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill fw-semibold fs-12'
-                    : 'badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 rounded-pill fw-semibold fs-12';
-            }
-        });
+            navLinks.forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    var targetId = this.getAttribute('data-section');
+                    var targetEl = targetId ? document.getElementById(targetId) : null;
+                    if (targetEl) {
+                        e.preventDefault();
+                        setActiveProfileNav(targetId);
+                        var y = targetEl.getBoundingClientRect().top + window.scrollY - 96;
+                        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+                    }
+                });
+            });
 
-        // Client-side validation for Form 2 (Customer Change Password)
-        document.getElementById('customerPasswordForm')?.addEventListener('submit', function(e) {
-            const currentPw = document.getElementById('current_password');
-            const pw = document.getElementById('profile_password');
-            const confirmPw = document.getElementById('profile_confirm_password');
-            const mismatchEl = document.getElementById('profile_password_mismatch');
-            if (!currentPw || !pw || !confirmPw) return;
+            if (navLinks.length > 0 && 'IntersectionObserver' in window) {
+                var sectionEls = Array.from(navLinks)
+                    .map(function (l) { return document.getElementById(l.getAttribute('data-section')); })
+                    .filter(Boolean);
+                var observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            setActiveProfileNav(entry.target.id);
+                        }
+                    });
+                }, { rootMargin: '-18% 0px -65% 0px', threshold: 0 });
+                sectionEls.forEach(function (el) { observer.observe(el); });
+            }
 
-            if (!currentPw.value.trim()) {
-                e.preventDefault();
-                if (typeof toastr !== 'undefined') toastr.warning('Please enter your current password.');
-                currentPw.focus();
-                return false;
+            // Reset avatar preview back to saved image when form is reset
+            var profileForm = document.getElementById('profileUpdateForm');
+            if (profileForm) {
+                profileForm.addEventListener('reset', function () {
+                    setTimeout(function () {
+                        ['file-preview', 'file-preview-card'].forEach(function (id) {
+                            var el = document.getElementById(id);
+                            if (el) el.src = INITIAL_AVATAR_URL;
+                        });
+                    }, 10);
+                });
             }
-            if (pw.value.length < 6) {
-                e.preventDefault();
-                if (typeof toastr !== 'undefined') toastr.warning('New password must be at least 6 characters.');
-                pw.focus();
-                return false;
+
+            // Live badge sync for Customer SMS notifications toggle switch
+            var smsToggle = document.getElementById('cust_sms_opt_in');
+            if (smsToggle) {
+                smsToggle.addEventListener('change', function () {
+                    var enabled = Boolean(this.checked);
+                    var cardBadge = document.getElementById('sms_status_badge');
+                    var summaryBadge = document.getElementById('summary_sms_badge');
+                    if (cardBadge) {
+                        cardBadge.textContent = enabled ? 'Enabled' : 'Disabled';
+                        cardBadge.className = enabled
+                            ? 'badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold fs-11'
+                            : 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1 fw-semibold fs-11';
+                    }
+                    if (summaryBadge) {
+                        summaryBadge.innerHTML = '<i class="fas fa-sms me-1"></i>' + (enabled ? 'SMS On' : 'SMS Off');
+                        summaryBadge.className = enabled
+                            ? 'badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill fw-semibold fs-11'
+                            : 'badge bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 rounded-pill fw-semibold fs-11';
+                    }
+                });
             }
-            if (pw.value !== confirmPw.value) {
-                e.preventDefault();
-                if (mismatchEl) mismatchEl.classList.remove('d-none');
-                if (typeof toastr !== 'undefined') toastr.warning('New Password and Confirm Password do not match.');
-                confirmPw.focus();
-                return false;
+
+            // Client-side validation for Customer Change Password form
+            var custPwForm = document.getElementById('customerPasswordForm');
+            if (custPwForm) {
+                custPwForm.addEventListener('submit', function (e) {
+                    var currentPw = document.getElementById('current_password');
+                    var pw = document.getElementById('profile_password');
+                    var confirmPw = document.getElementById('profile_confirm_password');
+                    var mismatchEl = document.getElementById('profile_password_mismatch');
+                    if (!currentPw || !pw || !confirmPw) return;
+
+                    if (!currentPw.value.trim()) {
+                        e.preventDefault();
+                        if (typeof toastr !== 'undefined') toastr.warning('Please enter your current password.');
+                        currentPw.focus();
+                        return false;
+                    }
+                    if (pw.value.length < 6) {
+                        e.preventDefault();
+                        if (typeof toastr !== 'undefined') toastr.warning('New password must be at least 6 characters.');
+                        pw.focus();
+                        return false;
+                    }
+                    if (pw.value !== confirmPw.value) {
+                        e.preventDefault();
+                        if (mismatchEl) mismatchEl.classList.remove('d-none');
+                        if (typeof toastr !== 'undefined') toastr.warning('New Password and Confirm Password do not match.');
+                        confirmPw.focus();
+                        return false;
+                    }
+                    if (mismatchEl) mismatchEl.classList.add('d-none');
+                });
             }
-            if (mismatchEl) mismatchEl.classList.add('d-none');
         });
     </script>
 </body>

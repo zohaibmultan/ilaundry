@@ -26,7 +26,6 @@
             : Boolean(waCfg.serverConfigured || (waCfg.baseUrl && waCfg.apiKey));
         const hasOwnStoreSender = Boolean(selectedStore > 0 && (waCfg.ownSessionId || waCfg.ownSenderPhone));
 
-        // Single source of truth per channel (combines channel switch + gateway active state)
         const hasSmtpCreds = Boolean(mailCfg.host && mailCfg.username && mailCfg.password);
         const hasTwilioCreds = Boolean(smsCfg.sid && smsCfg.token && (smsCfg.fromPhone || smsCfg.phone));
         const hasOpenWaCreds = Boolean(isOpenWaServerReady && waCfg.sessionId);
@@ -39,136 +38,89 @@
         const isSmsReady = isSmsOn && hasTwilioCreds;
         const isWhatsappReady = isWhatsappOn && hasOpenWaCreds;
 
+        const targetScopeName = selectedStore === 0
+            ? 'Global Defaults (All Stores)'
+            : (activeStoreObj ? activeStoreObj.name : ('Store #' + selectedStore));
+
         const categories = [
             {
                 id: 'intake',
-                title: 'Order Intake & Modifications',
-                subtitle: 'Triggered when orders are created, pick-ups accepted, itemized, or edited',
-                icon: 'fas fa-shopping-basket',
-                badgeClass: 'badge-primary-glass'
+                title: 'Order Intake & Edits',
+                subtitle: 'Created, accepted, itemized, or updated',
+                icon: 'fas fa-shopping-basket'
             },
             {
                 id: 'processing',
-                title: 'Processing & Schedule Updates',
-                subtitle: 'Sent while garments are being cleaned or when ready/delivery dates change',
-                icon: 'fas fa-sync-alt',
-                badgeClass: 'badge-ops-glass'
+                title: 'Processing & Schedules',
+                subtitle: 'Cleaning status or date changes',
+                icon: 'fas fa-sync-alt'
             },
             {
                 id: 'ready',
-                title: 'Ready, Route Dispatch & Completion',
-                subtitle: 'Notifies customers when garments are ready, out for delivery, or completed',
-                icon: 'fas fa-shipping-fast',
-                badgeClass: 'badge-primary-glass'
+                title: 'Ready & Route Dispatch',
+                subtitle: 'Ready, out for delivery, or completed',
+                icon: 'fas fa-shipping-fast'
             },
             {
                 id: 'billing',
-                title: 'Billing, Cancellations & Onboarding',
-                subtitle: 'Payment confirmations, voided/cancelled orders, and new customer welcomes',
-                icon: 'fas fa-file-invoice-dollar',
-                badgeClass: 'badge-ops-glass'
+                title: 'Billing & Onboarding',
+                subtitle: 'Payments, cancellations, and welcomes',
+                icon: 'fas fa-file-invoice-dollar'
             }
         ];
     %>
 
     <!--********** Content body start **********-->
     <div class="content-body">
-        <div class="container-fluid pb-5 mb-5">
+        <div class="container-fluid min-vh-100 pb-5 mb-5">
 
-            <!-- Page Banner Header -->
-            <div class="settings-banner mb-3">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 w-100">
-                    <div class="d-flex align-items-center">
-                        <div class="settings-icon-badge badge-primary-glass">
-                            <i class="fas fa-bell"></i>
-                        </div>
-                        <div>
-                            <h4 class="settings-card-title mb-1">
-                                <%= language.Notification_Settings || 'Notification & Gateway Settings' %>
-                            </h4>
-                            <p class="settings-card-subtitle mb-0">
-                                Manage Email (SMTP), Twilio SMS, Open-WA WhatsApp gateways and automated customer alerts for
-                                <strong class="text-primary">
-                                    <%= selectedStore === 0 ? 'Global Defaults (All Stores)' : (activeStoreObj ? activeStoreObj.name : 'Store') %>
-                                </strong>
-                                <% if (selectedStore > 0) { %>
-                                    <% if (activeNotifSettings.hasStoreOverride || activeNotifSettings.is_custom_store_override) { %>
-                                        <span class="badge bg-primary-subtle text-primary ms-2">Custom Store Override</span>
-                                    <% } else { %>
-                                        <span class="badge bg-secondary-subtle text-secondary ms-2">Inheriting Global Defaults</span>
-                                    <% } %>
-                                <% } %>
-                            </p>
-                        </div>
+            <!-- Clean Page Banner Header (Matches Master Settings & Menu Settings) -->
+            <div class="settings-banner mb-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="settings-icon-badge badge-primary-glass">
+                        <i class="fas fa-bell"></i>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <a href="/tool/notification-templates?store_id=<%= selectedStore %>" class="btn btn-primary btn-sm px-3 py-2 fw-semibold">
-                            <i class="fas fa-file-signature me-1"></i> Customize Templates
-                        </a>
-                        <a href="/index" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
-                            <i class="fa fa-arrow-left me-1"></i> <%= language.Back_to_Dashboard || 'Back to Dashboard' %>
-                        </a>
+                    <div>
+                        <h4 class="settings-card-title mb-1">
+                            <%= language.Notification_Settings || 'Notification Settings' %>
+                        </h4>
+                        <p class="settings-card-subtitle mb-0">
+                            Email, SMS, WhatsApp gateways and alert rules for <strong class="text-primary"><%= targetScopeName %></strong>.
+                        </p>
                     </div>
                 </div>
-            </div>
 
-            <!-- Scope Bar + Quick Section Jump Nav -->
-            <div class="card border-0 shadow-sm rounded-3 mb-4">
-                <div class="card-body p-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
-                    <!-- Section Navigation Pills -->
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <a href="#section_gateways" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold">
-                            <i class="fas fa-plug me-1"></i> 1. Delivery Gateways
-                        </a>
-                        <a href="#section_events" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
-                            <i class="fas fa-sliders-h me-1"></i> 2. Event Rules (<%= eventsList.length %>)
-                        </a>
-                        <a href="#section_live_test" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold">
-                            <i class="fas fa-paper-plane me-1"></i> 3. Live Test
-                        </a>
-                    </div>
-
-                    <!-- Live Channel Status Summary + Store Switcher -->
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        <span class="badge <%= isEmailReady ? 'bg-success-subtle text-success' : (isEmailOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %> border px-2 py-1" id="nav_email_status_pill">
-                            <i class="fas fa-envelope me-1"></i>Email: <%= isEmailReady ? 'Active' : (isEmailOn ? 'Setup' : 'Off') %>
+                <% if (isMasterUser) { %>
+                <div class="d-flex align-items-center gap-2 flex-nowrap">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light-subtle text-primary" title="Select Store Scope">
+                            <i class="fas fa-store"></i>
                         </span>
-                        <span class="badge <%= isSmsReady ? 'bg-success-subtle text-success' : (isSmsOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %> border px-2 py-1" id="nav_sms_status_pill">
-                            <i class="fas fa-comment-sms me-1"></i>SMS: <%= isSmsReady ? 'Active' : (isSmsOn ? 'Setup' : 'Off') %>
-                        </span>
-                        <span class="badge <%= isWhatsappReady ? 'bg-success-subtle text-success' : (isWhatsappOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %> border px-2 py-1" id="nav_whatsapp_status_pill">
-                            <i class="fab fa-whatsapp me-1"></i>WhatsApp: <%= isWhatsappReady ? 'Active' : (isWhatsappOn ? 'Setup' : 'Off') %>
-                        </span>
-
-                        <% if (isMasterUser) { %>
-                            <div class="vr d-none d-md-inline-block mx-1"></div>
-                            <select class="form-select form-select-sm w-auto" id="notificationStoreSelector" aria-label="Select store scope" onchange="switchNotificationStore(this.value)">
-                                <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>
-                                    Global Defaults (All Stores)
-                                </option>
-                                <% if (typeof stores !== 'undefined' && Array.isArray(stores)) { %>
-                                    <% stores.forEach(function(s) { %>
-                                        <option value="<%= s.id %>" <%= Number(s.id) === selectedStore ? 'selected' : '' %>>
-                                            <%= s.name %><%= s.city ? (' (' + s.city + ')') : '' %>
-                                        </option>
-                                    <% }); %>
-                                <% } %>
-                            </select>
-                            <% if (selectedStore > 0 && (activeNotifSettings.hasStoreOverride || activeNotifSettings.is_custom_store_override) && canEditSettings) { %>
-                                <button type="button" class="btn btn-outline-warning btn-sm text-nowrap" onclick="resetStoreOverride(<%= selectedStore %>)">
-                                    <i class="fas fa-undo me-1"></i> Reset Override
-                                </button>
+                        <select class="form-select form-select-sm" id="notificationStoreSelector" aria-label="Select store scope" onchange="switchNotificationStore(this.value)" style="min-width: 240px;">
+                            <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>Global Defaults (All Stores)</option>
+                            <% if (typeof stores !== 'undefined' && Array.isArray(stores)) { %>
+                                <% stores.forEach(function(s) { %>
+                                    <option value="<%= s.id %>" <%= Number(s.id) === selectedStore ? 'selected' : '' %>>
+                                        <%= s.name %><%= s.city ? (' (' + s.city + ')') : '' %>
+                                    </option>
+                                <% }); %>
                             <% } %>
-                        <% } %>
+                        </select>
                     </div>
+                    <% if (selectedStore > 0 && (activeNotifSettings.hasStoreOverride || activeNotifSettings.is_custom_store_override) && canEditSettings) { %>
+                        <button type="button" class="btn btn-outline-warning btn-sm flex-shrink-0" onclick="resetStoreOverride(<%= selectedStore %>)" title="Reset store override to Global Defaults">
+                            <i class="fas fa-undo"></i>
+                        </button>
+                    <% } %>
                 </div>
+                <% } %>
             </div>
 
             <!-- View-Only Notice -->
             <% if (!canEditSettings) { %>
-                <div class="alert alert-info py-2 px-3 mb-4 d-flex align-items-center rounded-3">
-                    <i class="fas fa-info-circle me-2 fs-5"></i>
-                    <span>You are viewing notification settings in <strong>View Only</strong> mode. Edit privileges are required to modify settings.</span>
+                <div class="alert alert-info py-2 px-3 mb-4 d-flex align-items-center rounded-3 small">
+                    <i class="fas fa-info-circle me-2"></i>
+                    <span>You have <strong>View Only</strong> access to notification settings.</span>
                 </div>
             <% } %>
 
@@ -177,594 +129,646 @@
                 <input type="hidden" name="target_store_id" value="<%= selectedStore %>">
                 <input type="hidden" name="push_enabled" value="<%= Number(activeNotifSettings.push_enabled) === 1 ? '1' : '0' %>">
 
-                <!-- =================================================================
-                     SECTION 1: DELIVERY GATEWAYS (EMAIL, TWILIO SMS, OPEN-WA WHATSAPP)
-                     ================================================================= -->
-                <div id="section_gateways" class="mb-4">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-primary rounded-pill px-2 py-1">Section 1</span>
-                            <h5 class="mb-0 fw-bold">Delivery Gateways</h5>
-                            <span class="text-muted small d-none d-sm-inline">&mdash; Enable channels and configure Email (SMTP), Twilio SMS, and Open-WA WhatsApp credentials</span>
+                <div class="row g-4">
+
+                    <!-- Left Sticky Navigation (3 Columns on Desktop) -->
+                    <div class="col-12 col-lg-3">
+                        <div class="ms-nav-sticky">
+                            <!-- Settings Sections Bootstrap List Group -->
+                            <div class="card border-0 shadow-sm rounded-3 mb-3 overflow-hidden ms-auto-height">
+                                <div class="card-header py-3 px-3 border-bottom">
+                                    <h6 class="mb-0 fw-bold text-uppercase fs-12 d-flex align-items-center gap-2">
+                                        <i class="fas fa-compass text-primary"></i>
+                                        <span>Notification Sections</span>
+                                    </h6>
+                                </div>
+                                <div class="list-group list-group-flush ms-list-group" id="notifSettingsNav">
+                                    <a class="list-group-item list-group-item-action active d-flex align-items-center justify-content-between py-3 px-3" href="#sec-email" data-section="sec-email" aria-current="true">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-envelope-open-text fa-fw"></i>
+                                            <span class="fw-semibold">Email (SMTP)</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-75"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-sms" data-section="sec-sms">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-comment-dots fa-fw"></i>
+                                            <span class="fw-semibold">Twilio SMS</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-whatsapp" data-section="sec-whatsapp">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fab fa-whatsapp fa-fw"></i>
+                                            <span class="fw-semibold">WhatsApp (Open-WA)</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3" href="#sec-events" data-section="sec-events">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-sliders-h fa-fw"></i>
+                                            <span class="fw-semibold">Event Rules</span>
+                                        </span>
+                                        <span class="badge bg-primary-subtle text-primary rounded-pill fs-10"><%= eventsList.length %></span>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <!-- Related Pages Bootstrap List Group (Desktop) -->
+                            <div class="card border-0 shadow-sm rounded-3 mb-0 overflow-hidden d-none d-lg-block ms-auto-height">
+                                <div class="card-header py-3 px-3 border-bottom">
+                                    <h6 class="mb-0 fw-bold text-uppercase fs-12 d-flex align-items-center gap-2">
+                                        <i class="fas fa-external-link-alt text-primary"></i>
+                                        <span>Related Pages</span>
+                                    </h6>
+                                </div>
+                                <div class="list-group list-group-flush ms-list-group">
+                                    <a href="/tool/notification-templates?store_id=<%= selectedStore %>" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-file-signature fa-fw text-primary"></i>
+                                            <span class="fw-medium">Message Templates</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <a href="/report/communication-logs" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-history fa-fw text-info"></i>
+                                            <span class="fw-medium">Communication Logs</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <% if (isMasterUser) { %>
+                                    <a href="/tool/setting" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3">
+                                        <span class="d-flex align-items-center gap-2">
+                                            <i class="fas fa-sliders-h fa-fw text-success"></i>
+                                            <span class="fw-medium">Master Settings</span>
+                                        </span>
+                                        <i class="fas fa-chevron-right fs-11 opacity-50"></i>
+                                    </a>
+                                    <% } %>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="row g-4">
-                        <!-- Card 1A: Email (SMTP) Gateway -->
-                        <div class="col-12 col-xl-6">
-                            <div class="settings-section-card h-100">
-                                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <div class="d-flex align-items-center">
-                                        <div class="settings-icon-badge badge-primary-glass">
-                                            <i class="fas fa-envelope-open-text"></i>
-                                        </div>
-                                        <div>
-                                            <h5 class="settings-card-title mb-0"><%= language.Email_Setting || 'Email (SMTP) Settings' %></h5>
-                                            <p class="settings-card-subtitle mb-0">Outgoing SMTP server, login credentials, and sender address</p>
+                    <!-- Right Main Settings Content (9 Columns on Desktop) -->
+                    <div class="col-12 col-lg-9 d-flex flex-column gap-4">
+
+                        <!-- ======================================================
+                             SECTION 1: EMAIL (SMTP) GATEWAY
+                             ====================================================== -->
+                        <section id="sec-email" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-primary-glass">
+                                        <i class="fas fa-envelope-open-text"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0"><%= language.Email_Setting || 'Email (SMTP)' %></h5>
+                                        <p class="settings-card-subtitle mb-0">SMTP host, credentials, and sender address</p>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge <%= isEmailReady ? 'bg-success-subtle text-success' : (isEmailOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %>" id="email_gateway_badge">
+                                        <i class="fas <%= isEmailReady ? 'fa-check-circle' : (isEmailOn ? 'fa-exclamation-triangle' : 'fa-pause-circle') %> me-1"></i>
+                                        <%= isEmailReady ? 'Active' : (isEmailOn ? 'Needs Setup' : 'Disabled') %>
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="master_email_enabled" name="email_enabled" value="1"
+                                            aria-label="Enable Email SMTP channel"
+                                            <%= isEmailOn ? 'checked' : '' %>
+                                            <%= !canEditSettings ? 'disabled' : '' %>
+                                            onchange="syncChannelCardState('email')">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="email_gateway_fields" class="<%= isEmailOn ? '' : 'opacity-75' %>">
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-8">
+                                        <label class="form-label fw-semibold small mb-1" for="smtp_host">
+                                            <%= language.Mail_Host || 'SMTP Host' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control font-monospace" id="smtp_host" name="smtp_host"
+                                                value="<%= mailCfg.host || '' %>" placeholder="e.g. smtp.gmail.com" <%= !canEditSettings ? 'readonly' : '' %>>
                                         </div>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="badge <%= isEmailReady ? 'bg-success-subtle text-success' : (isEmailOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %>" id="email_gateway_badge">
-                                            <i class="fas <%= isEmailReady ? 'fa-check-circle' : (isEmailOn ? 'fa-exclamation-triangle' : 'fa-pause-circle') %> me-1"></i>
-                                            <%= isEmailReady ? 'Active' : (isEmailOn ? 'Needs Setup' : 'Disabled') %>
-                                        </span>
-                                        <div class="form-check form-switch m-0">
-                                            <input class="form-check-input" type="checkbox" role="switch" id="master_email_enabled" name="email_enabled" value="1"
-                                                aria-label="Enable Email SMTP channel"
-                                                <%= isEmailOn ? 'checked' : '' %>
-                                                <%= !canEditSettings ? 'disabled' : '' %>
-                                                onchange="syncChannelCardState('email')">
+
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="smtp_port">
+                                            <%= language.Mail_Port || 'SMTP Port' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="number" class="form-control font-monospace" id="smtp_port" name="smtp_port"
+                                                value="<%= mailCfg.port || '587' %>" placeholder="587" min="1" max="65535" <%= !canEditSettings ? 'readonly' : '' %>>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="smtp_username">
+                                            <%= language.Mail_Username || 'Username / Email' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control" id="smtp_username" name="smtp_username"
+                                                value="<%= mailCfg.username || '' %>" placeholder="notifications@domain.com" <%= !canEditSettings ? 'readonly' : '' %>>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="smtp_password">
+                                            <%= language.Mail_Password || 'Password / App Key' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control" id="smtp_password" name="smtp_password"
+                                                value="<%= mailCfg.password || '' %>" placeholder="SMTP or App Password" autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
+                                            <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('smtp_password', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1" for="smtp_frommail">
+                                            <%= language.From_Email_ID || 'Sender Email (From)' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="email" class="form-control" id="smtp_frommail" name="smtp_frommail"
+                                                value="<%= mailCfg.frommail || '' %>" placeholder="orders@domain.com" <%= !canEditSettings ? 'readonly' : '' %>>
                                         </div>
                                     </div>
                                 </div>
+                            </div>
 
-                                <div id="email_gateway_fields" class="<%= isEmailOn ? '' : 'opacity-75' %>">
-                                    <div class="row g-3">
+                            <!-- Inline Test Email -->
+                            <div class="mt-3 pt-3 border-top" id="email_test_box">
+                                <div class="p-3 rounded-3 border bg-light-subtle">
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                        <label class="form-label fw-semibold small mb-0" for="test_email_recipient">
+                                            <i class="fas fa-paper-plane text-primary me-1"></i>Test Email
+                                        </label>
+                                        <span class="fs-11 text-muted">Uses saved SMTP credentials</span>
+                                    </div>
+                                    <div class="row g-2 align-items-center">
                                         <div class="col-12 col-md-8">
-                                            <label class="form-label fw-semibold small mb-1" for="smtp_host">
-                                                <%= language.Mail_Host || 'Mail Host (SMTP Server)' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-globe text-primary"></i></span>
-                                                <input type="text" class="form-control font-monospace" id="smtp_host" name="smtp_host"
-                                                    value="<%= mailCfg.host || '' %>" placeholder="e.g. smtp.gmail.com" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <% if (canEditSettings) { %>
-                                                <div class="mt-2 d-flex flex-wrap gap-1 align-items-center">
-                                                    <small class="text-muted me-1 fw-semibold">Presets:</small>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="applySmtpPreset('smtp.gmail.com', '587')">Gmail</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="applySmtpPreset('smtp.office365.com', '587')">Outlook 365</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="applySmtpPreset('smtp.mail.yahoo.com', '587')">Yahoo</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="applySmtpPreset('smtp.sendgrid.net', '587')">SendGrid</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="applySmtpPreset('smtp.mailgun.org', '587')">Mailgun</button>
-                                                </div>
-                                            <% } %>
+                                            <input type="email" class="form-control" id="test_email_recipient"
+                                                placeholder="customer@example.com"
+                                                onkeydown="handleChannelTestKeydown(event, 'email')">
                                         </div>
-
                                         <div class="col-12 col-md-4">
-                                            <label class="form-label fw-semibold small mb-1" for="smtp_port">
-                                                <%= language.Mail_Port || 'SMTP Port' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-network-wired text-primary"></i></span>
-                                                <input type="number" class="form-control font-monospace" id="smtp_port" name="smtp_port"
-                                                    value="<%= mailCfg.port || '587' %>" placeholder="587" min="1" max="65535" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <% if (canEditSettings) { %>
-                                                <div class="mt-2 d-flex flex-wrap gap-1 align-items-center">
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="document.getElementById('smtp_port').value='587'">587 TLS</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="document.getElementById('smtp_port').value='465'">465 SSL</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="document.getElementById('smtp_port').value='25'">25 Plain</button>
-                                                </div>
-                                            <% } %>
+                                            <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold py-2" id="btn_send_test_email"
+                                                onclick="triggerChannelTestNotification('email')">
+                                                <i class="fas fa-paper-plane me-1"></i> Send Test Email
+                                            </button>
                                         </div>
+                                    </div>
+                                    <div id="test_email_feedback" class="fs-12 text-muted mt-2 d-none"></div>
+                                </div>
+                            </div>
+                        </section>
 
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label fw-semibold small mb-1" for="smtp_username">
-                                                <%= language.Mail_Username || 'SMTP Username / Email' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-user text-primary"></i></span>
-                                                <input type="text" class="form-control" id="smtp_username" name="smtp_username"
-                                                    value="<%= mailCfg.username || '' %>" placeholder="notifications@yourdomain.com" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
+                        <!-- ======================================================
+                             SECTION 2: TWILIO SMS GATEWAY
+                             ====================================================== -->
+                        <section id="sec-sms" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-ops-glass">
+                                        <i class="fas fa-comment-dots"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0"><%= language.Twilio_SMS_Settings || 'Twilio SMS' %></h5>
+                                        <p class="settings-card-subtitle mb-0">Twilio API keys and outgoing SMS number</p>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge <%= isSmsReady ? 'bg-success-subtle text-success' : (isSmsOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %>" id="sms_gateway_badge">
+                                        <i class="fas <%= isSmsReady ? 'fa-check-circle' : (isSmsOn ? 'fa-exclamation-triangle' : 'fa-pause-circle') %> me-1"></i>
+                                        <%= isSmsReady ? 'Active' : (isSmsOn ? 'Needs Setup' : 'Disabled') %>
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="master_sms_enabled" name="sms_enabled" value="1"
+                                            aria-label="Enable Twilio SMS channel"
+                                            <%= isSmsOn ? 'checked' : '' %>
+                                            <%= !canEditSettings ? 'disabled' : '' %>
+                                            onchange="syncChannelCardState('sms')">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="sms_gateway_fields" class="<%= isSmsOn ? '' : 'opacity-75' %>">
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-12">
+                                        <label class="form-label fw-semibold small mb-1" for="twilio_sid">
+                                            <%= language.Twilio_Account_SID || 'Account SID' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control font-monospace" id="twilio_sid" name="twilio_sid"
+                                                value="<%= smsCfg.sid || '' %>" placeholder="ACXXXXXXXX..." <%= !canEditSettings ? 'readonly' : '' %>>
                                         </div>
+                                    </div>
 
-                                        <div class="col-12 col-md-6">
-                                            <label class="form-label fw-semibold small mb-1" for="smtp_password">
-                                                <%= language.Mail_Password || 'SMTP Password / App Password' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-key text-primary"></i></span>
-                                                <input type="password" class="form-control" id="smtp_password" name="smtp_password"
-                                                    value="<%= mailCfg.password || '' %>" placeholder="Enter SMTP or App Password" autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('smtp_password', this)" title="Toggle visibility">
-                                                    <i class="fas fa-eye"></i>
-                                                </button>
-                                            </div>
-                                            <small class="text-muted">For Gmail / Google Workspace, use a 16-digit <strong>App Password</strong>.</small>
+                                    <div class="col-12 col-md-12">
+                                        <label class="form-label fw-semibold small mb-1" for="twilio_auth_token">
+                                            <%= language.Twilio_Auth_Token || 'Auth Token' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="password" class="form-control font-monospace" id="twilio_auth_token" name="twilio_auth_token"
+                                                value="<%= smsCfg.token || '' %>" placeholder="Auth Token" autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
+                                            <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('twilio_auth_token', this)" title="Toggle visibility">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
                                         </div>
+                                    </div>
 
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold small mb-1" for="smtp_frommail">
-                                                <%= language.From_Email_ID || 'From Email Address (Sender)' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-paper-plane text-primary"></i></span>
-                                                <input type="email" class="form-control" id="smtp_frommail" name="smtp_frommail"
-                                                    value="<%= mailCfg.frommail || '' %>" placeholder="orders@yourdomain.com" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <small class="text-muted">Shown in the &ldquo;From&rdquo; header of outgoing receipts, pickup notices, and store alerts.</small>
+                                    <div class="col-12 col-md-12">
+                                        <label class="form-label fw-semibold small mb-1" for="twilio_phone_no">
+                                            <%= language.Twilio_Phone_Number || 'Sender Phone' %>
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control font-monospace" id="twilio_phone_no" name="twilio_phone_no"
+                                                value="<%= smsCfg.fromPhone || smsCfg.phone || '' %>" placeholder="+15550192834" <%= !canEditSettings ? 'readonly' : '' %>>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- Card 1B: Twilio (SMS) Gateway -->
-                        <div class="col-12 col-xl-6">
-                            <div class="settings-section-card h-100">
-                                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <div class="d-flex align-items-center">
-                                        <div class="settings-icon-badge badge-ops-glass">
-                                            <i class="fas fa-comment-dots"></i>
+                            <!-- Inline Test SMS -->
+                            <div class="mt-3 pt-3 border-top" id="sms_test_box">
+                                <div class="p-3 rounded-3 border bg-light-subtle">
+                                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                        <label class="form-label fw-semibold small mb-0" for="test_sms_recipient">
+                                            <i class="fas fa-paper-plane text-primary me-1"></i>Test SMS
+                                        </label>
+                                        <span class="fs-11 text-muted">Uses saved Twilio credentials</span>
+                                    </div>
+                                    <div class="row g-2 align-items-center">
+                                        <div class="col-12 col-md-8">
+                                            <input type="text" class="form-control font-monospace" id="test_sms_recipient"
+                                                placeholder="+15550192834"
+                                                onkeydown="handleChannelTestKeydown(event, 'sms')">
                                         </div>
-                                        <div>
-                                            <h5 class="settings-card-title mb-0"><%= language.Twilio_SMS_Settings || 'Twilio SMS Settings' %></h5>
-                                            <p class="settings-card-subtitle mb-0">Twilio API credentials and sender number for SMS text alerts</p>
+                                        <div class="col-12 col-md-4">
+                                            <button type="button" class="btn btn-primary btn-sm w-100 fw-semibold py-2" id="btn_send_test_sms"
+                                                onclick="triggerChannelTestNotification('sms')">
+                                                <i class="fas fa-paper-plane me-1"></i> Send Test SMS
+                                            </button>
                                         </div>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="badge <%= isSmsReady ? 'bg-success-subtle text-success' : (isSmsOn ? 'bg-warning-subtle text-warning' : 'bg-secondary-subtle text-secondary') %>" id="sms_gateway_badge">
-                                            <i class="fas <%= isSmsReady ? 'fa-check-circle' : (isSmsOn ? 'fa-exclamation-triangle' : 'fa-pause-circle') %> me-1"></i>
-                                            <%= isSmsReady ? 'Active' : (isSmsOn ? 'Needs Setup' : 'Disabled') %>
-                                        </span>
-                                        <div class="form-check form-switch m-0">
-                                            <input class="form-check-input" type="checkbox" role="switch" id="master_sms_enabled" name="sms_enabled" value="1"
-                                                aria-label="Enable Twilio SMS channel"
-                                                <%= isSmsOn ? 'checked' : '' %>
-                                                <%= !canEditSettings ? 'disabled' : '' %>
-                                                onchange="syncChannelCardState('sms')">
+                                    <div id="test_sms_feedback" class="fs-12 text-muted mt-2 d-none"></div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- ======================================================
+                             SECTION 3: OPEN-WA (WHATSAPP API) GATEWAY
+                             ====================================================== -->
+                        <section id="sec-whatsapp" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-primary-glass">
+                                        <i class="fab fa-whatsapp text-success"></i>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <h5 class="settings-card-title mb-0">WhatsApp</h5>
+                                            <% if (selectedStore > 0) { %>
+                                                <span class="badge <%= hasOwnStoreSender ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' %> fs-11" id="openwa_scope_badge">
+                                                    <%= hasOwnStoreSender ? 'Own Number' : 'Global Default' %>
+                                                </span>
+                                            <% } %>
                                         </div>
+                                        <p class="settings-card-subtitle mb-0">Link your WhatsApp number via QR scan</p>
                                     </div>
                                 </div>
-
-                                <div id="sms_gateway_fields" class="<%= isSmsOn ? '' : 'opacity-75' %>">
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold small mb-1" for="twilio_sid">
-                                                <%= language.Twilio_Account_SID || 'Twilio Account SID' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-id-badge text-info"></i></span>
-                                                <input type="text" class="form-control font-monospace" id="twilio_sid" name="twilio_sid"
-                                                    value="<%= smsCfg.sid || '' %>" placeholder="e.g. ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <small class="text-muted">34-character Account SID from your Twilio Console Dashboard (starts with <code>AC</code>).</small>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold small mb-1" for="twilio_auth_token">
-                                                <%= language.Twilio_Auth_Token || 'Twilio Auth Token' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-lock text-info"></i></span>
-                                                <input type="password" class="form-control font-monospace" id="twilio_auth_token" name="twilio_auth_token"
-                                                    value="<%= smsCfg.token || '' %>" placeholder="Enter Twilio Auth Token" autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('twilio_auth_token', this)" title="Toggle visibility">
-                                                    <i class="fas fa-eye"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div class="col-12">
-                                            <label class="form-label fw-semibold small mb-1" for="twilio_phone_no">
-                                                <%= language.Twilio_Phone_Number || 'Twilio Sender Phone Number' %>
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-phone-alt text-info"></i></span>
-                                                <input type="text" class="form-control font-monospace" id="twilio_phone_no" name="twilio_phone_no"
-                                                    value="<%= smsCfg.fromPhone || smsCfg.phone || '' %>" placeholder="e.g. +15550192834" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <small class="text-muted">Active SMS-capable Twilio number in E.164 format (e.g. <code>+15550192834</code>).</small>
-                                        </div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge bg-secondary-subtle text-secondary" id="openwa_live_badge">
+                                        <i class="fas fa-circle-notch fa-spin me-1"></i>Checking...
+                                    </span>
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="master_whatsapp_enabled" name="whatsapp_enabled" value="1"
+                                            aria-label="Enable Open-WA WhatsApp channel"
+                                            <%= isWhatsappOn ? 'checked' : '' %>
+                                            <%= !canEditSettings ? 'disabled' : '' %>
+                                            onchange="syncChannelCardState('whatsapp')">
                                     </div>
                                 </div>
                             </div>
-                        </div>
 
-                        <!-- Card 1C: Open-WA (WhatsApp API) Gateway -->
-                        <div class="col-12">
-                            <div class="settings-section-card">
-                                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                    <div class="d-flex align-items-center">
-                                        <div class="settings-icon-badge badge-primary-glass">
-                                            <i class="fab fa-whatsapp text-success"></i>
+                            <div id="whatsapp_gateway_fields" class="<%= isWhatsappOn ? '' : 'opacity-75' %>">
+                                <% if (!isOpenWaServerReady) { %>
+                                    <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+                                        <i class="fas fa-exclamation-triangle me-1"></i>
+                                        <% if (isMasterUser) { %>
+                                            Configure Open-WA Base URL &amp; API Key in <strong>Advanced Server Settings</strong> below first.
+                                        <% } else { %>
+                                            Open-WA server is not configured yet by Super Admin.
+                                        <% } %>
+                                    </div>
+                                <% } %>
+
+                                <!-- Connected Sender Summary -->
+                                <div id="openwa_connected_summary_card" class="p-3 rounded-3 border bg-light-subtle mb-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+                                            <i class="fab fa-whatsapp fs-1"></i>
                                         </div>
                                         <div>
-                                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                <h5 class="settings-card-title mb-0">Open-WA (WhatsApp API) Settings</h5>
-                                                <% if (selectedStore > 0) { %>
-                                                    <span class="badge <%= hasOwnStoreSender ? 'bg-primary-subtle text-primary' : 'bg-secondary-subtle text-secondary' %>" id="openwa_scope_badge">
-                                                        <%= hasOwnStoreSender ? 'Own Store Number' : 'Inherited Global Default' %>
-                                                    </span>
-                                                <% } else { %>
-                                                    <span class="badge bg-primary-subtle text-primary" id="openwa_scope_badge">Global Default Sender</span>
-                                                <% } %>
+                                            <div class="fs-11 text-muted fw-semibold text-uppercase">Active Sender</div>
+                                            <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
+                                                <span id="openwa_connected_phone_display" class="font-monospace">
+                                                    <%= waCfg.senderPhone ? ('+' + waCfg.senderPhone) : (waCfg.sessionId ? waCfg.sessionId : 'Not Linked Yet') %>
+                                                </span>
+                                                <span id="openwa_connected_name_display" class="badge bg-info-subtle text-info <%= waCfg.senderName ? '' : 'd-none' %>">
+                                                    <%= waCfg.senderName || '' %>
+                                                </span>
                                             </div>
-                                            <p class="settings-card-subtitle mb-0">Link your own WhatsApp number by scanning a QR code to send messages to customers and staff</p>
-                                        </div>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="badge bg-secondary-subtle text-secondary" id="openwa_live_badge">
-                                            <i class="fas fa-circle-notch fa-spin me-1"></i>Checking Session...
-                                        </span>
-                                        <div class="form-check form-switch m-0 ms-1">
-                                            <input class="form-check-input" type="checkbox" role="switch" id="master_whatsapp_enabled" name="whatsapp_enabled" value="1"
-                                                aria-label="Enable Open-WA WhatsApp channel"
-                                                <%= isWhatsappOn ? 'checked' : '' %>
-                                                <%= !canEditSettings ? 'disabled' : '' %>
-                                                onchange="syncChannelCardState('whatsapp')">
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div id="whatsapp_gateway_fields" class="<%= isWhatsappOn ? '' : 'opacity-75' %>">
-                                    <% if (!isOpenWaServerReady) { %>
-                                        <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
-                                            <i class="fas fa-exclamation-triangle me-1"></i>
-                                            <% if (isMasterUser) { %>
-                                                Open-WA API Server Base URL &amp; API Key are not configured yet. Enter them in <strong>Advanced Open-WA Server Settings</strong> below before connecting a WhatsApp number.
-                                            <% } else { %>
-                                                Open-WA API Server is not configured yet by the Master Admin. Please contact your system administrator to enable WhatsApp linking.
-                                            <% } %>
-                                        </div>
-                                    <% } %>
-
-                                    <!-- Active Connected Sender Summary Banner -->
-                                    <div id="openwa_connected_summary_card" class="p-3 rounded-3 border bg-light-subtle mb-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
-                                        <div class="d-flex align-items-center gap-3">
-                                            <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
-                                                <i class="fab fa-whatsapp fs-4"></i>
-                                            </div>
-                                            <div>
-                                                <div class="small text-muted fw-semibold">Active Outgoing WhatsApp Sender</div>
-                                                <div class="fw-bold d-flex align-items-center flex-wrap gap-2">
-                                                    <span id="openwa_connected_phone_display" class="font-monospace">
-                                                        <%= waCfg.senderPhone ? ('+' + waCfg.senderPhone) : (waCfg.sessionId ? waCfg.sessionId : 'Not Linked Yet') %>
-                                                    </span>
-                                                    <span id="openwa_connected_name_display" class="badge bg-info-subtle text-info <%= waCfg.senderName ? '' : 'd-none' %>">
-                                                        <%= waCfg.senderName || '' %>
-                                                    </span>
-                                                </div>
-                                                <small class="text-muted" id="openwa_connected_session_display">
-                                                    <% if (waCfg.sessionId) { %>
-                                                        Session: <code id="openwa_connected_session_code"><%= waCfg.sessionId %></code>
-                                                        <% if (selectedStore > 0 && !hasOwnStoreSender) { %>
-                                                            &middot; Inherited from Global Default (link your own number below to override)
-                                                        <% } %>
-                                                    <% } else { %>
-                                                        Enter your WhatsApp number below and scan the QR code to start sending messages.
+                                            <small class="text-muted fs-11" id="openwa_connected_session_display">
+                                                <% if (waCfg.sessionId) { %>
+                                                    Session: <code id="openwa_connected_session_code"><%= waCfg.sessionId %></code>
+                                                    <% if (selectedStore > 0 && !hasOwnStoreSender) { %>
+                                                        &middot; Inherited from Global Default
                                                     <% } %>
-                                                </small>
-                                            </div>
+                                                <% } else { %>
+                                                    Enter your number below and scan the QR code.
+                                                <% } %>
+                                            </small>
                                         </div>
-                                        <div class="d-flex align-items-center flex-wrap gap-2">
-                                            <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="jumpToWhatsAppLiveTest()">
-                                                <i class="fas fa-paper-plane me-1"></i>Send Test
+                                    </div>
+                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="jumpToWhatsAppLiveTest()">
+                                            <i class="fas fa-paper-plane me-1"></i>Test
+                                        </button>
+                                        <% if (canEditSettings && isOpenWaServerReady) { %>
+                                            <button type="button" class="btn btn-outline-success btn-sm fw-semibold <%= waCfg.sessionId ? '' : 'd-none' %>" id="btn_open_openwa_qr_modal" onclick="openActiveOpenWaQrModal()">
+                                                <i class="fas fa-qrcode me-1"></i>Status / QR
                                             </button>
-                                            <% if (canEditSettings && isOpenWaServerReady) { %>
-                                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold <%= waCfg.sessionId ? '' : 'd-none' %>" id="btn_open_openwa_qr_modal" onclick="openActiveOpenWaQrModal()">
-                                                    <i class="fas fa-qrcode me-1"></i>View Status / QR
-                                                </button>
-                                                <button type="button" class="btn btn-outline-danger btn-sm fw-semibold <%= ((selectedStore > 0 && hasOwnStoreSender) || (selectedStore === 0 && waCfg.sessionId)) ? '' : 'd-none' %>" id="btn_disconnect_own_whatsapp" onclick="disconnectOwnWhatsApp()">
-                                                    <i class="fas fa-unlink me-1"></i>Disconnect
-                                                </button>
-                                            <% } %>
+                                            <button type="button" class="btn btn-outline-danger btn-sm fw-semibold <%= ((selectedStore > 0 && hasOwnStoreSender) || (selectedStore === 0 && waCfg.sessionId)) ? '' : 'd-none' %>" id="btn_disconnect_own_whatsapp" onclick="disconnectOwnWhatsApp()">
+                                                <i class="fas fa-unlink me-1"></i>Disconnect
+                                            </button>
+                                        <% } %>
+                                    </div>
+                                </div>
+
+                                <!-- Connect Own WhatsApp Number -->
+                                <div class="row g-3 align-items-start">
+                                    <div class="col-12 col-sm-4 col-md-3">
+                                        <label class="form-label fw-semibold small mb-1" for="openwa_country_code">
+                                            Default Country Code
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control font-monospace" id="openwa_country_code" name="openwa_country_code"
+                                                value="<%= waCfg.defaultCountryCode || '1' %>" placeholder="1" maxlength="5" <%= !canEditSettings ? 'readonly' : '' %>>
                                         </div>
                                     </div>
 
-                                    <!-- Set & Connect Own WhatsApp Number -->
-                                    <div class="row g-3 align-items-start">
-                                        <div class="col-12 col-md-4 col-xl-3">
-                                            <label class="form-label fw-semibold small mb-1" for="openwa_country_code">
-                                                Default Country Code
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle">+</span>
-                                                <input type="text" class="form-control font-monospace" id="openwa_country_code" name="openwa_country_code"
-                                                    value="<%= waCfg.defaultCountryCode || '1' %>" placeholder="1" maxlength="5" <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <% if (canEditSettings) { %>
-                                                <div class="mt-2 d-flex flex-wrap gap-1">
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="setOpenWaCountryCode('1')">+1</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="setOpenWaCountryCode('92')">+92</button>
-                                                    <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill py-0 px-2" onclick="setOpenWaCountryCode('44')">+44</button>
-                                                </div>
-                                            <% } %>
-                                        </div>
-
-                                        <div class="col-12 col-md-8 col-xl-5">
-                                            <label class="form-label fw-semibold small mb-1" for="openwa_sender_phone">
-                                                Your WhatsApp Number (Outgoing Sender)
-                                            </label>
-                                            <div class="input-group">
-                                                <span class="input-group-text bg-light-subtle"><i class="fab fa-whatsapp text-success"></i></span>
-                                                <input type="text" class="form-control font-monospace" id="openwa_sender_phone"
-                                                    <% if (isMasterUser) { %>name="openwa_sender_phone"<% } %>
-                                                    value="<%= waCfg.ownSenderPhone || (selectedStore === 0 ? (waCfg.senderPhone || '') : '') %>"
-                                                    placeholder="e.g. +17185550199 or +923225126622"
-                                                    <%= !canEditSettings ? 'readonly' : '' %>>
-                                            </div>
-                                            <small class="text-muted">Include country code. Once scanned and connected, all outgoing WhatsApp messages for <%= selectedStore > 0 ? 'this store' : 'Global Default' %> will send from this number.</small>
-                                        </div>
-
-                                        <div class="col-12 col-xl-4">
-                                            <label class="form-label fw-semibold small mb-1 d-none d-xl-block">&nbsp;</label>
-                                            <% if (canEditSettings) { %>
-                                                <button type="button" class="btn btn-success w-100 fw-semibold" id="btn_connect_own_whatsapp"
-                                                    onclick="startConnectOwnWhatsApp()"
-                                                    <%= !isOpenWaServerReady && !isMasterUser ? 'disabled' : '' %>>
-                                                    <i class="fas fa-qrcode me-2"></i>Connect via QR Code
-                                                </button>
-                                                <small class="text-muted d-block mt-1">Creates an Open-WA session and displays a live QR code to scan with WhatsApp on your phone.</small>
-                                            <% } %>
+                                    <div class="col-12 col-sm-8 col-md-5">
+                                        <label class="form-label fw-semibold small mb-1" for="openwa_sender_phone">
+                                            WhatsApp Sender Number
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control font-monospace" id="openwa_sender_phone"
+                                                <% if (isMasterUser) { %>name="openwa_sender_phone"<% } %>
+                                                value="<%= waCfg.ownSenderPhone || (selectedStore === 0 ? (waCfg.senderPhone || '') : '') %>"
+                                                placeholder="e.g. +17185550199"
+                                                <%= !canEditSettings ? 'readonly' : '' %>>
                                         </div>
                                     </div>
 
-                                    <% if (isMasterUser) { %>
-                                        <!-- Master Admin Only: Collapsible Advanced Server & Session Settings -->
-                                        <div class="mt-3 pt-3 border-top">
-                                            <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
-                                                data-bs-toggle="collapse" data-bs-target="#openwa_advanced_settings"
-                                                aria-expanded="<%= !isOpenWaServerReady ? 'true' : 'false' %>" aria-controls="openwa_advanced_settings">
-                                                <i class="fas fa-sliders-h"></i>
-                                                <span>Advanced Open-WA Server &amp; Session Settings</span>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label fw-semibold small mb-1 d-none d-md-block">&nbsp;</label>
+                                        <% if (canEditSettings) { %>
+                                            <button type="button" class="btn btn-success btn-sm w-100 fw-semibold" id="btn_connect_own_whatsapp"
+                                                onclick="startConnectOwnWhatsApp()"
+                                                <%= !isOpenWaServerReady && !isMasterUser ? 'disabled' : '' %>>
+                                                <i class="fas fa-qrcode me-2"></i>Connect via QR Code
                                             </button>
+                                        <% } %>
+                                    </div>
+                                </div>
 
-                                            <div class="collapse <%= !isOpenWaServerReady ? 'show' : '' %> mt-3" id="openwa_advanced_settings">
-                                                <div class="p-3 rounded-3 border bg-light-subtle">
-                                                    <div class="row g-3">
-                                                        <div class="col-12 col-md-6 col-xl-4">
-                                                            <label class="form-label fw-semibold small mb-1" for="openwa_base_url">
-                                                                Open-WA Server Base URL
-                                                            </label>
-                                                            <div class="input-group">
-                                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-server text-success"></i></span>
-                                                                <input type="url" class="form-control font-monospace" id="openwa_base_url" name="openwa_base_url"
-                                                                    value="<%= waCfg.baseUrl || '' %>" placeholder="https://openwa.yourdomain.com" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                            </div>
-                                                        </div>
+                                <!-- Inline Test WhatsApp Message -->
+                                <div class="mt-3 pt-3 border-top" id="whatsapp_test_box">
+                                    <div class="p-3 rounded-3 border bg-light-subtle">
+                                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                            <label class="form-label fw-semibold small mb-0" for="test_whatsapp_recipient">
+                                                <i class="fab fa-whatsapp text-success me-1"></i>Test Message
+                                            </label>
+                                            <span class="fs-11 text-muted">Uses active connected WhatsApp session</span>
+                                        </div>
+                                        <div class="row g-2 align-items-center">
+                                            <div class="col-12 col-md-8">
+                                                <input type="text" class="form-control font-monospace" id="test_whatsapp_recipient"
+                                                    placeholder="e.g. +17185550199 or 03225126622"
+                                                    onkeydown="handleChannelTestKeydown(event, 'whatsapp')">
+                                            </div>
+                                            <div class="col-12 col-md-4">
+                                                <button type="button" class="btn btn-success btn-sm w-100 fw-semibold py-2" id="btn_send_test_whatsapp"
+                                                    onclick="triggerChannelTestNotification('whatsapp')">
+                                                    <i class="fas fa-paper-plane me-1"></i> Send Test Message
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div id="test_whatsapp_feedback" class="fs-12 text-muted mt-2 d-none"></div>
+                                    </div>
+                                </div>
 
-                                                        <div class="col-12 col-md-6 col-xl-4">
-                                                            <label class="form-label fw-semibold small mb-1" for="openwa_api_key">
-                                                                API Key (<code>X-API-Key</code>)
-                                                            </label>
-                                                            <div class="input-group">
-                                                                <span class="input-group-text bg-light-subtle"><i class="fas fa-key text-success"></i></span>
-                                                                <input type="password" class="form-control font-monospace" id="openwa_api_key" name="openwa_api_key"
-                                                                    value="<%= waCfg.apiKey || '' %>" placeholder="owa_k1_..." autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('openwa_api_key', this)" title="Toggle visibility">
-                                                                    <i class="fas fa-eye"></i>
-                                                                </button>
-                                                            </div>
-                                                        </div>
+                                <% if (isMasterUser) { %>
+                                    <!-- Master Admin Only: Collapsible Advanced Server Settings -->
+                                    <div class="mt-3 pt-3 border-top">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2"
+                                            data-bs-toggle="collapse" data-bs-target="#openwa_advanced_settings"
+                                            aria-expanded="<%= !isOpenWaServerReady ? 'true' : 'false' %>" aria-controls="openwa_advanced_settings">
+                                            <i class="fas fa-sliders-h"></i>
+                                            <span>Advanced Server Settings</span>
+                                        </button>
 
-                                                        <div class="col-12 col-xl-4">
-                                                            <label class="form-label fw-semibold small mb-1" for="openwa_session_id">
-                                                                Session Name or UUID
-                                                            </label>
-                                                            <div class="input-group">
-                                                                <span class="input-group-text bg-light-subtle"><i class="fab fa-whatsapp text-success"></i></span>
-                                                                <input type="text" class="form-control font-monospace" id="openwa_session_id" name="openwa_session_id"
-                                                                    value="<%= waCfg.sessionId || '' %>" placeholder="i-cleaners" <%= !canEditSettings ? 'readonly' : '' %>>
-                                                                <button class="btn btn-outline-secondary" type="button" onclick="refreshOpenWaLiveStatus(true)" title="Load sessions from Open-WA server">
-                                                                    <i class="fas fa-sync-alt"></i>
-                                                                </button>
-                                                            </div>
-                                                            <select class="form-select form-select-sm mt-2 d-none" id="openwa_session_picker" onchange="applySelectedOpenWaSession(this.value)" <%= !canEditSettings ? 'disabled' : '' %>>
-                                                                <option value="">-- Select Server Session --</option>
-                                                            </select>
+                                        <div class="collapse <%= !isOpenWaServerReady ? 'show' : '' %> mt-3" id="openwa_advanced_settings">
+                                            <div class="p-3 rounded-3 border bg-light-subtle">
+                                                <div class="row g-3">
+                                                    <div class="col-12 col-md-12">
+                                                        <label class="form-label fw-semibold small mb-1" for="openwa_base_url">
+                                                            Server Base URL
+                                                        </label>
+                                                        <div class="input-group">
+                                                            <input type="url" class="form-control font-monospace" id="openwa_base_url" name="openwa_base_url"
+                                                                value="<%= waCfg.baseUrl || '' %>" placeholder="https://openwa.domain.com" <%= !canEditSettings ? 'readonly' : '' %>>
                                                         </div>
+                                                    </div>
+
+                                                    <div class="col-12 col-md-12">
+                                                        <label class="form-label fw-semibold small mb-1" for="openwa_api_key">
+                                                            API Key
+                                                        </label>
+                                                        <div class="input-group">
+                                                            <input type="password" class="form-control font-monospace" id="openwa_api_key" name="openwa_api_key"
+                                                                value="<%= waCfg.apiKey || '' %>" placeholder="owa_k1_..." autocomplete="new-password" <%= !canEditSettings ? 'readonly' : '' %>>
+                                                            <button class="btn btn-sm btn-outline-secondary" type="button" onclick="toggleSecretInput('openwa_api_key', this)" title="Toggle visibility">
+                                                                <i class="fas fa-eye"></i>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="col-12 col-md-12">
+                                                        <label class="form-label fw-semibold small mb-1" for="openwa_session_id">
+                                                            Session Name / UUID
+                                                        </label>
+                                                        <div class="input-group">
+                                                            <input type="text" class="form-control font-monospace" id="openwa_session_id" name="openwa_session_id"
+                                                                value="<%= waCfg.sessionId || '' %>" placeholder="i-cleaners" <%= !canEditSettings ? 'readonly' : '' %>>
+                                                            <button class="btn btn-outline-secondary btn-sm" type="button" onclick="refreshOpenWaLiveStatus(true)" title="Load sessions from server">
+                                                                <i class="fas fa-sync-alt"></i>
+                                                            </button>
+                                                        </div>
+                                                        <select class="form-select form-select-sm mt-2 d-none" id="openwa_session_picker" onchange="applySelectedOpenWaSession(this.value)" <%= !canEditSettings ? 'disabled' : '' %>>
+                                                            <option value="">-- Select Server Session --</option>
+                                                        </select>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    <% } %>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- =================================================================
-                     SECTION 2: AUTOMATED CUSTOMER EVENT RULES
-                     ================================================================= -->
-                <div id="section_events" class="mb-4">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-primary rounded-pill px-2 py-1">Section 2</span>
-                            <h5 class="mb-0 fw-bold">Automated Event Notification Rules</h5>
-                            <span class="text-muted small d-none d-md-inline">&mdash; Control which channels trigger at each order milestone</span>
-                        </div>
-                        <% if (canEditSettings) { %>
-                            <div class="d-flex align-items-center gap-2">
-                                <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleAllEventChannels(true)">
-                                    <i class="fas fa-check-double me-1"></i> Enable All
-                                </button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleAllEventChannels(false)">
-                                    <i class="fas fa-ban me-1"></i> Disable All
-                                </button>
-                            </div>
-                        <% } %>
-                    </div>
-
-                    <div class="row g-4">
-                        <% categories.forEach(function(cat) { %>
-                            <% const catEvents = eventsList.filter(function(ev) { return ev.category === cat.id; }); %>
-                            <div class="col-12 col-xl-6">
-                                <div class="settings-section-card h-100">
-                                    <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-                                        <div class="d-flex align-items-center">
-                                            <div class="settings-icon-badge <%= cat.badgeClass %>">
-                                                <i class="<%= cat.icon %>"></i>
-                                            </div>
-                                            <div>
-                                                <h5 class="settings-card-title mb-0"><%= cat.title %></h5>
-                                                <p class="settings-card-subtitle mb-0"><%= cat.subtitle %></p>
-                                            </div>
-                                        </div>
-                                        <span class="badge bg-primary-subtle text-primary"><%= catEvents.length %> Events</span>
                                     </div>
+                                <% } %>
+                            </div>
+                        </section>
 
-                                    <div class="table-responsive">
-                                        <table class="table table-sm align-middle mb-0">
-                                            <thead>
-                                                <tr class="text-muted small">
-                                                    <th class="border-0 ps-0">Event</th>
-                                                    <th class="border-0 text-center" title="Email (SMTP)">
-                                                        <i class="fas fa-envelope text-primary"></i>
-                                                        <span class="d-none d-sm-inline ms-1">Email</span>
-                                                    </th>
-                                                    <th class="border-0 text-center" title="SMS (Twilio)">
-                                                        <i class="fas fa-comment-sms text-info"></i>
-                                                        <span class="d-none d-sm-inline ms-1">SMS</span>
-                                                    </th>
-                                                    <th class="border-0 text-center" title="WhatsApp (Open-WA)">
-                                                        <i class="fab fa-whatsapp text-success"></i>
-                                                        <span class="d-none d-sm-inline ms-1">WA</span>
-                                                    </th>
-                                                    <th class="border-0 text-end pe-0">Template</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <% catEvents.forEach(function(ev) { %>
-                                                    <%
-                                                        const evState = activeEventsMap[ev.key] || { email: ev.defaultEmail, sms: ev.defaultSms, whatsapp: ev.defaultWhatsapp };
-                                                        const isEmailChecked = Boolean(evState.email === true || Number(evState.email) === 1);
-                                                        const isSmsChecked = Boolean(evState.sms === true || Number(evState.sms) === 1);
-                                                        const isWhatsappChecked = Boolean(evState.whatsapp === true || Number(evState.whatsapp) === 1);
-                                                    %>
-                                                    <tr>
-                                                        <td class="ps-0 py-3">
-                                                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                                <i class="<%= ev.icon %> text-primary small"></i>
-                                                                <span class="fw-semibold"><%= ev.title %></span>
-                                                                <span class="badge bg-secondary-subtle text-secondary fw-normal"><%= ev.badge %></span>
-                                                            </div>
-                                                            <small class="text-muted d-block mt-1"><%= ev.description %></small>
-                                                        </td>
-                                                        <td class="text-center">
-                                                            <div class="form-check form-switch d-inline-flex justify-content-center m-0">
-                                                                <input class="form-check-input event-email-toggle" type="checkbox" role="switch"
-                                                                    id="event_<%= ev.key %>_email"
-                                                                    name="event_<%= ev.key %>_email"
-                                                                    value="1"
-                                                                    aria-label="<%= ev.title %> Email"
-                                                                    <%= isEmailChecked ? 'checked' : '' %>
-                                                                    <%= !canEditSettings ? 'disabled' : '' %>>
-                                                            </div>
-                                                        </td>
-                                                        <td class="text-center">
-                                                            <div class="form-check form-switch d-inline-flex justify-content-center m-0">
-                                                                <input class="form-check-input event-sms-toggle" type="checkbox" role="switch"
-                                                                    id="event_<%= ev.key %>_sms"
-                                                                    name="event_<%= ev.key %>_sms"
-                                                                    value="1"
-                                                                    aria-label="<%= ev.title %> SMS"
-                                                                    <%= isSmsChecked ? 'checked' : '' %>
-                                                                    <%= !canEditSettings ? 'disabled' : '' %>>
-                                                            </div>
-                                                        </td>
-                                                        <td class="text-center">
-                                                            <div class="form-check form-switch d-inline-flex justify-content-center m-0">
-                                                                <input class="form-check-input event-whatsapp-toggle" type="checkbox" role="switch"
-                                                                    id="event_<%= ev.key %>_whatsapp"
-                                                                    name="event_<%= ev.key %>_whatsapp"
-                                                                    value="1"
-                                                                    aria-label="<%= ev.title %> WhatsApp"
-                                                                    <%= isWhatsappChecked ? 'checked' : '' %>
-                                                                    <%= !canEditSettings ? 'disabled' : '' %>>
-                                                            </div>
-                                                        </td>
-                                                        <td class="text-end pe-0">
-                                                            <a href="/tool/notification-templates?store_id=<%= selectedStore %>#event_card_<%= ev.key %>"
-                                                                class="btn btn-xs btn-outline-primary rounded-pill py-1 px-2 text-nowrap"
-                                                                title="Edit template for <%= ev.title %>">
-                                                                <i class="fas fa-pen-fancy"></i>
-                                                            </a>
-                                                        </td>
-                                                    </tr>
-                                                <% }); %>
-                                            </tbody>
-                                        </table>
+                        <!-- ======================================================
+                             SECTION 4: AUTOMATED EVENT NOTIFICATION RULES
+                             ====================================================== -->
+                        <section id="sec-events" class="settings-section-card mb-0 ms-auto-height">
+                            <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-info-glass">
+                                        <i class="fas fa-sliders-h"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="settings-card-title mb-0">Event Notification Rules</h5>
+                                        <p class="settings-card-subtitle mb-0">Toggle channels per order milestone</p>
                                     </div>
                                 </div>
-                            </div>
-                        <% }); %>
-                    </div>
-                </div>
-
-                <!-- =================================================================
-                     SECTION 3: LIVE DIAGNOSTIC & TEST DISPATCH
-                     ================================================================= -->
-                <div id="section_live_test" class="mb-4">
-                    <div class="d-flex align-items-center gap-2 mb-3">
-                        <span class="badge bg-primary rounded-pill px-2 py-1">Section 3</span>
-                        <h5 class="mb-0 fw-bold">Live Gateway Test</h5>
-                        <span class="text-muted small d-none d-sm-inline">&mdash; Send a sample diagnostic message using saved credentials</span>
-                    </div>
-
-                    <div class="row g-4">
-                        <div class="col-12">
-                            <div class="settings-section-card">
-                                <div class="row g-3 align-items-end">
-                                    <div class="col-12 col-md-3">
-                                        <label class="form-label fw-semibold small mb-1" for="test_notif_channel">Channel</label>
-                                        <select class="form-select" id="test_notif_channel" onchange="updateTestRecipientPlaceholder()">
-                                            <option value="whatsapp">WhatsApp (Open-WA)</option>
-                                            <option value="email">Email (SMTP)</option>
-                                            <option value="sms">SMS (Twilio)</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-12 col-md-6">
-                                        <label class="form-label fw-semibold small mb-1" for="test_notif_recipient">Recipient Phone Number or Email</label>
-                                        <input type="text" class="form-control" id="test_notif_recipient" placeholder="e.g. +17185550199 or 03225126622">
-                                    </div>
-                                    <div class="col-12 col-md-3">
-                                        <button type="button" class="btn btn-primary w-100 fw-semibold" id="btn_send_test_notif" onclick="triggerTestNotification()">
-                                            <i class="fas fa-paper-plane me-1"></i> Send Test Message
+                                <% if (canEditSettings) { %>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button type="button" class="btn btn-outline-primary btn-sm" onclick="toggleAllEventChannels(true)">
+                                            <i class="fas fa-check-double me-1"></i>Enable All
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="toggleAllEventChannels(false)">
+                                            <i class="fas fa-ban me-1"></i>Disable All
                                         </button>
                                     </div>
-                                    <div class="col-12">
-                                        <div id="test_notif_feedback" class="small text-muted">
-                                            <i class="fas fa-info-circle me-1"></i> Save your gateway credentials first, then send a test message to verify live delivery.
+                                <% } %>
+                            </div>
+
+                            <div class="d-flex flex-column gap-4">
+                                <% categories.forEach(function(cat) { %>
+                                    <% const catEvents = eventsList.filter(function(ev) { return ev.category === cat.id; }); %>
+                                    <div class="border rounded-3 overflow-hidden">
+                                        <div class="px-3 py-2 bg-light-subtle border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <i class="<%= cat.icon %> text-primary"></i>
+                                                <div>
+                                                    <span class="fw-bold"><%= cat.title %></span>
+                                                    <small class="text-muted ms-2 d-none d-sm-inline"><%= cat.subtitle %></small>
+                                                </div>
+                                            </div>
+                                            <span class="badge bg-primary-subtle text-primary"><%= catEvents.length %></span>
+                                        </div>
+
+                                        <div class="table-responsive">
+                                            <table class="table align-middle mb-0 notif-events-table">
+                                                <thead>
+                                                    <tr class="text-muted">
+                                                        <th class="border-0 ps-3 py-2">Event</th>
+                                                        <th class="border-0 text-center py-2" style="width: 78px;">Email</th>
+                                                        <th class="border-0 text-center py-2" style="width: 78px;">SMS</th>
+                                                        <th class="border-0 text-center py-2" style="width: 78px;">WA</th>
+                                                        <th class="border-0 text-end pe-3 py-2" style="width: 70px;">Edit</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <% catEvents.forEach(function(ev) { %>
+                                                        <%
+                                                            const evState = activeEventsMap[ev.key] || { email: ev.defaultEmail, sms: ev.defaultSms, whatsapp: ev.defaultWhatsapp };
+                                                            const isEmailChecked = Boolean(evState.email === true || Number(evState.email) === 1);
+                                                            const isSmsChecked = Boolean(evState.sms === true || Number(evState.sms) === 1);
+                                                            const isWhatsappChecked = Boolean(evState.whatsapp === true || Number(evState.whatsapp) === 1);
+                                                        %>
+                                                        <tr>
+                                                            <td class="ps-3 py-3">
+                                                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                                    <% if (ev.icon) { %><i class="<%= ev.icon %> text-primary"></i><% } %>
+                                                                    <span class="fw-semibold notif-event-title"><%= ev.title %></span>
+                                                                    <% if (ev.badge) { %><span class="badge bg-secondary-subtle text-secondary fw-normal"><%= ev.badge %></span><% } %>
+                                                                </div>
+                                                                <div class="text-muted notif-event-desc mt-1"><%= ev.description %></div>
+                                                            </td>
+                                                            <td class="text-center">
+                                                                <div class="form-check form-switch d-inline-flex justify-content-center m-0">
+                                                                    <input class="form-check-input event-email-toggle" type="checkbox" role="switch"
+                                                                        id="event_<%= ev.key %>_email"
+                                                                        name="event_<%= ev.key %>_email"
+                                                                        value="1"
+                                                                        aria-label="<%= ev.title %> Email"
+                                                                        <%= isEmailChecked ? 'checked' : '' %>
+                                                                        <%= !canEditSettings ? 'disabled' : '' %>>
+                                                                </div>
+                                                            </td>
+                                                            <td class="text-center">
+                                                                <div class="form-check form-switch d-inline-flex justify-content-center m-0">
+                                                                    <input class="form-check-input event-sms-toggle" type="checkbox" role="switch"
+                                                                        id="event_<%= ev.key %>_sms"
+                                                                        name="event_<%= ev.key %>_sms"
+                                                                        value="1"
+                                                                        aria-label="<%= ev.title %> SMS"
+                                                                        <%= isSmsChecked ? 'checked' : '' %>
+                                                                        <%= !canEditSettings ? 'disabled' : '' %>>
+                                                                </div>
+                                                            </td>
+                                                            <td class="text-center">
+                                                                <div class="form-check form-switch d-inline-flex justify-content-center m-0">
+                                                                    <input class="form-check-input event-whatsapp-toggle" type="checkbox" role="switch"
+                                                                        id="event_<%= ev.key %>_whatsapp"
+                                                                        name="event_<%= ev.key %>_whatsapp"
+                                                                        value="1"
+                                                                        aria-label="<%= ev.title %> WhatsApp"
+                                                                        <%= isWhatsappChecked ? 'checked' : '' %>
+                                                                        <%= !canEditSettings ? 'disabled' : '' %>>
+                                                                </div>
+                                                            </td>
+                                                            <td class="text-end pe-3">
+                                                                <a href="/tool/notification-templates?store_id=<%= selectedStore %>#event_card_<%= ev.key %>"
+                                                                    class="btn btn-xs btn-outline-primary rounded-pill py-1 px-2"
+                                                                    title="Edit template for <%= ev.title %>">
+                                                                    <i class="fas fa-pen-fancy"></i>
+                                                                </a>
+                                                            </td>
+                                                        </tr>
+                                                    <% }); %>
+                                                </tbody>
+                                            </table>
                                         </div>
                                     </div>
-                                </div>
+                                <% }); %>
                             </div>
-                        </div>
+                        </section>
+
                     </div>
                 </div>
 
                 <!-- Sticky Glass Save Footer Bar -->
-                <div class="settings-sticky-footer">
+                <div class="settings-sticky-footer mt-4">
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <span class="badge light badge-primary d-none d-md-inline-flex">
-                            <i class="fas fa-bell me-1"></i>
-                            Scope: <%= selectedStore === 0 ? 'Global Defaults' : (activeStoreObj ? activeStoreObj.name : 'Store Override') %>
+                        <span class="badge bg-primary-subtle text-primary d-none d-md-inline-flex align-items-center px-3 py-2 rounded-pill">
+                            <i class="fas fa-bell me-1"></i><%= selectedStore === 0 ? 'Global Defaults' : (activeStoreObj ? activeStoreObj.name : 'Store Override') %>
                         </span>
-                        <small class="text-muted d-none d-sm-inline">
-                            Saves Email (SMTP), Twilio SMS, Open-WA WhatsApp, and all event notification rules together.
-                        </small>
+                        <small class="text-muted d-none d-sm-inline">Saves gateways and all event rules together.</small>
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <button type="reset" class="btn btn-secondary px-3">
-                            <i class="fas fa-undo me-1"></i> <%= language.Reset || 'Reset' %>
+                        <button type="reset" class="btn btn-outline-secondary px-3 fw-semibold">
+                            <i class="fas fa-undo me-1"></i><%= language.Reset || 'Reset' %>
                         </button>
                         <% if (canEditSettings) { %>
-                            <button type="submit" id="btn_save_notification_settings" class="btn btn-primary px-4">
-                                <i class="fas fa-save me-2"></i> <%= language.Save_Data || 'Save All Settings' %>
+                            <button type="submit" id="btn_save_notification_settings" class="btn btn-primary px-4 fw-semibold shadow-sm">
+                                <i class="fas fa-save me-2"></i><%= language.Save_Data || 'Save Settings' %>
                             </button>
                         <% } %>
                     </div>
@@ -804,7 +808,7 @@
                             <div>
                                 <div class="fw-bold" id="openwa_modal_connected_title">WhatsApp Connected &amp; Active!</div>
                                 <div class="small mt-1" id="openwa_modal_connected_desc">
-                                    Your number is saved and will now be used automatically for all outgoing WhatsApp messages.
+                                    Your number is saved and active for all outgoing WhatsApp messages.
                                 </div>
                             </div>
                         </div>
@@ -814,7 +818,7 @@
                     <div id="openwa_modal_initializing" class="text-center p-4 rounded-3 border bg-light-subtle mb-3 d-none">
                         <div class="spinner-border text-success mb-2" role="status"></div>
                         <div class="fw-semibold small">Starting WhatsApp session &amp; generating QR code...</div>
-                        <div class="small text-muted mt-1">This usually takes 3 to 10 seconds. Checking automatically every 3 seconds.</div>
+                        <div class="small text-muted mt-1">Checking automatically every 3 seconds.</div>
                     </div>
 
                     <!-- QR Code Display -->
@@ -823,9 +827,9 @@
                             <i class="fas fa-qrcode text-success me-1"></i>Scan with WhatsApp on your phone:
                         </div>
                         <ol class="text-start small text-muted mb-3 ps-4">
-                            <li>Open <strong>WhatsApp</strong> on your mobile phone</li>
-                            <li>Tap <strong>Settings</strong> (iPhone) or <strong>Menu &#8942;</strong> (Android) &rarr; <strong>Linked Devices</strong></li>
-                            <li>Tap <strong>Link a Device</strong> and point your camera at this QR code</li>
+                            <li>Open <strong>WhatsApp</strong> on your phone</li>
+                            <li>Go to <strong>Settings</strong> / <strong>Menu &#8942;</strong> &rarr; <strong>Linked Devices</strong></li>
+                            <li>Tap <strong>Link a Device</strong> and scan this QR code</li>
                         </ol>
                         <img id="openwa_modal_qr_img" src="" alt="Open-WA WhatsApp QR Code" class="img-fluid rounded border p-2 bg-white" style="max-width: 240px;">
                         <div class="small text-muted mt-2">
@@ -842,7 +846,7 @@
                             </button>
                         </div>
                         <div id="openwa_pairing_code_result" class="mt-3 text-center d-none">
-                            <div class="small text-muted mb-1">Enter this code in WhatsApp &rarr; Linked Devices &rarr; <strong>Link with phone number instead</strong>:</div>
+                            <div class="small text-muted mb-1">Enter in WhatsApp &rarr; Linked Devices &rarr; <strong>Link with phone number instead</strong>:</div>
                             <div class="fs-4 fw-bold font-monospace text-primary border rounded-3 py-2 px-3 bg-primary-subtle d-inline-block" id="openwa_pairing_code_value"></div>
                         </div>
                     </div>
@@ -876,6 +880,9 @@
     </div>
 
     <%- include('templet/footer')-%>
+    </div>
+    <!--********** Main wrapper end **********-->
+
     <%- include('templet/script')-%>
 
     <script>
@@ -899,7 +906,6 @@
             var toggleEl = document.getElementById('master_' + channel + '_enabled');
             var fieldsEl = document.getElementById(channel + '_gateway_fields');
             var badgeEl = document.getElementById(channel + '_gateway_badge');
-            var navPillEl = document.getElementById('nav_' + channel + '_status_pill');
             var isOn = toggleEl ? Boolean(toggleEl.checked) : false;
 
             if (fieldsEl) {
@@ -922,10 +928,6 @@
                     badgeEl.className = 'badge bg-warning-subtle text-warning';
                     badgeEl.innerHTML = '<i class="fas fa-exclamation-triangle me-1"></i>Needs Setup';
                 }
-                if (navPillEl) {
-                    navPillEl.className = 'badge border px-2 py-1 ' + (!isOn ? 'bg-secondary-subtle text-secondary' : (hasCreds ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'));
-                    navPillEl.innerHTML = '<i class="fas fa-envelope me-1"></i>Email: ' + (!isOn ? 'Off' : (hasCreds ? 'Active' : 'Setup'));
-                }
             } else if (channel === 'sms' && badgeEl) {
                 var hasSmsCreds = Boolean(
                     (document.getElementById('twilio_sid')?.value || '').trim() &&
@@ -942,20 +944,6 @@
                     badgeEl.className = 'badge bg-warning-subtle text-warning';
                     badgeEl.innerHTML = '<i class="fas fa-exclamation-triangle me-1"></i>Needs Setup';
                 }
-                if (navPillEl) {
-                    navPillEl.className = 'badge border px-2 py-1 ' + (!isOn ? 'bg-secondary-subtle text-secondary' : (hasSmsCreds ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'));
-                    navPillEl.innerHTML = '<i class="fas fa-comment-sms me-1"></i>SMS: ' + (!isOn ? 'Off' : (hasSmsCreds ? 'Active' : 'Setup'));
-                }
-            } else if (channel === 'whatsapp' && navPillEl) {
-                var sessVal = document.getElementById('openwa_session_id')
-                    ? (document.getElementById('openwa_session_id').value || '').trim()
-                    : openWaActiveSessionName;
-                var serverReadyNow = openWaIsMaster
-                    ? Boolean((document.getElementById('openwa_base_url')?.value || '').trim() && (document.getElementById('openwa_api_key')?.value || '').trim())
-                    : openWaServerReadyFlag;
-                var hasWaCreds = Boolean(serverReadyNow && sessVal);
-                navPillEl.className = 'badge border px-2 py-1 ' + (!isOn ? 'bg-secondary-subtle text-secondary' : (hasWaCreds ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'));
-                navPillEl.innerHTML = '<i class="fab fa-whatsapp me-1"></i>WhatsApp: ' + (!isOn ? 'Off' : (hasWaCreds ? 'Active' : 'Setup'));
             }
         }
 
@@ -1013,19 +1001,6 @@
             }
         }
 
-        function updateTestRecipientPlaceholder() {
-            var channelSelect = document.getElementById('test_notif_channel');
-            var recipientInput = document.getElementById('test_notif_recipient');
-            if (!channelSelect || !recipientInput) return;
-            if (channelSelect.value === 'whatsapp') {
-                recipientInput.placeholder = 'e.g. +17185550199 or 03225126622';
-            } else if (channelSelect.value === 'sms') {
-                recipientInput.placeholder = '+15550192834';
-            } else {
-                recipientInput.placeholder = 'customer@example.com';
-            }
-        }
-
         function updateOpenWaLiveBadge(session, errMsg) {
             var badge = document.getElementById('openwa_live_badge');
             if (!badge) return;
@@ -1037,7 +1012,7 @@
             }
             if (!session) {
                 badge.className = 'badge bg-warning-subtle text-warning';
-                badge.innerHTML = '<i class="fas fa-unlink me-1"></i>Session Not Found';
+                badge.innerHTML = '<i class="fas fa-unlink me-1"></i>Not Connected';
                 return;
             }
             var st = String(session.status || '').toLowerCase();
@@ -1046,7 +1021,7 @@
                 badge.innerHTML = '<i class="fas fa-check-circle me-1"></i>Connected' + (session.phone ? ' (' + session.phone + ')' : '');
             } else if (st === 'qr_ready') {
                 badge.className = 'badge bg-warning-subtle text-warning';
-                badge.innerHTML = '<i class="fas fa-qrcode me-1"></i>Scan QR to Connect';
+                badge.innerHTML = '<i class="fas fa-qrcode me-1"></i>Scan QR';
             } else if (st === 'initializing' || st === 'authenticating') {
                 badge.className = 'badge bg-info-subtle text-info';
                 badge.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>' + st.toUpperCase();
@@ -1113,18 +1088,18 @@
                 };
                 if (sessionName) {
                     var extra = (openWaSelectedStoreId > 0 && !isOwn)
-                        ? ' · Inherited from Global Default (link your own number below to override)'
-                        : ' · Active for all outgoing WhatsApp messages';
+                        ? ' · Inherited from Global Default'
+                        : ' · Active for outgoing WhatsApp messages';
                     sessMetaEl.innerHTML = 'Session: <code>' + esc(sessionName) + '</code>' + esc(extra);
                 } else {
-                    sessMetaEl.textContent = 'Enter your WhatsApp number below and scan the QR code to start sending messages.';
+                    sessMetaEl.textContent = 'Enter your number below and scan the QR code.';
                 }
             }
 
             var scopeBadge = document.getElementById('openwa_scope_badge');
             if (scopeBadge && openWaSelectedStoreId > 0) {
-                scopeBadge.className = isOwn ? 'badge bg-primary-subtle text-primary' : 'badge bg-secondary-subtle text-secondary';
-                scopeBadge.textContent = isOwn ? 'Own Store Number' : 'Inherited Global Default';
+                scopeBadge.className = isOwn ? 'badge bg-primary-subtle text-primary fs-11' : 'badge bg-secondary-subtle text-secondary fs-11';
+                scopeBadge.textContent = isOwn ? 'Own Number' : 'Global Default';
             }
 
             var senderInput = document.getElementById('openwa_sender_phone');
@@ -1151,17 +1126,13 @@
         }
 
         function jumpToWhatsAppLiveTest() {
-            var chEl = document.getElementById('test_notif_channel');
-            if (chEl) {
-                chEl.value = 'whatsapp';
-                updateTestRecipientPlaceholder();
+            var box = document.getElementById('whatsapp_test_box') || document.getElementById('sec-whatsapp');
+            if (box) {
+                var y = box.getBoundingClientRect().top + window.scrollY - 110;
+                window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
             }
-            var sec = document.getElementById('section_live_test');
-            if (sec && sec.scrollIntoView) {
-                sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-            var recEl = document.getElementById('test_notif_recipient');
-            if (recEl) setTimeout(function () { recEl.focus(); }, 350);
+            var recEl = document.getElementById('test_whatsapp_recipient');
+            if (recEl) setTimeout(function () { recEl.focus(); }, 300);
         }
 
         function closeModalAndJumpToWhatsAppTest() {
@@ -1211,7 +1182,7 @@
                 var picker = document.getElementById('openwa_session_picker');
                 if (picker && openWaIsMaster && Array.isArray(data.sessions) && data.sessions.length > 0) {
                     var currentVal = (document.getElementById('openwa_session_id')?.value || '').trim().toLowerCase();
-                    var opts = '<option value="">-- Switch Session (' + data.sessions.length + ' found on server) --</option>';
+                    var opts = '<option value="">-- Switch Session (' + data.sessions.length + ' found) --</option>';
                     data.sessions.forEach(function (s) {
                         var isMatch = (String(s.name || '').toLowerCase() === currentVal || String(s.id || '').toLowerCase() === currentVal);
                         var phoneSuffix = s.phone ? (' · +' + s.phone) : '';
@@ -1285,7 +1256,7 @@
                     badgeEl.className = 'badge bg-warning-subtle text-warning';
                     badgeEl.textContent = 'NOT CREATED';
                 }
-                if (metaEl) metaEl.textContent = 'Enter your WhatsApp number on the settings card and click "Connect via QR Code" to initialize.';
+                if (metaEl) metaEl.textContent = 'Enter your WhatsApp number and click "Connect via QR Code" to initialize.';
                 if (qrWrap) qrWrap.classList.add('d-none');
                 if (pairingSec) pairingSec.classList.add('d-none');
                 return;
@@ -1309,10 +1280,10 @@
             }
 
             var metaParts = [];
-            if (s.phone) metaParts.push('Linked Number: +' + s.phone);
+            if (s.phone) metaParts.push('Linked: +' + s.phone);
             if (s.pushName) metaParts.push('Account: ' + s.pushName);
             metaParts.push('Engine: ' + (s.engineLoaded ? 'Running' : 'Stopped'));
-            if (s.lastError) metaParts.push('Last Error: ' + s.lastError);
+            if (s.lastError) metaParts.push('Error: ' + s.lastError);
             if (metaEl) metaEl.textContent = metaParts.join(' · ');
 
             if (st === 'ready') {
@@ -1331,11 +1302,9 @@
                     }
                     if (connDesc) {
                         var msg = (connectedName ? ('Account "' + connectedName + '" is ') : 'Your WhatsApp number is ') +
-                            'saved and active. All outgoing WhatsApp messages for ' +
-                            (openWaSelectedStoreId > 0 ? 'this store' : 'Global Default') +
-                            ' will now be sent from this number.';
+                            'saved and active for ' + (openWaSelectedStoreId > 0 ? 'this store.' : 'Global Default.');
                         if (data.phoneMismatch && openWaModalContext.expectedPhone) {
-                            msg += ' (Note: QR was scanned from +' + connectedPhone + ', so the saved sender number was updated automatically to match your mobile.)';
+                            msg += ' (Updated to match scanned number +' + connectedPhone + '.)';
                         }
                         connDesc.textContent = msg;
                     }
@@ -1405,16 +1374,11 @@
             var modalEl = document.getElementById('openWaSessionModal');
             var serverLabel = document.getElementById('openwa_modal_server_label');
             if (serverLabel) serverLabel.textContent = 'Connecting number: ' + p.sender_phone;
-            var pairingRes = document.getElementById('openwa_pairing_code_result');
-            if (pairingRes) pairingRes.classList.add('d-none');
-            var initWrap = document.getElementById('openwa_modal_initializing');
-            if (initWrap) initWrap.classList.remove('d-none');
-            var qrWrap = document.getElementById('openwa_modal_qr_wrap');
-            if (qrWrap) qrWrap.classList.add('d-none');
-            var connBanner = document.getElementById('openwa_modal_connected_banner');
-            if (connBanner) connBanner.classList.add('d-none');
-            var alertEl = document.getElementById('openwa_modal_alert');
-            if (alertEl) alertEl.classList.add('d-none');
+            document.getElementById('openwa_pairing_code_result')?.classList.add('d-none');
+            document.getElementById('openwa_modal_initializing')?.classList.remove('d-none');
+            document.getElementById('openwa_modal_qr_wrap')?.classList.add('d-none');
+            document.getElementById('openwa_modal_connected_banner')?.classList.add('d-none');
+            document.getElementById('openwa_modal_alert')?.classList.add('d-none');
 
             var sessNameEl = document.getElementById('openwa_modal_session_name');
             if (sessNameEl) sessNameEl.textContent = p.sender_phone;
@@ -1424,7 +1388,7 @@
                 badgeEl.textContent = 'INITIALIZING';
             }
             var metaEl = document.getElementById('openwa_modal_session_meta');
-            if (metaEl) metaEl.textContent = 'Creating & starting your WhatsApp session on Open-WA...';
+            if (metaEl) metaEl.textContent = 'Creating & starting your WhatsApp session...';
 
             if (modalEl && typeof bootstrap !== 'undefined') {
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
@@ -1449,12 +1413,8 @@
                     body: JSON.stringify(bodyPayload)
                 });
                 var data = await resp.json();
-                if (data && data.sessionName) {
-                    openWaModalContext.sessionName = data.sessionName;
-                }
-                if (data && data.targetPhone) {
-                    openWaModalContext.expectedPhone = data.targetPhone;
-                }
+                if (data && data.sessionName) openWaModalContext.sessionName = data.sessionName;
+                if (data && data.targetPhone) openWaModalContext.expectedPhone = data.targetPhone;
                 renderOpenWaModalData(data);
 
                 stopOpenWaModalPolling();
@@ -1471,9 +1431,7 @@
         async function refreshOpenWaModal() {
             var p = getOpenWaFormParams();
             var targetSess = openWaModalContext.sessionName || p.session_id;
-            if (!targetSess) {
-                return;
-            }
+            if (!targetSess) return;
             try {
                 var qsParams = {
                     store_id: p.store_id,
@@ -1506,8 +1464,7 @@
                     ? ('Session: ' + openWaModalContext.sessionName)
                     : 'Inspecting Open-WA session';
             }
-            var pairingRes = document.getElementById('openwa_pairing_code_result');
-            if (pairingRes) pairingRes.classList.add('d-none');
+            document.getElementById('openwa_pairing_code_result')?.classList.add('d-none');
 
             var modalEl = document.getElementById('openWaSessionModal');
             if (modalEl && typeof bootstrap !== 'undefined') {
@@ -1554,11 +1511,9 @@
                     var formatted = raw.length === 8 ? (raw.slice(0, 4) + '-' + raw.slice(4)) : raw;
                     if (codeEl) codeEl.textContent = formatted;
                     if (resWrap) resWrap.classList.remove('d-none');
-                } else {
-                    if (alertEl) {
-                        alertEl.textContent = (data && data.message) || 'Could not generate pairing code. Please scan the QR code above.';
-                        alertEl.classList.remove('d-none');
-                    }
+                } else if (alertEl) {
+                    alertEl.textContent = (data && data.message) || 'Could not generate pairing code.';
+                    alertEl.classList.remove('d-none');
                 }
             } catch (err) {
                 if (alertEl) {
@@ -1575,8 +1530,8 @@
 
         async function disconnectOwnWhatsApp(fromModal) {
             var confirmMsg = openWaSelectedStoreId > 0
-                ? 'Disconnect this store\'s WhatsApp number? It will unlink the device from Open-WA and revert to the Global Default sender.'
-                : 'Disconnect the Global Default WhatsApp number and unlink the device from Open-WA?';
+                ? 'Disconnect this store\'s WhatsApp number and revert to Global Default?'
+                : 'Disconnect the Global Default WhatsApp number?';
             if (!confirm(confirmMsg)) return;
 
             var p = getOpenWaFormParams();
@@ -1600,19 +1555,13 @@
                             bootstrap.Modal.getOrCreateInstance(modalEl).hide();
                         }
                     }
-                    if (typeof toastr !== 'undefined') {
-                        toastr.success(data.message || 'WhatsApp number disconnected.');
-                    }
+                    if (typeof toastr !== 'undefined') toastr.success(data.message || 'WhatsApp number disconnected.');
                     window.location.reload();
-                } else {
-                    if (typeof toastr !== 'undefined') {
-                        toastr.error((data && data.message) || 'Failed to disconnect WhatsApp number.');
-                    }
+                } else if (typeof toastr !== 'undefined') {
+                    toastr.error((data && data.message) || 'Failed to disconnect WhatsApp number.');
                 }
             } catch (err) {
-                if (typeof toastr !== 'undefined') {
-                    toastr.error(err.message || 'Error disconnecting WhatsApp number.');
-                }
+                if (typeof toastr !== 'undefined') toastr.error(err.message || 'Error disconnecting WhatsApp number.');
             }
         }
 
@@ -1653,27 +1602,6 @@
             }
         }
 
-        document.addEventListener('DOMContentLoaded', function () {
-            refreshOpenWaLiveStatus(false);
-            var formEl = document.getElementById('notification_setting_form');
-            if (formEl) {
-                formEl.addEventListener('reset', function () {
-                    setTimeout(function () {
-                        syncChannelCardState('email');
-                        syncChannelCardState('sms');
-                        syncChannelCardState('whatsapp');
-                    }, 10);
-                });
-            }
-            var modalEl = document.getElementById('openWaSessionModal');
-            if (modalEl) {
-                modalEl.addEventListener('hidden.bs.modal', function () {
-                    clearInterval(openWaQrPollTimer);
-                    openWaQrPollTimer = null;
-                });
-            }
-        });
-
         async function resetStoreOverride(storeId) {
             if (!confirm('Reset this store\'s custom notification settings and inherit Global Defaults instead?')) {
                 return;
@@ -1686,9 +1614,7 @@
                 });
                 var data = await response.json();
                 if (data && data.success) {
-                    if (typeof toastr !== 'undefined') {
-                        toastr.success(data.message || 'Reset to global defaults');
-                    }
+                    if (typeof toastr !== 'undefined') toastr.success(data.message || 'Reset to global defaults');
                     window.location.reload();
                 } else {
                     alert((data && data.message) || 'Failed to reset settings');
@@ -1699,31 +1625,61 @@
             }
         }
 
-        async function triggerTestNotification() {
-            var channelEl = document.getElementById('test_notif_channel');
-            var recipientEl = document.getElementById('test_notif_recipient');
-            var btnEl = document.getElementById('btn_send_test_notif');
-            var feedbackEl = document.getElementById('test_notif_feedback');
+        function handleChannelTestKeydown(event, channel) {
+            if (event && event.key === 'Enter') {
+                event.preventDefault();
+                triggerChannelTestNotification(channel);
+            }
+        }
 
-            var channel = channelEl ? channelEl.value : 'email';
+        function setChannelTestFeedback(feedbackEl, className, iconClass, messageText) {
+            if (!feedbackEl) return;
+            feedbackEl.className = 'fs-12 mt-2 ' + className;
+            feedbackEl.innerHTML = '';
+            var icon = document.createElement('i');
+            icon.className = iconClass + ' me-1';
+            var span = document.createElement('span');
+            span.textContent = messageText || '';
+            feedbackEl.appendChild(icon);
+            feedbackEl.appendChild(span);
+        }
+
+        async function triggerChannelTestNotification(channel) {
+            var metaMap = {
+                email: {
+                    btnLabel: '<i class="fas fa-paper-plane me-1"></i> Send Test Email',
+                    missingMsg: 'Enter a recipient email address.',
+                    sendingMsg: 'Sending test email...'
+                },
+                sms: {
+                    btnLabel: '<i class="fas fa-paper-plane me-1"></i> Send Test SMS',
+                    missingMsg: 'Enter a recipient phone number.',
+                    sendingMsg: 'Sending test SMS...'
+                },
+                whatsapp: {
+                    btnLabel: '<i class="fas fa-paper-plane me-1"></i> Send Test Message',
+                    missingMsg: 'Enter a recipient WhatsApp phone number.',
+                    sendingMsg: 'Sending test WhatsApp message...'
+                }
+            };
+            var meta = metaMap[channel] || metaMap.email;
+            var recipientEl = document.getElementById('test_' + channel + '_recipient');
+            var btnEl = document.getElementById('btn_send_test_' + channel);
+            var feedbackEl = document.getElementById('test_' + channel + '_feedback');
+
             var recipient = recipientEl ? recipientEl.value.trim() : '';
 
             if (!recipient) {
-                if (feedbackEl) {
-                    feedbackEl.className = 'small text-danger fw-semibold';
-                    feedbackEl.innerHTML = '<i class="fas fa-exclamation-circle me-1"></i> Please enter a recipient ' + ((channel === 'sms' || channel === 'whatsapp') ? 'phone number' : 'email address') + '.';
-                }
+                setChannelTestFeedback(feedbackEl, 'text-danger fw-semibold', 'fas fa-exclamation-circle', meta.missingMsg);
+                if (recipientEl) recipientEl.focus();
                 return;
             }
 
             if (btnEl) {
                 btnEl.disabled = true;
-                btnEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Sending...';
+                btnEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Sending...';
             }
-            if (feedbackEl) {
-                feedbackEl.className = 'small text-muted';
-                feedbackEl.innerHTML = '<i class="fas fa-circle-notch fa-spin me-1"></i> Dispatching test ' + channel.toUpperCase() + ' notification...';
-            }
+            setChannelTestFeedback(feedbackEl, 'text-muted', 'fas fa-circle-notch fa-spin', meta.sendingMsg);
 
             try {
                 var response = await fetch('/tool/notificationsetting/test', {
@@ -1737,35 +1693,82 @@
                 });
                 var result = await response.json();
                 if (result && result.success) {
-                    if (feedbackEl) {
-                        feedbackEl.className = 'small text-success fw-semibold';
-                        feedbackEl.innerHTML = '<i class="fas fa-check-circle me-1"></i> ' + result.message;
-                    }
-                    if (typeof toastr !== 'undefined') {
-                        toastr.success(result.message);
-                    }
+                    setChannelTestFeedback(feedbackEl, 'text-success fw-semibold', 'fas fa-check-circle', result.message || 'Test message sent.');
+                    if (typeof toastr !== 'undefined') toastr.success(result.message);
                 } else {
                     var errMsg = (result && result.message) ? result.message : 'Test failed';
-                    if (feedbackEl) {
-                        feedbackEl.className = 'small text-danger fw-semibold';
-                        feedbackEl.innerHTML = '<i class="fas fa-times-circle me-1"></i> ' + errMsg;
-                    }
-                    if (typeof toastr !== 'undefined') {
-                        toastr.error(errMsg);
-                    }
+                    setChannelTestFeedback(feedbackEl, 'text-danger fw-semibold', 'fas fa-times-circle', errMsg);
+                    if (typeof toastr !== 'undefined') toastr.error(errMsg);
                 }
             } catch (err) {
-                if (feedbackEl) {
-                    feedbackEl.className = 'small text-danger fw-semibold';
-                    feedbackEl.innerHTML = '<i class="fas fa-times-circle me-1"></i> Network error while sending test.';
-                }
+                setChannelTestFeedback(feedbackEl, 'text-danger fw-semibold', 'fas fa-times-circle', 'Network error while sending test.');
             } finally {
                 if (btnEl) {
                     btnEl.disabled = false;
-                    btnEl.innerHTML = '<i class="fas fa-paper-plane me-1"></i> Send Test Message';
+                    btnEl.innerHTML = meta.btnLabel;
                 }
             }
         }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            refreshOpenWaLiveStatus(false);
+
+            // Smooth section navigation + scroll-spy for sticky Bootstrap List Group
+            var navLinks = document.querySelectorAll('#notifSettingsNav .list-group-item');
+            function setActiveNotifNav(sectionId) {
+                navLinks.forEach(function (l) {
+                    var isMatch = l.getAttribute('data-section') === sectionId;
+                    l.classList.toggle('active', isMatch);
+                    if (isMatch) l.setAttribute('aria-current', 'true');
+                    else l.removeAttribute('aria-current');
+                });
+            }
+
+            navLinks.forEach(function (link) {
+                link.addEventListener('click', function (e) {
+                    var targetId = this.getAttribute('data-section');
+                    var targetEl = targetId ? document.getElementById(targetId) : null;
+                    if (targetEl) {
+                        e.preventDefault();
+                        setActiveNotifNav(targetId);
+                        var y = targetEl.getBoundingClientRect().top + window.scrollY - 96;
+                        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+                    }
+                });
+            });
+
+            if ('IntersectionObserver' in window) {
+                var sectionEls = Array.from(navLinks)
+                    .map(function (l) { return document.getElementById(l.getAttribute('data-section')); })
+                    .filter(Boolean);
+                var observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            setActiveNotifNav(entry.target.id);
+                        }
+                    });
+                }, { rootMargin: '-18% 0px -65% 0px', threshold: 0 });
+                sectionEls.forEach(function (el) { observer.observe(el); });
+            }
+
+            var formEl = document.getElementById('notification_setting_form');
+            if (formEl) {
+                formEl.addEventListener('reset', function () {
+                    setTimeout(function () {
+                        syncChannelCardState('email');
+                        syncChannelCardState('sms');
+                        syncChannelCardState('whatsapp');
+                    }, 10);
+                });
+            }
+
+            var modalEl = document.getElementById('openWaSessionModal');
+            if (modalEl) {
+                modalEl.addEventListener('hidden.bs.modal', function () {
+                    stopOpenWaModalPolling();
+                });
+            }
+        });
     </script>
 </body>
 

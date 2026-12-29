@@ -46,7 +46,15 @@
                 <%= titel %>
               </span>
             </div>
-            <% if (accessdata?.topbardata?.is_staff !=0 && (accessdata?.topbardata?.store_name || accessdata?.topbardata?.store)) { %>
+            <% if (accessdata?.impersonation?.active) { %>
+            <div class="impersonation-topbar-pill ms-2 d-none d-lg-inline-flex align-items-center gap-2" title="Logged into store as <%= accessdata.impersonation.superAdminName %>">
+              <i class="fas fa-user-shield fs-12"></i>
+              <span>Super Admin View</span>
+              <% if (Number(accessdata.impersonation.storeStatus) !== 1) { %>
+              <span class="badge bg-warning text-dark rounded-pill px-2 py-0 fs-10">Inactive</span>
+              <% } %>
+            </div>
+            <% } else if (accessdata?.topbardata?.is_staff !=0 && (accessdata?.topbardata?.store_name || accessdata?.topbardata?.store)) { %>
             <div class="header-store-badge ms-2 d-none d-md-inline-flex">
               <span class="header-store-dot"></span>
               <i class="fas fa-store fs-11"></i>
@@ -58,7 +66,86 @@
           </div>
 
           <ul class="navbar-nav header-right align-items-center">
-            <!-- Quick Action: Request Pick-up (Customer) or POS / New Order (Admin/Staff) -->
+            <!-- Super Admin Impersonation Return & Store Switcher Controls -->
+            <%
+              const isSuperAdminPlatformMode = Boolean(
+                accessdata?.logas === 'master' &&
+                accessdata?.mutibranch === true &&
+                !(accessdata?.impersonation?.active) &&
+                Number(accessdata?.topbardata?.is_staff || 0) === 0 &&
+                (!accessdata?.topbardata?.store_ID || String(accessdata.topbardata.store_ID).trim() === '' || String(accessdata.topbardata.store_ID).trim() === '0')
+              );
+              const switchableStoresList = Array.isArray(accessdata?.switchable_stores) ? accessdata.switchable_stores : [];
+            %>
+            <% if (accessdata?.impersonation?.active) { %>
+            <li class="nav-item me-2 d-flex align-items-center">
+              <form method="POST" action="/tool/exit-store-login" class="d-inline m-0">
+                <button type="submit" class="btn-return-superadmin" title="Return to Super Admin Panel">
+                  <i class="fas fa-undo-alt"></i>
+                  <span class="d-none d-md-inline">Return to Super Admin</span>
+                </button>
+              </form>
+            </li>
+            <% } %>
+
+            <% if (switchableStoresList.length > 0 && (accessdata?.impersonation?.active || isSuperAdminPlatformMode)) { %>
+            <li class="nav-item dropdown notification_dropdown me-2">
+              <% if (isSuperAdminPlatformMode) { %>
+              <a class="header-store-switch-btn" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="Login directly into any store">
+                <i class="fas fa-store"></i>
+                <span class="d-none d-sm-inline">Login to Store</span>
+                <i class="fas fa-chevron-down fs-10 opacity-75 d-none d-sm-inline"></i>
+              </a>
+              <% } else { %>
+              <a class="header-icon-btn store-switcher-trigger" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="Switch to Another Store">
+                <i class="fas fa-store fs-5"></i>
+              </a>
+              <% } %>
+              <div class="dropdown-menu dropdown-menu-end store-switcher-menu shadow-lg">
+                <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
+                  <span class="fs-12 fw-bold text-uppercase text-secondary">
+                    <i class="fas fa-store text-primary me-1"></i><%= accessdata?.impersonation?.active ? 'Switch Store' : 'Login to Store' %>
+                  </span>
+                  <span class="badge bg-primary-subtle text-primary rounded-pill fs-10"><%= switchableStoresList.length %></span>
+                </div>
+                <div class="store-switcher-list">
+                  <% switchableStoresList.forEach(function(st) {
+                       const isCurrentImpStore = Boolean(accessdata?.impersonation?.active && Number(accessdata.impersonation.storeId) === Number(st.id));
+                  %>
+                  <% if (isCurrentImpStore) { %>
+                  <div class="store-switcher-item active">
+                    <span class="store-switcher-dot <%= st.status === 1 ? 'dot-active' : 'dot-inactive' %>"></span>
+                    <span class="text-truncate flex-grow-1 fw-semibold"><%= st.name %></span>
+                    <span class="badge bg-success-subtle text-success fs-10">Current</span>
+                  </div>
+                  <% } else if (st.hasAdmin) { %>
+                  <form method="POST" action="/tool/login-as-store/<%= st.id %>" class="m-0">
+                    <button type="submit" class="store-switcher-item w-100 text-start border-0 bg-transparent">
+                      <span class="store-switcher-dot <%= st.status === 1 ? 'dot-active' : 'dot-inactive' %>"></span>
+                      <span class="text-truncate flex-grow-1"><%= st.name %></span>
+                      <% if (st.status !== 1) { %>
+                      <span class="badge bg-warning-subtle text-warning fs-10 me-1">Inactive</span>
+                      <% } %>
+                      <i class="fas fa-sign-in-alt fs-11 opacity-75"></i>
+                    </button>
+                  </form>
+                  <% } %>
+                  <% }) %>
+                </div>
+                <% if (accessdata?.impersonation?.active) { %>
+                <div class="pt-2 mt-2 border-top">
+                  <form method="POST" action="/tool/exit-store-login" class="m-0">
+                    <button type="submit" class="btn btn-sm btn-warning w-100 fw-semibold d-flex align-items-center justify-content-center gap-2">
+                      <i class="fas fa-user-shield"></i>
+                      <span>Return to Super Admin</span>
+                    </button>
+                  </form>
+                </div>
+                <% } %>
+              </div>
+            </li>
+            <% } %>
+            <!-- Quick Action: Request Pick-up (Customer) or POS / New Order (Store Admin/Staff Only) -->
             <% if (accessdata?.logas === 'custmor') { %>
             <li class="nav-item me-2 d-flex align-items-center">
               <a href="/index" class="header-pos-btn" title="Schedule Clothes Pick-up">
@@ -66,7 +153,7 @@
                 <span class="d-none d-sm-inline">+ Request Pick-up</span>
               </a>
             </li>
-            <% } else if (accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
+            <% } else if (!isSuperAdminPlatformMode && accessdata?.roll?.pos && accessdata.roll.pos.includes('read')) { %>
             <li class="nav-item me-2 d-flex align-items-center">
               <a href="/pos-2" class="header-pos-btn" title="WebPOS / New Order">
                 <i class="fa fa-shopping-bag"></i>
@@ -168,8 +255,8 @@
             </li>
             <% } %>
 
-            <!-- POS Rules Guide Quick Help (Staff & Admins Only, hidden for Drivers) -->
-            <% if (accessdata?.logas !== 'custmor' && !accessdata?.isDriver) { %>
+            <!-- POS Rules Guide Quick Help (Store Staff & Store Admins Only, hidden for Super Admin platform mode & Drivers) -->
+            <% if (accessdata?.logas !== 'custmor' && !accessdata?.isDriver && !isSuperAdminPlatformMode) { %>
             <li class="nav-item me-2">
               <a class="header-icon-btn" href="/pos-2/rules-guide" target="_blank" title="WebPOS Rules & Operations Guide">
                 <i class="fa fa-book-open fs-5"></i>
@@ -283,6 +370,18 @@
 
                 <!-- Profile Menu Links -->
                 <div class="profile-menu-items">
+                  <% if (accessdata?.impersonation?.active) { %>
+                  <form method="POST" action="/tool/exit-store-login" class="m-0">
+                    <button type="submit" class="profile-menu-link w-100 border-0 bg-transparent text-start">
+                      <div class="profile-menu-icon profile-icon-warning">
+                        <i class="fas fa-user-shield"></i>
+                      </div>
+                      <span class="profile-menu-text">Return to Super Admin</span>
+                      <i class="fas fa-undo-alt profile-chevron"></i>
+                    </button>
+                  </form>
+                  <% } %>
+
                   <a href="/profile" class="profile-menu-link">
                     <div class="profile-menu-icon profile-icon-primary">
                       <i class="fa fa-user"></i>

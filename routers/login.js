@@ -31,6 +31,7 @@ const {
 } = require("../middelwer/customerPhoneHelper");
 const { loadDriverDashboardData } = require("./driver");
 const { getAvailabilityMeta } = require("../middelwer/deliveryMenHelper");
+const { copyDefaultServicesToStore } = require("../middelwer/defaultServicesHelper");
 
 router.get("/", async (req, res) => {
   try {
@@ -1073,6 +1074,13 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
       req.hostname,
       req.protocol,
     );
+
+    // Automatically copy active Default Service Items (without job mapping or pricing) to the new store
+    try {
+      await copyDefaultServicesToStore(Number(storedata.insertId));
+    } catch (copyErr) {
+      console.error("[POST /shopregister] copyDefaultServicesToStore warning:", copyErr.message);
+    }
 
     if (isAutoApproved) {
       req.flash(

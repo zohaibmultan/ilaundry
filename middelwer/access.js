@@ -1,6 +1,7 @@
 const { mySqlQury } = require("../middelwer/db");
 const { getMasterShop } = require("./masterCache");
 const { getEffectiveStoreMenuConfig } = require("./menuSettingsHelper");
+const { getSwitchableStores } = require("./storeImpersonationHelper");
 
 const VERIFY_PERM_KEYS = [
   "orders", "expense", "service", "reports", "tools", "mail", "master",
@@ -97,6 +98,8 @@ const access = async (user, options = {}) => {
           driverProfile: null,
           driver_pending_pickup_count: 0,
           driver_pending_delivery_count: 0,
+          impersonation: null,
+          switchable_stores: [],
         };
       }
     } else {
@@ -200,16 +203,51 @@ const access = async (user, options = {}) => {
     let driver_pending_pickup_count = 0;
     let driver_pending_delivery_count = 0;
     let sidebar_menu_config = null;
+    let switchable_stores = [];
+
+    const impersonation =
+      user && user.impersonatedBy && Number(user.impersonatedBy.id) > 0
+        ? {
+            active: true,
+            superAdminId: Number(user.impersonatedBy.id),
+            superAdminName: String(user.impersonatedBy.name || "Super Admin"),
+            storeId: Number(user.impersonatedBy.storeId || user.store || 0),
+            storeName: String(
+              user.impersonatedBy.storeName ||
+                (topbardata[0] && (topbardata[0].store_name || topbardata[0].name)) ||
+                ""
+            ),
+            storeStatus:
+              user.impersonatedBy.storeStatus !== undefined
+                ? Number(user.impersonatedBy.storeStatus)
+                : 1,
+            startedAt: user.impersonatedBy.startedAt || null,
+          }
+        : null;
+
+    const isSuperAdminAccount = Boolean(
+      topbardata[0] &&
+        logas === "master" &&
+        Number(topbardata[0].is_staff || 0) === 0 &&
+        (!topbardata[0].store_ID ||
+          String(topbardata[0].store_ID).trim() === "" ||
+          String(topbardata[0].store_ID).trim() === "0")
+    );
 
     if (!lightweight && topbardata[0] && logas !== "custmor" && !isDriver) {
       const effectiveMenuStoreId =
         logas === "master" && (mutibranch || !topbardata[0].store_ID || String(topbardata[0].store_ID).trim() === "" || String(topbardata[0].store_ID) === "0")
           ? 0
           : parseInt(topbardata[0].store_ID, 10) || 0;
-      const menuMeta = await getEffectiveStoreMenuConfig(effectiveMenuStoreId).catch(() => null);
+      const shouldLoadStores = Boolean((isSuperAdminAccount && mutibranch) || (impersonation && impersonation.active));
+      const [menuMeta, loadedStores] = await Promise.all([
+        getEffectiveStoreMenuConfig(effectiveMenuStoreId).catch(() => null),
+        shouldLoadStores ? getSwitchableStores().catch(() => []) : Promise.resolve([]),
+      ]);
       if (menuMeta && menuMeta.config) {
         sidebar_menu_config = menuMeta.config;
       }
+      switchable_stores = loadedStores || [];
     }
 
     // Wave 2: Run notification list + sidebar badge counts in parallel (skipped in lightweight mode)
@@ -334,6 +372,8 @@ const access = async (user, options = {}) => {
       driver_pending_pickup_count,
       driver_pending_delivery_count,
       sidebar_menu_config,
+      impersonation,
+      switchable_stores,
     };
   } catch (error) {
     console.log(error);

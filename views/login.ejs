@@ -63,13 +63,14 @@
     <link rel="stylesheet" type="text/css" href="/vendor/flag-icon.css">
     <link href="/vendor/bootstrap-select/dist/css/bootstrap-select.min.css" rel="stylesheet">
     <link href="/css/style.css" rel="stylesheet">
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css">
+    <link rel="stylesheet" href="/css/liquid-glass-theme.css?v=13">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Toastr -->
     <link rel="stylesheet" href="/vendor/toastr/css/toastr.min.css">
+    <script src="/js/auth-background.js?v=1" defer></script>
 </head>
 
-<body>
+<body class="auth-animated-bg" data-auth-bg-logo="<%= data?.app_logo ? ('/uploads/' + data.app_logo) : '/images/auth-bg-logo.png' %>">
     <div class="auth-split-wrapper">
         <!-- Floating Top-Right Controls: Theme & Language -->
         <div class="auth-top-controls d-flex align-items-center gap-2">

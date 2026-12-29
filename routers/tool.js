@@ -37,6 +37,14 @@ const {
   cloneStoreSetupData,
   formatCloneSummaryMessage,
 } = require("../middelwer/storeCloneHelper");
+const { copyDefaultServicesToStore } = require("../middelwer/defaultServicesHelper");
+const {
+  verifyActiveSuperAdminById,
+  resolveImpersonatingSuperAdmin,
+  resolveTargetStoreAdmin,
+  issueWebtokenCookie,
+} = require("../middelwer/storeImpersonationHelper");
+const { logSecurityAuditEvent } = require("../middelwer/auditLogHelper");
 const { ensureStoreWhatsappColumn } = require("../middelwer/customerPortalHelper");
 const {
   CURATED_MENU_ICONS,
@@ -221,8 +229,21 @@ router.get("/roll/data", auth, async (req, res) => {
       statusParam &&
       !["all", "ALL", ""].includes(String(statusParam).trim())
     ) {
-      const cleanStatus = String(statusParam).trim().replace(/'/g, "\\'");
-      filterConditions.push(`tbl_roll.roll_status = '${cleanStatus}'`);
+      const cleanStatus = String(statusParam).trim().toLowerCase();
+      if (cleanStatus === "active" || cleanStatus === "deactive") {
+        filterConditions.push(`tbl_roll.roll_status = '${cleanStatus}'`);
+      }
+    }
+
+    const rollTypeParam = req.query.roll_type_filter || req.query.roll_type;
+    if (
+      rollTypeParam &&
+      !["all", "ALL", ""].includes(String(rollTypeParam).trim())
+    ) {
+      const cleanType = String(rollTypeParam).trim().toLowerCase();
+      if (["master", "store", "customer"].includes(cleanType)) {
+        filterConditions.push(`tbl_roll.rollType = '${cleanType}'`);
+      }
     }
 
     const canEdit = Boolean(
@@ -254,7 +275,8 @@ router.get("/roll/data", auth, async (req, res) => {
       columnMap: {
         0: "tbl_roll.id",
         1: "tbl_roll.roll",
-        2: "tbl_roll.roll_status",
+        2: "tbl_roll.rollType",
+        3: "tbl_roll.roll_status",
       },
       postProcess: async (rows) => {
         return rows.map((r) => ({
@@ -992,7 +1014,15 @@ router.get("/storelist/data", auth, async (req, res) => {
     }
 
     const result = await paginateDataTable(req, {
-      select: `tbl_store.*`,
+      select: `tbl_store.*,
+        EXISTS(
+          SELECT 1 FROM tbl_admin a
+          INNER JOIN tbl_staff_roll sr ON sr.id = a.roll_id
+          INNER JOIN tbl_roll r ON r.id = sr.main_roll_id
+          WHERE (a.id = tbl_store.admin_id OR (a.store_ID = tbl_store.id AND a.is_staff = 0))
+            AND a.delet_flage = 0
+            AND r.rollType = 'store'
+        ) AS has_admin`,
       from: `tbl_store`,
       searchColumns: [
         "tbl_store.name",
@@ -1023,6 +1053,7 @@ router.get("/storelist/data", auth, async (req, res) => {
           contact_last_name: s.contact_last_name || "",
           contact_phone: s.contact_phone || "",
           contact_email: s.contact_email || "",
+          has_admin: Number(s.has_admin) === 1,
         }));
       },
     });
@@ -1031,6 +1062,156 @@ router.get("/storelist/data", auth, async (req, res) => {
   } catch (error) {
     console.error("Storelist data error:", error);
     return res.status(500).json({ error: error.message, data: [] });
+  }
+});
+
+// Super Admin: Login directly into any store (signed JWT impersonation)
+router.post("/login-as-store/:storeId", auth, async (req, res) => {
+  const wantsJson = Boolean(req.xhr || (req.headers.accept && req.headers.accept.includes("application/json")));
+  try {
+    const superAdmin = await resolveImpersonatingSuperAdmin(req);
+    if (!superAdmin) {
+      if (wantsJson) {
+        return res.status(403).json({ success: false, message: "Forbidden: Super Admin access required." });
+      }
+      req.flash("error", "You are not authorized to switch into stores.");
+      return res.redirect("/index");
+    }
+
+    const resolved = await resolveTargetStoreAdmin(req.params.storeId);
+    if (!resolved.ok) {
+      if (wantsJson) {
+        return res.status(404).json({ success: false, message: resolved.message });
+      }
+      req.flash("error", resolved.message);
+      return res.redirect(req.get("Referrer") || "/tool/storelist");
+    }
+
+    const { store, storeAdmin } = resolved;
+    const impersonatedPayload = {
+      id: storeAdmin.id,
+      roll: storeAdmin.roll,
+      store: storeAdmin.store,
+      loginas: 1,
+      impersonatedBy: {
+        id: superAdmin.id,
+        roll: superAdmin.roll,
+        store: superAdmin.store,
+        loginas: 1,
+        name: superAdmin.name,
+        storeId: store.id,
+        storeName: store.name,
+        storeStatus: store.status,
+        startedAt: new Date().toISOString(),
+      },
+    };
+
+    issueWebtokenCookie(req, res, impersonatedPayload);
+
+    await logSecurityAuditEvent({
+      storeId: store.id,
+      eventType: "super_admin_store_login",
+      severity: "info",
+      req,
+      actorId: superAdmin.id,
+      actorName: superAdmin.name,
+      actorRole: "master",
+      reason: `Super Admin "${superAdmin.name}" logged into store "${store.name}" (#${store.id})`,
+      metadata: {
+        target_store_id: store.id,
+        target_store_name: store.name,
+        target_store_status: store.status,
+        target_admin_id: storeAdmin.id,
+        target_admin_username: storeAdmin.username,
+      },
+    });
+
+    if (wantsJson) {
+      return res.status(200).json({
+        success: true,
+        redirect: "/index",
+        store: { id: store.id, name: store.name, status: store.status },
+      });
+    }
+
+    const inactiveNote = store.status !== 1 ? " (Store is currently Inactive)" : "";
+    req.flash("success", `Logged into store "${store.name}" as Super Admin.${inactiveNote}`);
+    return res.redirect("/index");
+  } catch (error) {
+    console.error("Error in POST /tool/login-as-store/:storeId:", error);
+    if (wantsJson) {
+      return res.status(500).json({ success: false, message: "Failed to log into store." });
+    }
+    req.flash("error", "An error occurred while switching to the selected store.");
+    return res.redirect("/tool/storelist");
+  }
+});
+
+// Super Admin: Return from Store Impersonation back to Super Admin panel
+router.post("/exit-store-login", auth, async (req, res) => {
+  const wantsJson = Boolean(req.xhr || (req.headers.accept && req.headers.accept.includes("application/json")));
+  try {
+    const imp = req.user && req.user.impersonatedBy;
+    if (!imp || !Number(imp.id)) {
+      if (wantsJson) {
+        return res.status(403).json({ success: false, message: "No active Super Admin store session to exit." });
+      }
+      req.flash("error", "No active Super Admin store session found.");
+      return res.redirect("/index");
+    }
+
+    // Re-verify in MySQL that the original user is STILL an active Super Admin
+    const superAdmin = await verifyActiveSuperAdminById(imp.id);
+    if (!superAdmin) {
+      res.clearCookie("webtoken");
+      if (wantsJson) {
+        return res.status(403).json({ success: false, message: "Original Super Admin account is no longer active." });
+      }
+      req.flash("error", "Original Super Admin session is no longer valid. Please log in again.");
+      return res.redirect("/");
+    }
+
+    issueWebtokenCookie(req, res, {
+      id: superAdmin.id,
+      roll: superAdmin.roll,
+      store: superAdmin.store,
+      loginas: 1,
+    });
+
+    await logSecurityAuditEvent({
+      storeId: Number(imp.storeId || req.user.store || 0),
+      eventType: "super_admin_store_logout",
+      severity: "info",
+      req,
+      actorId: superAdmin.id,
+      actorName: superAdmin.name,
+      actorRole: "master",
+      reason: `Super Admin "${superAdmin.name}" exited store "${imp.storeName || ""}" (#${imp.storeId || req.user.store || 0})`,
+      metadata: {
+        exited_store_id: Number(imp.storeId || req.user.store || 0),
+        exited_store_name: String(imp.storeName || ""),
+        started_at: imp.startedAt || null,
+      },
+    });
+
+    const rawReturn = String((req.body && req.body.return_to) || "/tool/storelist").trim();
+    const safeRedirect = /^\/[a-zA-Z0-9/_-]*$/.test(rawReturn) && !rawReturn.startsWith("//")
+      ? rawReturn
+      : "/tool/storelist";
+
+    if (wantsJson) {
+      return res.status(200).json({ success: true, redirect: safeRedirect });
+    }
+
+    req.flash("success", "Returned to Super Admin panel.");
+    return res.redirect(safeRedirect);
+  } catch (error) {
+    console.error("Error in POST /tool/exit-store-login:", error);
+    if (wantsJson) {
+      return res.status(500).json({ success: false, message: "Failed to return to Super Admin panel." });
+    }
+    req.flash("error", "Failed to return to Super Admin panel.");
+    return res.redirect("/index");
   }
 });
 
@@ -1884,6 +2065,13 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
       const importFromStoreId = parseInt(req.body.import_from_store_id, 10) || 0;
       let cloneSuccessSuffix = "";
 
+      // Always copy active Default Service Items (without job mapping or pricing) to every newly created store
+      const defaultSvcResult = await copyDefaultServicesToStore(Number(newstore.insertId));
+      let defaultSvcSuffix = "";
+      if (defaultSvcResult && defaultSvcResult.success && defaultSvcResult.copiedCount > 0) {
+        defaultSvcSuffix = ` Copied ${defaultSvcResult.copiedCount} default service item${defaultSvcResult.copiedCount === 1 ? "" : "s"}.`;
+      }
+
       if (importFromStoreId > 0 && importFromStoreId !== Number(newstore.insertId)) {
         const srcStoreRows = await DataFind(
           `SELECT id, name FROM tbl_store WHERE id = ${importFromStoreId} AND delete_flage = 0 LIMIT 1`,
@@ -1895,8 +2083,8 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
             targetStoreName: name,
             options: {
               importJobTypes: isCheckedFlag(req.body.import_job_types),
-              importServices: isCheckedFlag(req.body.import_services),
-              importJobPrices: isCheckedFlag(req.body.import_job_prices),
+              importServices: false,
+              importJobPrices: false,
               importAddons: isCheckedFlag(req.body.import_addons),
               importAccounts: isCheckedFlag(req.body.import_accounts),
               importRacks: isCheckedFlag(req.body.import_racks),
@@ -1916,7 +2104,7 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         }
       }
 
-      req.flash("success", `New Store created successfully!${cloneSuccessSuffix}`);
+      req.flash("success", `New Store created successfully!${defaultSvcSuffix}${cloneSuccessSuffix}`);
       return res.redirect("/tool/storelist");
     } else {
       req.flash("error", "Your Are Not Authorized For this");
@@ -3743,31 +3931,51 @@ router.get("/test-print-tag", auth, async (req, res) => {
 });
 
 router.post("/rollstatus/:id", auth, async (req, res) => {
-  if (process.env.DISABLE_DB_WRITE === "true") {
-    req.flash("error", "For demo purpose we disabled crud operations!!");
-    return res.redirect(req.get("Referrer") || "/");
-  }
-  console.log("req.body", req.body.status);
-  console.log("req.params.id", req.params.id);
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
 
-  let status = req.body.status;
-  console.log("status", status);
+    const rollId = parseInt(req.params.id, 10);
+    if (!rollId || rollId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid role ID." });
+    }
 
-  // await DataFind(
-  //   `UPDATE tbl_roll SET roll_status='${status}' WHERE id='${req.params.id}'`
-  // );
+    const raw = req.body.status;
+    const status =
+      raw === "active" || raw === "1" || raw === 1 || raw === true
+        ? "active"
+        : "deactive";
 
-  const updateRollStatus = await DataUpdate(
-    "tbl_roll",
-    `roll_status='${status}'`,
-    `id='${req.params.id}'`,
-    req.hostname,
-    req.protocol,
-  );
+    const updateRollStatus = await DataUpdate(
+      "tbl_roll",
+      `roll_status='${status}'`,
+      `id='${rollId}'`,
+      req.hostname,
+      req.protocol,
+    );
 
-  if (updateRollStatus === -1) {
-    req.flash("error", "Action failed, please check input and try again");
-    return res.redirect("back");
+    if (updateRollStatus === -1) {
+      return res.status(400).json({
+        success: false,
+        message: "Action failed, please check input and try again.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      status,
+      message: `Role status updated to ${status === "active" ? "Active" : "Deactive"}.`,
+    });
+  } catch (error) {
+    console.error("Error updating roll status:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update role status.",
+    });
   }
 });
 

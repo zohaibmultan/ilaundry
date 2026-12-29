@@ -46,39 +46,33 @@
     <link href="/vendor/bootstrap-select/dist/css/bootstrap-select.min.css" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="/vendor/select2.css">
     <link href="/css/style.css" rel="stylesheet">
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css">
+    <link rel="stylesheet" href="/css/liquid-glass-theme.css?v=13">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Toastr -->
     <link rel="stylesheet" href="/vendor/toastr/css/toastr.min.css">
+    <script src="/js/auth-background.js?v=1" defer></script>
 </head>
 
-<body class="min-vh-100">
-    <div class="auth-split-wrapper flex-column align-items-center justify-content-start min-vh-100 py-4 px-3">
-        <!-- Top Controls (Logo + Back to Log In + Theme Toggle) -->
-        <div class="container">
+<body class="min-vh-100 auth-animated-bg" data-auth-bg-logo="<%= data?.app_logo ? ('/uploads/' + data.app_logo) : '/images/auth-bg-logo.png' %>">
+    <div class="auth-split-wrapper flex-column align-items-center justify-content-start min-vh-100 pt-5 pb-5 px-3">
+        <!-- Sticky Top-Right Controls: Theme Toggle + Back to Log In stacked below -->
+        <div class="auth-top-controls flex-column align-items-end gap-2">
+            <button type="button" class="auth-theme-btn" id="auth_theme_toggle" title="Switch Theme">
+                <i class="fas fa-moon lighticon"></i>
+                <i class="fas fa-sun darkicon d-none"></i>
+                <span id="theme_label">Dark Mode</span>
+            </button>
+            <a href="/" class="auth-theme-btn" title="Back to Log In">
+                <i class="fas fa-arrow-left"></i>
+                <span>Back to Log In</span>
+            </a>
+        </div>
+
+        <!-- Centered Sign Up Container -->
+        <div class="container mt-3">
             <div class="row justify-content-center">
                 <div class="col-12 col-md-10 col-lg-8 col-xl-7">
-                    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-                        <a href="/" class="d-inline-flex align-items-center text-decoration-none">
-                            <img src="<%= data?.app_logo ? ('/uploads/' + data.app_logo) : '/images/green-process-logo.png' %>" alt="<%= data?.app_name || 'Green Process' %> Logo"
-                                onerror="this.onerror=null;this.src='/images/green-process-logo.png';"
-                                style="height: 44px; max-width: 165px; object-fit: contain;">
-                        </a>
-                        <div class="d-flex align-items-center gap-2 ms-auto">
-                            <a href="/" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 d-inline-flex align-items-center gap-2 fw-semibold" title="Back to Log In">
-                                <i class="fas fa-arrow-left"></i>
-                                <span>Back to Log In</span>
-                            </a>
-                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1 d-inline-flex align-items-center gap-2"
-                                id="auth_theme_toggle" title="Switch Theme">
-                                <i class="fas fa-moon lighticon"></i>
-                                <i class="fas fa-sun darkicon d-none"></i>
-                                <span id="theme_label">Dark Mode</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card border-0 shadow-sm rounded-4 mb-3 auth-signup-card">
                         <div class="card-body p-3 p-sm-4 p-md-5">
 
                                 <!-- Card Header -->
@@ -228,7 +222,7 @@
 
                                     <!-- Account Approval Notice -->
                                     <div class="alert alert-info border-0 rounded-3 py-2 px-3 mb-4 small d-flex align-items-start gap-2" role="alert">
-                                        <i class="fas fa-user-shield mt-1 flex-shrink-0"></i>
+                                        <i class="fas fa-user-shield mt-1 flex-shrink-0 text-center" style="width: 1.25rem;"></i>
                                         <div>
                                             <strong>No password or preferences needed right now:</strong> Once you submit this form, our store team will review your registration, assign your store and service preferences, and activate your login account (default username &amp; initial password will be your phone number).
                                         </div>
@@ -236,8 +230,8 @@
 
                                     <!-- SMS Opt-In Consent Checkbox (CTIA & A2P 10DLC Mandatory Compliance) -->
                                     <div class="p-3 rounded-3 border mb-4" id="sms_opt_in_wrapper">
-                                        <div class="form-check d-flex align-items-start gap-2 mb-0">
-                                            <input class="form-check-input mt-1 flex-shrink-0 ms-0" type="checkbox" name="sms_opt_in" id="sms_opt_in" value="1">
+                                        <div class="form-check ps-0 d-flex align-items-start gap-2 mb-0">
+                                            <input class="form-check-input mt-1 ms-0 me-0 float-none flex-shrink-0" type="checkbox" name="sms_opt_in" id="sms_opt_in" value="1">
                                             <label class="form-check-label fs-13 lh-sm" for="sms_opt_in">
                                                 I agree to receive automated transactional notifications from <strong><%= data?.app_name || 'Green Process' %></strong> regarding my garment cleaning orders (order intake confirmations, ready for pickup alerts, route delivery schedules, and digital payment receipts). Message frequency varies based on order activity. Message &amp; data rates may apply. Reply STOP to cancel at any time, or reply HELP for help. View our <a href="/terms-and-conditions" target="_blank" class="text-primary text-decoration-underline fw-semibold">Terms of Service</a> and <a href="/privacy-policy" target="_blank" class="text-primary text-decoration-underline fw-semibold">Privacy Policy</a>.
                                             </label>
