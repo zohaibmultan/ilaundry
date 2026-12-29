@@ -43,22 +43,27 @@ let dataSet = [
 (function($) {
     "use strict";
 
-    // Apply global default of 100 rows per page for all client-side DataTables
+    // Apply global default of 100 rows per page and compact bottom-left length dropdown for all client-side DataTables
     if ($ && $.fn && $.fn.dataTable && $.fn.dataTable.defaults) {
         $.extend(true, $.fn.dataTable.defaults, {
             "pageLength": 100,
-            "lengthMenu": [[10, 25, 50, 100], [10, 25, 50, 100]]
+            "lengthMenu": [[10, 25, 50, 100], ['10', '25', '50', '100']],
+            "dom": 'ft<"server-dt-footer"<"server-dt-footer-left"li>p>',
+            "language": {
+                "lengthMenu": "Show _MENU_"
+            }
         });
     }
 
     var commonConfig = {
         "autoWidth": false,
         "pageLength": 100,
-        "lengthMenu": [[10, 25, 50, 100], [10, 25, 50, 100]],
+        "lengthMenu": [[10, 25, 50, 100], ['10', '25', '50', '100']],
+        "dom": 'ft<"server-dt-footer"<"server-dt-footer-left"li>p>',
         "language": {
             "search": "",
             "searchPlaceholder": "Search...",
-            "lengthMenu": "Show _MENU_ entries"
+            "lengthMenu": "Show _MENU_"
         },
         "drawCallback": function(settings) {
             if (typeof window.currency === 'function') {

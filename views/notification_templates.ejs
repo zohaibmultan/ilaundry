@@ -79,42 +79,36 @@
     <div class="content-body">
         <div class="container-fluid pb-5 mb-5">
 
-            <!-- Page Banner Header -->
-            <div class="settings-banner mb-4">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 w-100">
-                    <div class="d-flex align-items-center">
-                        <div class="settings-icon-badge badge-primary-glass">
-                            <i class="fas fa-file-signature"></i>
-                        </div>
-                        <div>
-                            <h4 class="settings-card-title mb-1">
-                                <%= language.Notification_Templates || 'WhatsApp, SMS & Email Notification Templates' %>
-                            </h4>
-                            <p class="settings-card-subtitle mb-0">
-                                Customize automated Open-WA WhatsApp messages, SMS text alerts, and Email templates for
-                                <strong class="text-primary">
-                                    <%= selectedStore === 0 ? 'Global Defaults (All Stores)' : (activeStoreObj ? activeStoreObj.name : 'Store') %>
-                                </strong>
-                            </p>
-                        </div>
-                    </div>
-                    <% if (isMasterUser) { %>
-                        <div class="d-flex align-items-center gap-2 flex-nowrap">
-                            <select class="form-select form-select-sm" id="templateStoreSelector" aria-label="Select template scope" onchange="switchTemplateStore(this.value)">
-                                <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>
-                                    Global Default Templates (Inherited by All Stores)
-                                </option>
-                                <% if (typeof stores !== 'undefined' && Array.isArray(stores)) { %>
-                                    <% stores.forEach(function(s) { %>
-                                        <option value="<%= s.id %>" <%= Number(s.id) === selectedStore ? 'selected' : '' %>>
-                                            <%= s.name %> (<%= s.city || 'Branch' %>)
-                                        </option>
-                                    <% }); %>
-                                <% } %>
-                            </select>
-                        </div>
-                    <% } %>
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas fa-file-signature"></i>
+                        <span><%= language.Notification_Templates || 'WhatsApp, SMS & Email Notification Templates' %></span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Customize automated Open-WA WhatsApp messages, SMS text alerts, and Email templates for
+                        <strong class="text-primary">
+                            <%= selectedStore === 0 ? 'Global Defaults (All Stores)' : (activeStoreObj ? activeStoreObj.name : 'Store') %>
+                        </strong>
+                    </p>
                 </div>
+                <% if (isMasterUser) { %>
+                    <div class="page-title-actions flex-nowrap">
+                        <select class="form-select form-select-sm" id="templateStoreSelector" aria-label="Select template scope" onchange="switchTemplateStore(this.value)">
+                            <option value="0" <%= selectedStore === 0 ? 'selected' : '' %>>
+                                Global Default Templates (Inherited by All Stores)
+                            </option>
+                            <% if (typeof stores !== 'undefined' && Array.isArray(stores)) { %>
+                                <% stores.forEach(function(s) { %>
+                                    <option value="<%= s.id %>" <%= Number(s.id) === selectedStore ? 'selected' : '' %>>
+                                        <%= s.name %> (<%= s.city || 'Branch' %>)
+                                    </option>
+                                <% }); %>
+                            <% } %>
+                        </select>
+                    </div>
+                <% } %>
             </div>
 
             <!-- Dynamic Merge Tags Bar -->

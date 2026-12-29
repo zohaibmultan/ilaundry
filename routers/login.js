@@ -2150,6 +2150,109 @@ router.post("/updatecustompro/password", auth, async (req, res) => {
   }
 });
 
+router.post(
+  "/profile/upload-photo",
+  auth,
+  (req, res, next) => {
+    upload.single("image")(req, res, (err) => {
+      if (err) {
+        const msg =
+          err.code === "LIMIT_FILE_SIZE"
+            ? "Cropped image exceeds the 2MB upload limit."
+            : err.message || "Invalid image file format.";
+        return res.status(400).json({ success: false, message: msg });
+      }
+      return next();
+    });
+  },
+  async (req, res) => {
+    try {
+      if (process.env.DISABLE_DB_WRITE === "true") {
+        return res.status(403).json({
+          success: false,
+          message: "For demo purpose we disabled crud operations!!",
+        });
+      }
+
+      if (!req.file || !req.file.filename) {
+        return res.status(400).json({
+          success: false,
+          message: "No cropped image received. Please select and crop an image first.",
+        });
+      }
+
+      const { id, loginas } = req.user || {};
+      const userId = parseInt(id, 10) || 0;
+      if (userId <= 0) {
+        return res.status(401).json({
+          success: false,
+          message: "Invalid user session. Please log in again.",
+        });
+      }
+
+      const filename = String(req.file.filename).trim();
+
+      if (Number(loginas) === 0) {
+        const existing = await mySqlQury(
+          "SELECT id FROM tbl_customer WHERE id = ? LIMIT 1",
+          [userId],
+        );
+        if (!existing || existing.length === 0) {
+          return res.status(404).json({
+            success: false,
+            message: "Customer profile not found.",
+          });
+        }
+        await mySqlQury("UPDATE tbl_customer SET img = ? WHERE id = ?", [
+          filename,
+          userId,
+        ]);
+      } else {
+        const existing = await mySqlQury(
+          "SELECT id FROM tbl_admin WHERE id = ? LIMIT 1",
+          [userId],
+        );
+        if (!existing || existing.length === 0) {
+          return res.status(404).json({
+            success: false,
+            message: "User profile not found.",
+          });
+        }
+        await mySqlQury("UPDATE tbl_admin SET img = ? WHERE id = ?", [
+          filename,
+          userId,
+        ]);
+
+        // Keep linked Driver Setup record synchronized when a driver uploads a profile photo
+        try {
+          await mySqlQury(
+            "UPDATE tbl_delivery_men SET profile_photo = ? WHERE admin_id = ? AND delet_flage = 0",
+            [filename, userId],
+          );
+        } catch (dmSyncErr) {
+          console.warn(
+            "Warning: failed to sync tbl_delivery_men.profile_photo on cropped upload:",
+            dmSyncErr.message,
+          );
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        filename,
+        imageUrl: `/uploads/${filename}`,
+        message: "Profile photo updated successfully!",
+      });
+    } catch (error) {
+      console.error("Error in POST /profile/upload-photo:", error);
+      return res.status(500).json({
+        success: false,
+        message: "An unexpected error occurred while uploading your profile photo.",
+      });
+    }
+  },
+);
+
 router.post("/updatestaff", auth, upload.single("image"), async (req, res) => {
   try {
     if (process.env.DISABLE_DB_WRITE === "true") {

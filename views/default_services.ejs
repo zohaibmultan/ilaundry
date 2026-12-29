@@ -15,80 +15,98 @@
     <!--********** Content body start **********-->
     <div class="content-body">
         <div class="container-fluid min-vh-100 pb-5">
-            <div class="row">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-3">
-                        <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                            <div>
-                                <h3 class="card-title mb-1 fw-bold d-flex align-items-center flex-wrap gap-2">
-                                    <span><i class="fas fa-layer-group text-primary me-2"></i>Default Service Items</span>
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-12 fw-semibold">
-                                        <i class="fa fa-shield-alt me-1"></i>Super Admin
-                                    </span>
-                                </h3>
-                                <small class="text-muted">
-                                    Master list of unique service items (without job mapping or pricing). Active items are automatically copied to every newly created store.
-                                </small>
-                            </div>
-                            <div class="d-flex align-items-center flex-wrap gap-2">
-                                <span class="badge bg-light-subtle text-body border px-3 py-2">
-                                    Total: <strong id="kpiTotal"><%= safeStats.total %></strong>
-                                    <span class="opacity-50 mx-1">|</span>
-                                    Active: <strong class="text-success" id="kpiActive"><%= safeStats.active %></strong>
-                                    <span class="opacity-50 mx-1">|</span>
-                                    Inactive: <strong class="text-danger" id="kpiInactive"><%= safeStats.inactive %></strong>
-                                </span>
-                                <a href="/tool/default-services/add" class="btn btn-sm btn-primary fw-semibold px-3 py-2">
-                                    <i class="fa fa-plus me-2"></i>Add Default Item
-                                </a>
-                            </div>
-                        </div>
 
-                        <div class="card-body p-4">
-                            <!-- Server-side DataTable Toolbar -->
-                            <div class="row g-2 mb-3">
-                                <div class="col-12 col-md-6 col-lg-5">
-                                    <div class="input-group">
-                                        <span class="input-group-text bg-light-subtle text-muted"><i class="fa fa-search"></i></span>
-                                        <input class="form-control" type="search" id="dtDefaultSvcSearch" placeholder="Search default service items...">
-                                    </div>
-                                </div>
-                                <div class="col-6 col-sm-6 col-md-3 col-lg-3">
-                                    <select class="form-select" id="dtDefaultSvcStatus">
-                                        <option value="all">All Status</option>
-                                        <option value="0">Active</option>
-                                        <option value="1">Inactive</option>
-                                    </select>
-                                </div>
-                                <div class="col-6 col-sm-6 col-md-3 col-lg-2">
-                                    <select class="form-select" id="dtDefaultSvcPageLength">
-                                        <option value="10">10 entries</option>
-                                        <option value="25">25 entries</option>
-                                        <option value="50">50 entries</option>
-                                        <option value="100" selected>100 entries</option>
-                                    </select>
-                                </div>
-                            </div>
+            <!-- 1. Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas fa-tshirt"></i>
+                        <span>Default Service Items</span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Master catalog of unique service items automatically copied to every newly created store.
+                    </p>
+                </div>
+                <div class="page-title-actions">
+                    <a href="/tool/default-services/add" class="btn btn-primary btn-sm px-3 fw-semibold shadow-sm text-nowrap">
+                        <i class="fas fa-plus me-1"></i>Add Default Item
+                    </a>
+                </div>
+            </div>
 
-                            <div class="table-responsive">
-                                <table id="server_default_services_table" class="table display server-side-dt w-100">
-                                    <thead>
-                                        <tr>
-                                            <th class="text-center">#</th>
-                                            <th class="text-center">Seq</th>
-                                            <th>Service Item</th>
-                                            <th class="text-center">Unit</th>
-                                            <th class="text-center">Status</th>
-                                            <th class="text-center">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
+            <!-- 2. Search & Filters Card -->
+            <div class="settings-section-card mb-4 ms-auto-height">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-filter text-primary"></i>
+                        <h6 class="settings-card-title mb-0">Search &amp; Filters</h6>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnResetDefaultSvcFilters">
+                        <i class="fas fa-undo me-1"></i><%= language.Reset || 'Reset' %>
+                    </button>
+                </div>
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-6 col-lg-6">
+                        <label class="form-label fw-semibold small mb-1" for="dtDefaultSvcSearch"><%= language.Search || 'Search Item' %></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light-subtle text-muted"><i class="fas fa-search"></i></span>
+                            <input class="form-control" type="search" id="dtDefaultSvcSearch" placeholder="Search by service item name...">
                         </div>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                        <label class="form-label fw-semibold small mb-1" for="dtDefaultSvcUnit">Pieces / Unit</label>
+                        <select class="form-select" id="dtDefaultSvcUnit">
+                            <option value="all">All Units</option>
+                            <option value="single">Single Piece (1 Pc)</option>
+                            <option value="multi">Multi-Piece (2+ Pcs)</option>
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                        <label class="form-label fw-semibold small mb-1" for="dtDefaultSvcStatus">Status</label>
+                        <select class="form-select" id="dtDefaultSvcStatus">
+                            <option value="all"><%= language.All_Status || 'All Status' %></option>
+                            <option value="0"><%= language.Active || 'Active' %></option>
+                            <option value="1"><%= language.Inactive || 'Inactive' %></option>
+                        </select>
                     </div>
                 </div>
             </div>
+
+            <!-- 3. Default Service Items Table Card -->
+            <div class="settings-section-card mb-0 ms-auto-height">
+                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center">
+                        <div class="settings-icon-badge badge-info-glass">
+                            <i class="fas fa-list-ul"></i>
+                        </div>
+                        <div>
+                            <h5 class="settings-card-title mb-0">Default Service Items Directory</h5>
+                            <p class="settings-card-subtitle mb-0">Toggle item status, edit details, or remove items from the default catalog</p>
+                        </div>
+                    </div>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold" id="defaultSvcTotalBadge">
+                        <i class="fas fa-tshirt me-1"></i><%= safeStats.total %> Item<%= safeStats.total === 1 ? '' : 's' %>
+                    </span>
+                </div>
+
+                <div class="table-responsive">
+                    <table id="server_default_services_table" class="table display server-side-dt w-100">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 55px;">#</th>
+                                <th class="text-center" style="width: 80px;">Seq</th>
+                                <th>Service Item</th>
+                                <th class="text-center" style="width: 120px;">Unit</th>
+                                <th class="text-center" style="width: 170px;">Status</th>
+                                <th class="text-center" style="width: 110px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
         </div>
     </div>
     <!--********** Content body end **********-->
@@ -96,11 +114,11 @@
     <!-- Modal: Delete Confirmation -->
     <div class="modal fade" id="deleteDefaultServiceModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
-            <form method="POST" action="" id="deleteDefaultServiceForm" class="modal-content text-center p-3 rounded-4">
+            <form method="POST" action="" id="deleteDefaultServiceForm" class="modal-content text-center p-3 border-0 shadow-lg rounded-4">
                 <div class="modal-body pt-4">
                     <div class="mb-3">
-                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger p-3 fs-3">
-                            <i class="fa fa-trash-alt"></i>
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 64px; height: 64px;">
+                            <i class="fas fa-trash-alt fs-3"></i>
                         </span>
                     </div>
                     <h4 class="mb-2 fw-bold">Delete Default Service Item</h4>
@@ -108,11 +126,11 @@
                     <p class="fw-bold text-danger fs-5 mb-2" id="deleteDefaultServiceTitle"></p>
                     <p class="small text-muted mb-4">Existing stores will keep their current items. New stores created afterwards will not include this item.</p>
                     <div class="d-flex gap-2 justify-content-center">
-                        <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">
-                            <i class="fa fa-times me-1"></i>Cancel
+                        <button type="button" class="btn btn-outline-secondary px-4 fw-semibold" data-bs-dismiss="modal">
+                            <i class="fas fa-times me-1"></i>Cancel
                         </button>
-                        <button type="submit" class="btn btn-danger px-4">
-                            <i class="fa fa-trash me-1"></i>Yes, Delete
+                        <button type="submit" class="btn btn-danger px-4 fw-semibold">
+                            <i class="fas fa-trash me-1"></i>Yes, Delete
                         </button>
                     </div>
                 </div>
@@ -131,10 +149,10 @@
             const table = initServerDataTable('#server_default_services_table', {
                 ajaxUrl: '/tool/default-services/data',
                 searchInput: '#dtDefaultSvcSearch',
-                pageLengthSelect: '#dtDefaultSvcPageLength',
                 pageLength: 100,
-                extraFilters: {
-                    status_filter: '#dtDefaultSvcStatus'
+                filterElements: {
+                    status_filter: '#dtDefaultSvcStatus',
+                    unit_filter: '#dtDefaultSvcUnit'
                 },
                 order: [[1, 'asc']],
                 columns: [
@@ -144,7 +162,7 @@
                         searchable: false,
                         className: 'text-center',
                         render: function(data, type, row, meta) {
-                            return meta.settings._iDisplayStart + meta.row + 1;
+                            return `<span class="text-muted fw-semibold">${meta.settings._iDisplayStart + meta.row + 1}</span>`;
                         }
                     },
                     {
@@ -165,7 +183,7 @@
                             return `
                                 <div class="d-flex align-items-center">
                                     ${imgHtml}
-                                    <span class="fw-bold">${escapeHtml(data)}</span>
+                                    <span class="fw-semibold">${escapeHtml(data)}</span>
                                 </div>
                             `;
                         }
@@ -176,7 +194,7 @@
                         render: function(data) {
                             const count = parseInt(data, 10) || 1;
                             if (count > 1) {
-                                return `<span class="badge bg-primary text-white fw-semibold">${count} Pcs</span>`;
+                                return `<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-semibold">${count} Pcs</span>`;
                             }
                             return `<span class="text-muted small">1 Pc</span>`;
                         }
@@ -186,17 +204,17 @@
                         className: 'text-center',
                         render: function(data, type, row) {
                             const isActive = String(data) === '0';
-                            const badge = isActive
-                                ? '<span class="badge-status-pill badge-pill-completed"><i class="fa fa-check-circle"></i> Active</span>'
-                                : '<span class="badge-status-pill badge-pill-pending"><i class="fa fa-times-circle"></i> Inactive</span>';
+                            const pillClass = isActive ? 'status-completed' : 'status-cancelled';
+                            const pillLabel = isActive ? '<%= language.Active || "Active" %>' : '<%= language.Inactive || "Inactive" %>';
                             return `
                                 <div class="d-inline-flex align-items-center justify-content-center gap-2">
                                     <div class="form-check form-switch m-0">
-                                        <input class="form-check-input toggle-default-svc-status" type="checkbox"
+                                        <input class="form-check-input toggle-default-svc-status" type="checkbox" role="switch"
                                             data-id="${row.id}" ${isActive ? 'checked' : ''}
+                                            aria-label="Toggle item status"
                                             title="${isActive ? 'Active (copied to new stores)' : 'Inactive (skipped on new stores)'}">
                                     </div>
-                                    ${badge}
+                                    <span class="badge-status-pill ${pillClass}">${pillLabel}</span>
                                 </div>
                             `;
                         }
@@ -208,7 +226,7 @@
                         className: 'text-center',
                         render: function(data, type, row) {
                             return `
-                                <div class="server-dt-actions justify-content-center">
+                                <div class="tbl-action-group justify-content-center">
                                     <a href="/tool/default-services/edit/${row.id}" class="btn-dt-action btn-edit" title="Edit Default Item">
                                         <i class="fas fa-pencil-alt"></i>
                                     </a>
@@ -221,7 +239,27 @@
                             `;
                         }
                     }
-                ]
+                ],
+                onDraw: function(settings) {
+                    const badge = document.getElementById('defaultSvcTotalBadge');
+                    if (!badge || !settings || !settings.json) return;
+                    const filtered = Number(settings.json.recordsFiltered || 0);
+                    const total = Number(settings.json.recordsTotal || 0);
+                    const label = (filtered !== total)
+                        ? `${filtered} of ${total} Item${total === 1 ? '' : 's'}`
+                        : `${total} Item${total === 1 ? '' : 's'}`;
+                    badge.innerHTML = `<i class="fas fa-tshirt me-1"></i>${label}`;
+                }
+            });
+
+            // Reset table filters
+            $('#btnResetDefaultSvcFilters').on('click', function() {
+                $('#dtDefaultSvcSearch').val('');
+                $('#dtDefaultSvcUnit').val('all');
+                $('#dtDefaultSvcStatus').val('all');
+                if (table) {
+                    table.search('').draw();
+                }
             });
 
             // Dual-bound delete modal population

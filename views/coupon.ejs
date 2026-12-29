@@ -41,14 +41,17 @@
             <div class="container-fluid" style="min-height: 100vh;">
                 <div class="row">
                     <div class="col-12">
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div>
-                                    <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                        <i class="fa fa-ticket-alt text-primary me-2"></i><%= language.Coupon_List %>
-                                    </h3>
-                                    <small class="text-muted"><%= language.Coupon_List_Subtitle || 'Manage promotional discount coupons, validity dates, and redemption limits' %></small>
-                                </div>
+                                                <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fa fa-ticket-alt text-primary"></i><%= language.Coupon_List %>
+                                </h3>
+                                <p class="page-title-subtitle">
+                                    <%= language.Coupon_List_Subtitle || 'Manage promotional discount coupons, validity dates, and redemption limits' %>
+                                </p>
+                            </div>
+                            <div class="page-title-actions">
                                 <div>
                                     <button class="btn btn-sm btn-primary <%= ((typeof canAdd !== 'undefined' && canAdd) || isadmin) ? '': 'd-none' %>"
                                         data-bs-toggle="modal" data-bs-target="#coupon_add">
@@ -56,6 +59,9 @@
                                     </button>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="card border-0 shadow-sm rounded-3">
                             <div class="d-none">
                                 <input type="hiden" name="sym" value="<%= accessdata?.symbol %>">
                                 <input type="hiden" name="pls" value="<%= accessdata?.plac %>">
@@ -65,13 +71,13 @@
                             <div class="card-body p-4">
                                 <!-- Server-side DataTable Toolbar -->
                                 <div class="row g-2 mb-3">
-                                    <div class="<%= mlty ? 'col-12 col-md-4 col-lg-3' : 'col-12 col-md-5 col-lg-4' %>">
+                                    <div class="<%= mlty ? 'col-12 col-md-4 col-lg-4' : 'col-12 col-md-6 col-lg-6' %>">
                                         <div class="input-group">
                                             <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
                                             <input class="form-control" type="search" id="dtCouponSearch" placeholder="<%= language.Search || 'Search coupons...' %>">
                                         </div>
                                     </div>
-                                    <div class="<%= mlty ? 'col-6 col-sm-4 col-md-2' : 'col-6 col-sm-4 col-md-2 col-lg-2' %>">
+                                    <div class="<%= mlty ? 'col-6 col-sm-4 col-md-2 col-lg-2' : 'col-6 col-md-3 col-lg-3' %>">
                                         <select class="form-select" id="dtCouponStatus">
                                             <option value="all"><%= language.All_Status || 'All Status' %></option>
                                             <option value="0"><%= language.Active || 'Active' %></option>
@@ -79,7 +85,7 @@
                                         </select>
                                     </div>
 
-                                    <div class="<%= mlty ? 'col-6 col-sm-4 col-md-2' : 'col-6 col-sm-4 col-md-3 col-lg-3' %>">
+                                    <div class="<%= mlty ? 'col-6 col-sm-4 col-md-3 col-lg-3' : 'col-6 col-md-3 col-lg-3' %>">
                                         <select class="form-select" id="dtCouponType">
                                             <option value="all"><%= language.All_Type || 'All Types' %></option>
                                             <option value="fixed">Fixed</option>
@@ -88,7 +94,7 @@
                                     </div>
 
                                     <% if (mlty) { %>
-                                        <div class="col-6 col-sm-6 col-md-2 col-lg-3">
+                                        <div class="col-12 col-sm-4 col-md-3 col-lg-3">
                                             <select class="form-select" id="dtCouponStore">
                                                 <option value="all"><%= language.All_Store || 'All Stores' %></option>
                                                 <% (storeList || []).forEach(function(st) { %>
@@ -97,15 +103,6 @@
                                             </select>
                                         </div>
                                     <% } %>
-
-                                    <div class="<%= mlty ? 'col-6 col-sm-6 col-md-2 col-lg-2' : 'col-6 col-sm-4 col-md-3 col-lg-3' %>">
-                                        <select class="form-select" id="dtCouponPageLength">
-                                            <option value="10">10 <%= language.Entries || 'entries' %></option>
-                                            <option value="25">25 <%= language.Entries || 'entries' %></option>
-                                            <option value="50">50 <%= language.Entries || 'entries' %></option>
-                                            <option value="100" selected>100 <%= language.Entries || 'entries' %></option>
-                                        </select>
-                                    </div>
                                 </div>
 
                                 <div class="table-responsive">
@@ -604,7 +601,6 @@
                             ajaxUrl: '/coupon/list/data',
                             columns: columns,
                             searchInput: '#dtCouponSearch',
-                            pageLengthSelect: '#dtCouponPageLength',
                             filterSelectors: {
                                 status: '#dtCouponStatus',
                                 type: '#dtCouponType',

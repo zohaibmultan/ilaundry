@@ -15,42 +15,39 @@
             <div class="container-fluid" style="min-height: 100vh;">
                 <div class="row">
                     <div class="col-12">
-                        <div class="card mb-3">
-                            <div class="card-body pb-">
-
-                                <h3>
-                                    <%=storname%>
+                        <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fa fa-file-invoice"></i>
+                                    <span><%= storname %> &mdash; <%= language.Account_List %></span>
                                 </h3>
-
-                                <div class="nav">
-                                    <ul class="nav nav-tabs page-header-tabs shadow-sm">
-                                        <li class="nav-item">
-                                            <a class="nav-link active" href="/account/payoutdetails/<%= storeid %>">
-                                                <%= language.Account_Detail %>
-                                            </a>
-                                        </li>
-                                        <li class="nav-item">
-                                            <a class="nav-link" href="/account/payoutransections/<%= storeid %>">
-                                                <%= language.Transection_List %>
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </div>
+                                <p class="page-title-subtitle">
+                                    <%= language.Account_Detail_Subtitle || 'View payout store account details, balances, and payment settings' %>
+                                </p>
+                            </div>
+                            <div class="page-title-actions">
+                                <ul class="nav nav-tabs page-header-tabs shadow-sm mb-0">
+                                    <li class="nav-item">
+                                        <a class="nav-link active" href="/account/payoutdetails/<%= storeid %>">
+                                            <%= language.Account_Detail %>
+                                        </a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="/account/payoutransections/<%= storeid %>">
+                                            <%= language.Transection_List %>
+                                        </a>
+                                    </li>
+                                </ul>
+                                <a href="/account/payout" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
+                                    <i class="fa fa-arrow-left me-1"></i><%= language.Back || 'Back' %>
+                                </a>
                             </div>
                         </div>
                     </div>
 
                     <div class="col-12">
                         <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div>
-                                    <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                        <i class="fa fa-file-invoice text-primary me-2"></i><%= language.Account_List %>
-                                    </h3>
-                                    <small class="text-muted"><%= language.Account_Detail_Subtitle || 'View payout store account details, balances, and payment settings' %></small>
-                                </div>
-                            </div>
-
                             <div class="d-none">
                                 <input type="hiden" name="sym" value="<%= accessdata.symbol %>">
                                 <input type="hiden" name="pls" value="<%= accessdata.plac %>">

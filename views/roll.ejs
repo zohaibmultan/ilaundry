@@ -430,23 +430,19 @@
     <div class="content-body">
         <div class="container-fluid min-vh-100 pb-5">
 
-            <!-- 1. Page Title Card (Matches Master Settings) -->
-            <div class="settings-banner mb-4">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="settings-icon-badge badge-primary-glass">
+            <!-- 1. Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
                         <i class="fas fa-user-shield"></i>
-                    </div>
-                    <div>
-                        <h4 class="settings-card-title mb-1">
-                            <%= language.Role_List || 'Modules & Roles' %>
-                        </h4>
-                        <p class="settings-card-subtitle mb-0">
-                            <%= language.Role_List_Subtitle || 'Configure role-based permissions, access controls, and security privileges.' %>
-                        </p>
-                    </div>
+                        <span><%= language.Role_List || 'Modules & Roles' %></span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        <%= language.Role_List_Subtitle || 'Configure role-based permissions, access controls, and security privileges.' %>
+                    </p>
                 </div>
                 <% if (canWriteRole) { %>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="page-title-actions">
                         <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold shadow-sm text-nowrap" id="btnAddNewRole" data-bs-toggle="modal" data-bs-target="#roll_list">
                             <i class="fas fa-plus me-1"></i><%= language.Add_New_Role || 'Add New Role' %>
                         </button>
@@ -467,7 +463,7 @@
                 </div>
 
                 <div class="row g-3 align-items-end">
-                    <div class="col-12 col-md-5 col-lg-5">
+                    <div class="col-12 col-md-6 col-lg-6">
                         <label class="form-label fw-semibold small mb-1" for="dtRollSearch"><%= language.Search || 'Search Role' %></label>
                         <div class="input-group">
                             <span class="input-group-text bg-light-subtle text-muted"><i class="fas fa-search"></i></span>
@@ -483,21 +479,12 @@
                             <option value="customer">Customer</option>
                         </select>
                     </div>
-                    <div class="col-12 col-sm-6 col-md-2 col-lg-2">
+                    <div class="col-12 col-sm-6 col-md-3 col-lg-3">
                         <label class="form-label fw-semibold small mb-1" for="dtRollStatus"><%= language.Role_Status || 'Status' %></label>
                         <select class="form-select" id="dtRollStatus">
                             <option value="all"><%= language.All_Status || 'All Status' %></option>
                             <option value="active"><%= language.Active || 'Active' %></option>
                             <option value="deactive"><%= language.Deactive || 'Deactive' %></option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-2 col-lg-2">
-                        <label class="form-label fw-semibold small mb-1" for="dtRollPageLength">Show</label>
-                        <select class="form-select" id="dtRollPageLength">
-                            <option value="10">10 <%= language.Entries || 'entries' %></option>
-                            <option value="25">25 <%= language.Entries || 'entries' %></option>
-                            <option value="50">50 <%= language.Entries || 'entries' %></option>
-                            <option value="100" selected>100 <%= language.Entries || 'entries' %></option>
                         </select>
                     </div>
                 </div>
@@ -1024,7 +1011,6 @@
                 ],
                 order: [[0, 'asc']],
                 searchInput: '#dtRollSearch',
-                pageLengthSelect: '#dtRollPageLength',
                 filterElements: {
                     status_filter: '#dtRollStatus',
                     roll_type_filter: '#dtRollType'

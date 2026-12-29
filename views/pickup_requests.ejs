@@ -17,28 +17,22 @@
   <div class="content-body">
     <div class="container-fluid pb-5">
 
-      <!-- Header Banner -->
-      <div class="settings-banner mb-4">
-        <div class="d-flex align-items-center gap-3">
-          <div class="settings-icon-badge badge-primary-glass flex-shrink-0">
-            <i class="fas fa-truck-loading fs-4"></i>
-          </div>
-          <div>
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-              <h2 class="settings-card-title fs-4 mb-0">
-                Pickup Board
-              </h2>
-              <span class="badge bg-primary-subtle rounded-pill fs-12" id="pickup_requests_total_badge">
-                <%= initPending %> Submitted
-              </span>
-            </div>
-            <p class="settings-card-subtitle mb-0">
-              Review and accept submitted customer pick-up requests.
-            </p>
-          </div>
+      <!-- Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
+            <i class="fas fa-truck-loading"></i>
+            <span>Pickup Board</span>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-12 fw-semibold" id="pickup_requests_total_badge">
+              <%= initPending %> Submitted
+            </span>
+          </h3>
+          <p class="page-title-subtitle">
+            Review and accept submitted customer pick-up requests.
+          </p>
         </div>
 
-        <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="page-title-actions">
           <a href="/delivery-men/assign?tab=pickup" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
             <i class="fas fa-user-check"></i>
             <span>Assign Driver</span>
@@ -61,7 +55,7 @@
           <!-- Server-Side DataTable Toolbar -->
           <% const hasPickupStoreFilter = (isMasterView && stores.length > 0); %>
           <div class="row g-2 align-items-end mb-3">
-            <div class="col-12 <%= hasPickupStoreFilter ? 'col-lg-3' : 'col-lg-4' %>">
+            <div class="col-12 <%= hasPickupStoreFilter ? 'col-lg-4' : 'col-lg-5' %>">
               <label for="pickup_req_search" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Search</label>
               <div class="input-group input-group-sm">
                 <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
@@ -89,7 +83,7 @@
               </select>
             </div>
 
-            <div class="col-6 col-md-6 col-lg-2">
+            <div class="col-6 col-md-12 col-lg-2">
               <label for="pickup_req_store_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Store</label>
               <select class="form-select form-select-sm" id="pickup_req_store_filter">
                 <option value="" selected><%= language.All_Stores || 'All Stores' %></option>
@@ -98,33 +92,13 @@
                 <% }); %>
               </select>
             </div>
-
-            <div class="col-12 col-md-6 col-lg-1">
-              <label for="pickup_req_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Show</label>
-              <select class="form-select form-select-sm" id="pickup_req_page_length">
-                <option value="10">10</option>
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100" selected>100</option>
-              </select>
-            </div>
             <% } else { %>
-            <div class="col-7 col-md-6 col-lg-2">
+            <div class="col-12 col-md-4 col-lg-3">
               <label for="pickup_req_type_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Return Option</label>
               <select class="form-select form-select-sm" id="pickup_req_type_filter">
                 <option value="" selected>All Options</option>
                 <option value="Route • Route">Pick-up &amp; Delivery</option>
                 <option value="Route • Counter">Pick-up &amp; Counter</option>
-              </select>
-            </div>
-
-            <div class="col-5 col-md-6 col-lg-2">
-              <label for="pickup_req_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Per Page</label>
-              <select class="form-select form-select-sm" id="pickup_req_page_length">
-                <option value="10">10 / page</option>
-                <option value="25">25 / page</option>
-                <option value="50">50 / page</option>
-                <option value="100" selected>100 / page</option>
               </select>
             </div>
             <% } %>
@@ -476,7 +450,6 @@
           ajaxUrl: '/order/pickup-requests/data',
           order: [[0, 'desc']],
           searchInput: '#pickup_req_search',
-          pageLengthSelect: '#pickup_req_page_length',
           filterInputs: '#pickup_req_type_filter, #pickup_req_store_filter, #pickup_req_start_date, #pickup_req_end_date',
           getFilters: function () {
             return {

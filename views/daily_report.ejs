@@ -272,20 +272,26 @@
         <div class="container-fluid" style="min-height: 100vh;">
             <div class="row">
                 <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-3"  style="height: auto;">
-                        <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div>
-                                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                    <i class="fa fa-calendar-day text-primary me-2"></i><%= language.Daily_Report || 'Daily Report' %>
-                                </h3>
-                                <small class="text-muted"><%= language.Daily_Report_Subtitle || 'Review day-to-day revenue, order processing, and cash movements' %></small>
-                            </div>
+                                        <!-- Unified Page Title Card -->
+                    <div class="page-title-card">
+                        <div class="page-title-main">
+                            <h3 class="page-title-heading">
+                                <i class="fa fa-calendar-day text-primary"></i><%= language.Daily_Report || 'Daily Report' %>
+                            </h3>
+                            <p class="page-title-subtitle">
+                                <%= language.Daily_Report_Subtitle || 'Review day-to-day revenue, order processing, and cash movements' %>
+                            </p>
+                        </div>
+                        <div class="page-title-actions">
                             <div class="d-flex align-items-center gap-2">
                                 <button type="button" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 btn-print" onclick="window.print()">
                                     <i class="fa fa-print me-1"></i><%= language.Print || 'Print' %>
                                 </button>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm rounded-3"  style="height: auto;">
 
                         <div class="card-body p-4">
                             <!-- Hidden inputs required for global currency formatting -->

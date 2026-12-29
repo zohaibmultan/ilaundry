@@ -292,14 +292,17 @@
         <div class="container-fluid" style="min-height: 100vh;">
             <div class="row">
                 <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-3" style="height: auto;">
-                        <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div>
-                                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                    <i class="fa fa-receipt text-primary me-2"></i><%= language.Expence_Report || 'Expense Report' %>
-                                </h3>
-                                <small class="text-muted"><%= language.Expence_Report_Subtitle || 'Monitor branch operating costs, overhead categories, and spending patterns' %></small>
-                            </div>
+                                        <!-- Unified Page Title Card -->
+                    <div class="page-title-card">
+                        <div class="page-title-main">
+                            <h3 class="page-title-heading">
+                                <i class="fa fa-receipt text-primary"></i><%= language.Expence_Report || 'Expense Report' %>
+                            </h3>
+                            <p class="page-title-subtitle">
+                                <%= language.Expence_Report_Subtitle || 'Monitor branch operating costs, overhead categories, and spending patterns' %>
+                            </p>
+                        </div>
+                        <div class="page-title-actions">
                             <div class="d-flex align-items-center gap-2 header-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" onclick="downloadExpencereport()" id="Download_order_report">
                                     <i class="fa fa-download me-1"></i><%= language.Download_Report || 'Download Report' %>
@@ -309,6 +312,9 @@
                                 </button>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm rounded-3" style="height: auto;">
 
                         <div class="card-body p-4">
                             <!-- Hidden inputs required for currency formatting -->

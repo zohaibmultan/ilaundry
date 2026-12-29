@@ -15,14 +15,17 @@
                 <div class="row">
 
                     <div class="col-lg-12">
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div>
-                                    <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                        <i class="fa fa-file-excel text-primary me-2"></i><%= language.Bulk_Upload_Services %>
-                                    </h3>
-                                    <small class="text-muted"><%= language.Bulk_Upload_Services_Subtitle || 'Import bulk laundry service records and prices via spreadsheet template' %></small>
-                                </div>
+                                                <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fa fa-file-excel text-primary"></i><%= language.Bulk_Upload_Services %>
+                                </h3>
+                                <p class="page-title-subtitle">
+                                    <%= language.Bulk_Upload_Services_Subtitle || 'Import bulk laundry service records and prices via spreadsheet template' %>
+                                </p>
+                            </div>
+                            <div class="page-title-actions">
                                 <div>
                                     <a href="/services/demo_csv" class="btn btn-sm btn-info text-center text-nowrap">
                                         <i class="fa fa-download me-2"></i>
@@ -30,6 +33,9 @@
                                     </a>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="card border-0 shadow-sm rounded-3">
 
                             <div class="card-body p-4">
                                 <div class="form-validation">

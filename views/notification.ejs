@@ -14,14 +14,17 @@
         <div class="container-fluid" style="min-height: 100vh;">
             <div class="row">
                 <div class="col-sm-12">
-                    <div class="card border-0 shadow-sm rounded-3">
-                        <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <div>
-                                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                    <i class="fa fa-bell text-primary me-2"></i><%= language.Notification || 'Notifications & Communications' %>
-                                </h3>
-                                <small class="text-muted"><%= language.Notification_Subtitle || 'Monitor system alerts, customer order updates, and multichannel communication logs' %></small>
-                            </div>
+                                        <!-- Unified Page Title Card -->
+                    <div class="page-title-card">
+                        <div class="page-title-main">
+                            <h3 class="page-title-heading">
+                                <i class="fa fa-bell text-primary"></i><%= language.Notification || 'Notifications & Communications' %>
+                            </h3>
+                            <p class="page-title-subtitle">
+                                <%= language.Notification_Subtitle || 'Monitor system alerts, customer order updates, and multichannel communication logs' %>
+                            </p>
+                        </div>
+                        <div class="page-title-actions">
                             <ul class="nav nav-pills" id="notifCommTabs" role="tablist">
                                 <li class="nav-item" role="presentation">
                                     <button class="nav-link active py-1.5 px-3 fs-13 fw-semibold" id="tab-notif-link" data-bs-toggle="pill" data-bs-target="#pane-notif" type="button" role="tab" aria-selected="true">
@@ -35,28 +38,23 @@
                                 </li>
                             </ul>
                         </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm rounded-3">
                         <div class="card-body p-4">
                             <div class="tab-content" id="notifCommTabContent">
                                 <!-- Tab 1: System Notifications -->
                                 <div class="tab-pane fade show active" id="pane-notif" role="tabpanel" aria-labelledby="tab-notif-link">
                                     <!-- Server-side DataTable Toolbar -->
                                     <div class="row g-2 mb-3">
-                                        <div class="col-12 col-md-6 col-lg-6">
+                                        <div class="col-12 col-md-8 col-lg-9">
                                             <div class="input-group">
                                                 <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
                                                 <input class="form-control" type="search" id="dtNotificationSearch" placeholder="<%= language.Search || 'Search notifications...' %>">
                                             </div>
                                         </div>
-                                        <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                                        <div class="col-12 col-md-4 col-lg-3">
                                             <input type="date" class="form-control" id="dtNotificationDate" title="Filter by date">
-                                        </div>
-                                        <div class="col-12 col-sm-6 col-md-3 col-lg-3">
-                                            <select class="form-select" id="dtNotificationPageLength">
-                                                <option value="10">10 <%= language.Entries || 'entries' %></option>
-                                                <option value="25">25 <%= language.Entries || 'entries' %></option>
-                                                <option value="50">50 <%= language.Entries || 'entries' %></option>
-                                                <option value="100" selected>100 <%= language.Entries || 'entries' %></option>
-                                            </select>
                                         </div>
                                     </div>
 
@@ -79,16 +77,16 @@
                                 <div class="tab-pane fade" id="pane-comm" role="tabpanel" aria-labelledby="tab-comm-link">
                                     <!-- Comm Logs Toolbar -->
                                     <div class="row g-2 mb-3">
-                                        <div class="col-12 col-md-4">
+                                        <div class="col-12 col-md-5">
                                             <div class="input-group">
                                                 <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
                                                 <input class="form-control" type="search" id="dtCommSearch" placeholder="Search recipient, order, customer, error...">
                                             </div>
                                         </div>
-                                        <div class="col-6 col-md-2">
+                                        <div class="col-12 col-sm-4 col-md-3">
                                             <input type="date" class="form-control" id="dtCommDate" title="Filter by date">
                                         </div>
-                                        <div class="col-6 col-md-2">
+                                        <div class="col-6 col-sm-4 col-md-2">
                                             <select class="form-select" id="dtCommChannel">
                                                 <option value="all">All Channels</option>
                                                 <option value="whatsapp">WhatsApp</option>
@@ -96,20 +94,12 @@
                                                 <option value="sms">SMS</option>
                                             </select>
                                         </div>
-                                        <div class="col-6 col-md-2">
+                                        <div class="col-6 col-sm-4 col-md-2">
                                             <select class="form-select" id="dtCommStatus">
                                                 <option value="all">All Statuses</option>
                                                 <option value="sent">Sent</option>
                                                 <option value="failed">Failed</option>
                                                 <option value="skipped">Skipped</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-6 col-md-2">
-                                            <select class="form-select" id="dtCommPageLength">
-                                                <option value="10">10 entries</option>
-                                                <option value="25">25 entries</option>
-                                                <option value="50">50 entries</option>
-                                                <option value="100" selected>100 entries</option>
                                             </select>
                                         </div>
                                     </div>
@@ -209,7 +199,6 @@
                 ajaxUrl: '/admin/notification/data',
                 columns: columns,
                 searchInput: '#dtNotificationSearch',
-                pageLengthSelect: '#dtNotificationPageLength',
                 filterSelectors: {
                     date_filter: '#dtNotificationDate'
                 },
@@ -321,7 +310,6 @@
                     ajaxUrl: '/admin/notification/communication-logs/data',
                     columns: commColumns,
                     searchInput: '#dtCommSearch',
-                    pageLengthSelect: '#dtCommPageLength',
                     filterSelectors: {
                         date_filter: '#dtCommDate',
                         channel: '#dtCommChannel',

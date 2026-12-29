@@ -29,47 +29,44 @@
 
                 <div class="row">
                     <div class="col-12">
-                        <div class="card border-0 shadow-sm rounded-3 mb-4">
-                            <!-- Page Header -->
-                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div>
-                                    <h3 class="card-title mb-1 fw-bold d-flex align-items-center flex-wrap gap-2">
-                                        <span>
-                                            <i class="fa fa-tags text-primary me-2"></i>
-                                            <span>Set Item &amp; Price</span>
-                                        </span>
-                                        <% if (safeJt.store_name) { %>
-                                        <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
-                                            <i class="fa fa-store me-1"></i><%= safeJt.store_name %>
-                                        </span>
-                                        <% } %>
-                                    </h3>
-
-                                    <div class="d-flex align-items-center flex-wrap gap-1 small text-muted mt-1">
-                                        <span class="fw-semibold text-body">Job Type:</span>
-                                        <% if (safeBreadcrumb.length > 0) { %>
-                                            <% safeBreadcrumb.forEach(function(crumb, idx) { %>
-                                                <% if (idx > 0) { %>
-                                                <i class="fas fa-chevron-right mx-1 opacity-50" style="font-size: 10px;"></i>
-                                                <% } %>
-                                                <span class="<%= idx === safeBreadcrumb.length - 1 ? 'fw-bold text-primary' : '' %>"><%= crumb.name %></span>
-                                            <% }); %>
-                                        <% } else { %>
-                                            <span class="fw-bold text-primary"><%= safeJt.name %></span>
-                                        <% } %>
-                                        <span class="mx-2 opacity-50">|</span>
-                                        <span>Enter prices for applicable service items. Items left at 0 will not be saved.</span>
-                                    </div>
-                                </div>
-
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <a href="<%= safeBackUrl %>" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center">
-                                        <i class="fa fa-arrow-left me-2"></i>
-                                        <span>Back to Tree</span>
-                                    </a>
-                                </div>
+                        <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fa fa-tags"></i>
+                                    <span>Set Item &amp; Price</span>
+                                    <% if (safeJt.store_name) { %>
+                                    <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
+                                        <i class="fa fa-store me-1"></i><%= safeJt.store_name %>
+                                    </span>
+                                    <% } %>
+                                </h3>
+                                <p class="page-title-subtitle">
+                                    <span class="fw-semibold">Job Type:</span>
+                                    <% if (safeBreadcrumb.length > 0) { %>
+                                        <% safeBreadcrumb.forEach(function(crumb, idx) { %>
+                                            <% if (idx > 0) { %>
+                                            <i class="fas fa-chevron-right mx-1 opacity-50" style="font-size: 10px;"></i>
+                                            <% } %>
+                                            <span class="<%= idx === safeBreadcrumb.length - 1 ? 'fw-bold text-primary' : '' %>"><%= crumb.name %></span>
+                                        <% }); %>
+                                    <% } else { %>
+                                        <span class="fw-bold text-primary"><%= safeJt.name %></span>
+                                    <% } %>
+                                    <span class="mx-2 opacity-50">|</span>
+                                    Enter prices for applicable service items. Items left at 0 will not be saved.
+                                </p>
                             </div>
 
+                            <div class="page-title-actions">
+                                <a href="<%= safeBackUrl %>" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold px-3 py-2">
+                                    <i class="fa fa-arrow-left me-2"></i>
+                                    <span>Back to Tree</span>
+                                </a>
+                            </div>
+                        </div>
+
+                        <div class="card border-0 shadow-sm rounded-3 mb-4">
                             <div class="card-body p-4">
                                 <!-- KPI Summary Strip -->
                                 <div class="d-flex flex-wrap gap-2 mb-4">

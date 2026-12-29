@@ -28,30 +28,52 @@
                     </div>
 
                     <div class="col-12">
-                        <div class="command-center-widget">
-                            <div class="cc-container" style="flex-direction: column;">
-                                <div class="cc-snapshot-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <i class="fas fa-tachometer-alt text-primary"></i>
-                                        <span class="cc-snapshot-title mb-0"><%= language.Live_Performance_Snapshot || 'Live Performance' %></span>
+                        <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fas fa-tachometer-alt"></i>
+                                    <span><%= language.Dashboard || 'Dashboard' %></span>
+                                </h3>
+                                <p class="page-title-subtitle">
+                                    <%= isScopedUser
+                                        ? ('Live operational performance, order activity, and revenue overview for ' + currentStoreName + '.')
+                                        : 'Real-time platform performance, branch activity, and order analytics overview.' %>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-12">
+                        <div class="card border-0 shadow-sm rounded-3 overflow-hidden" id="dashboard-live-snapshot-card">
+                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-primary-glass">
+                                        <i class="fas fa-tachometer-alt"></i>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <% if (!isScopedUser && typeof storeList !== 'undefined' && storeList.length > 0) { %>
-                                            <div class="cc-store-filter-wrap">
-                                                <select id="dashboard-store-filter"
-                                                    class="form-select form-select-sm py-1 px-2 border-0 shadow-sm"
-                                                    style="font-size: 0.8rem; font-weight: 600; border-radius: 8px; background-color: #f8fafc; color: #1e293b; min-width: 160px;">
-                                                    <option value="all" selected><%= language.All_Stores_Combined || 'All Stores (Combined)' %></option>
-                                                    <% storeList.forEach(function(st) { %>
-                                                        <option value="<%= st.id %>">
-                                                            <%= st.name %>
-                                                        </option>
-                                                        <% }) %>
-                                                </select>
-                                            </div>
-                                            <% } %>
+                                    <div>
+                                        <h4 class="card-title mb-0 fw-bold"><%= language.Live_Performance_Snapshot || 'Live Performance' %></h4>
+                                        <small class="text-muted"><%= language.Live_Performance_Subtitle || 'Real-time sales revenue, orders, services, and customer overview' %></small>
                                     </div>
                                 </div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <% if (!isScopedUser && typeof storeList !== 'undefined' && storeList.length > 0) { %>
+                                        <div class="cc-store-filter-wrap">
+                                            <select id="dashboard-store-filter"
+                                                class="form-select form-select-sm fw-semibold"
+                                                style="min-width: 185px;">
+                                                <option value="all" selected><%= language.All_Stores_Combined || 'All Stores (Combined)' %></option>
+                                                <% storeList.forEach(function(st) { %>
+                                                    <option value="<%= st.id %>">
+                                                        <%= st.name %>
+                                                    </option>
+                                                    <% }) %>
+                                            </select>
+                                        </div>
+                                        <% } %>
+                                </div>
+                            </div>
+                            <div class="card-body p-4">
                                 <div class="cc-metrics-grid">
                                     <!-- SALES -->
                                     <div class="cc-metric-tile tile-sales">
@@ -118,23 +140,21 @@
                     <% if (!isScopedUser && typeof storeStatsList !== 'undefined' && storeStatsList.length > 0) { %>
                         <!-- Per-Store Counters & Performance Breakdown for Admin -->
                         <div class="col-12">
-                            <div class="card shadow-sm border-0" style="border-radius: 16px; overflow: hidden;">
-                                <div
-                                    class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center border-bottom flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-circle bg-light d-flex align-items-center justify-content-center"
-                                            style="width: 36px; height: 36px;">
-                                            <i class="fas fa-store-alt text-primary"></i>
+                            <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
+                                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                    <div class="d-flex align-items-center">
+                                        <div class="settings-icon-badge badge-primary-glass">
+                                            <i class="fas fa-store-alt"></i>
                                         </div>
                                         <div>
-                                            <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
+                                            <h4 class="card-title mb-0 fw-bold">
                                                 <%= language.Per_Store_Counters || 'Per-Store Counters & Performance' %>
-                                            </h3>
+                                            </h4>
                                             <small class="text-muted"><%= language.Per_Store_Subtitle || 'Live counters breakdown across each individual store location' %></small>
                                         </div>
                                     </div>
-                                    <span class="badge bg-light text-dark fw-bold py-2 px-3 fs-14 border rounded-pill">
-                                        <%= storeStatsList.length %> <%= language.Active_Stores || 'Active Stores' %>
+                                    <span class="badge bg-light text-muted border px-2 py-1 fs-12 rounded-pill">
+                                        <i class="fas fa-store me-1 text-primary"></i> <%= storeStatsList.length %> <%= language.Active_Stores || 'Active Stores' %>
                                     </span>
                                 </div>
                                 <div class="card-body p-0">
@@ -221,13 +241,18 @@
                         <% } %>
 
                             <div class="col-xl-12 col-lg-12 col-xxl-12 col-sm-12">
-                                <div class="card border-0 shadow-sm rounded-3">
+                                <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
                                     <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                        <div>
-                                            <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                                <i class="fa fa-history text-primary me-2"></i><%= language.Recent_Order %> (Top 10)
-                                            </h3>
-                                            <small class="text-muted"><%= language.Recent_Orders_Subtitle || 'Live tracking of the most recent laundry bookings across stores' %></small>
+                                        <div class="d-flex align-items-center">
+                                            <div class="settings-icon-badge badge-info-glass">
+                                                <i class="fas fa-history"></i>
+                                            </div>
+                                            <div>
+                                                <h4 class="card-title mb-0 fw-bold">
+                                                    <%= language.Recent_Order %> (Top 10)
+                                                </h4>
+                                                <small class="text-muted"><%= language.Recent_Orders_Subtitle || 'Live tracking of the most recent laundry bookings across stores' %></small>
+                                            </div>
                                         </div>
                                         <div>
                                             <a href="/order/list" class="btn btn-sm btn-outline-primary">
@@ -356,11 +381,11 @@
                             </div>
 
                             <div class="col-xl-6 col-lg-12 col-sm-12">
-                                <div class="card border-0 shadow-sm rounded-3">
+                                <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
                                     <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                        <div class="d-flex align-items-center gap-3">
-                                            <div class="rounded-3 bg-primary bg-opacity-10 text-white d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
-                                                <i class="fas fa-shopping-bag fs-5"></i>
+                                        <div class="d-flex align-items-center">
+                                            <div class="settings-icon-badge badge-primary-glass">
+                                                <i class="fas fa-shopping-bag"></i>
                                             </div>
                                             <div>
                                                 <h4 class="card-title mb-0 fw-bold"><%= language.Total_Order_Volume || 'Total Order Volume' %></h4>
@@ -379,11 +404,11 @@
                             <input type="hidden" id="indextotorder" value="<%=countorder%>">
 
                             <div class="col-xl-6 col-lg-12 col-sm-12">
-                                <div class="card border-0 shadow-sm rounded-3">
+                                <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
                                     <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                        <div class="d-flex align-items-center gap-3">
-                                            <div class="rounded-3 bg-success bg-opacity-10 text-success d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
-                                                <i class="fas fa-chart-line fs-5"></i>
+                                        <div class="d-flex align-items-center">
+                                            <div class="settings-icon-badge badge-ops-glass">
+                                                <i class="fas fa-chart-line"></i>
                                             </div>
                                             <div>
                                                 <h4 class="card-title mb-0 fw-bold"><%= language.Total_Sales_Revenue || 'Total Sales Revenue' %> (<span class="symbol"><%= accessdata?.symbol || '$' %></span>)</h4>
@@ -681,7 +706,7 @@
                                 if (storeFilterEl && storeId) {
                                     storeFilterEl.value = storeId;
                                     refreshDashboardStats(storeId);
-                                    var snapCard = document.querySelector('.cc-snapshot-card');
+                                    var snapCard = document.getElementById('dashboard-live-snapshot-card');
                                     if (snapCard) {
                                         snapCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                     }

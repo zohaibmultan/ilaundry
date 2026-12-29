@@ -11,14 +11,17 @@
     <div class="content-body">
         <div class="container-fluid pb-5">
             <!-- Header & Filter Card -->
-            <div class="card border-0 shadow-sm rounded-3 mb-4">
-                <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div>
-                        <h3 class="card-title mb-1 fw-bold d-flex align-items-center">
-                            <i class="fa fa-shield-alt text-success me-2"></i><%= language.Cashier_Audit_Report || 'Cashier Reconciliation & Anti-Theft Audit' %>
-                        </h3>
-                        <small class="text-muted">Reconcile cash &amp; non-cash drawer collections by staff and review flagged voids, price overrides, discounts, and reprints</small>
-                    </div>
+                        <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fa fa-shield-alt text-success"></i><%= language.Cashier_Audit_Report || 'Cashier Reconciliation & Anti-Theft Audit' %>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Reconcile cash &amp; non-cash drawer collections by staff and review flagged voids, price overrides, discounts, and reprints
+                    </p>
+                </div>
+                <div class="page-title-actions">
                     <div class="d-flex align-items-center gap-2">
                         <button type="button" id="btnCashAuditRefresh" class="btn btn-sm btn-outline-primary">
                             <i class="fa fa-sync-alt me-1"></i>Refresh
@@ -28,6 +31,9 @@
                         </button>
                     </div>
                 </div>
+            </div>
+
+            <div class="card border-0 shadow-sm rounded-3 mb-4">
 
                 <!-- Filter Bar -->
                 <div class="card-body p-3 p-md-4 border-bottom bg-light-subtle">
@@ -173,20 +179,12 @@
                         </h6>
                     </div>
 
-                    <div class="row g-2 mb-3 align-items-center justify-content-between">
+                    <div class="row g-2 mb-3 align-items-center">
                         <div class="col-12 col-md-6">
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
                                 <input class="form-control" type="search" id="dtCashAuditSearch" placeholder="Search order #, staff name, event, or reason...">
                             </div>
-                        </div>
-                        <div class="col-12 col-md-3 text-md-end">
-                            <select class="form-select form-select-sm d-inline-block w-auto" id="dtCashAuditLength">
-                                <option value="10">10 entries</option>
-                                <option value="25">25 entries</option>
-                                <option value="50">50 entries</option>
-                                <option value="100" selected>100 entries</option>
-                            </select>
                         </div>
                     </div>
 
@@ -358,7 +356,6 @@
                     ajaxUrl: '/report/cash-audit/data',
                     columns: columns,
                     searchInput: '#dtCashAuditSearch',
-                    pageLengthSelect: '#dtCashAuditLength',
                     filterSelectors: {
                         start_date: '#auditStartDate',
                         end_date: '#auditEndDate',

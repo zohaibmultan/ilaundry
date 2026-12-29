@@ -80,6 +80,13 @@ router.get("/data", auth, async (req, res) => {
       filterConditions.push(`status = '${statusFilter}'`);
     }
 
+    const unitFilter = String(req.query.unit_filter || "all").trim().toLowerCase();
+    if (unitFilter === "single") {
+      filterConditions.push("COALESCE(no_of_items, 1) <= 1");
+    } else if (unitFilter === "multi") {
+      filterConditions.push("COALESCE(no_of_items, 1) > 1");
+    }
+
     const result = await paginateDataTable(req, {
       select: "id, name, image, no_of_items, sequence_no, status",
       from: "tbl_default_services",

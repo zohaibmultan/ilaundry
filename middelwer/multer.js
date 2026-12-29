@@ -15,11 +15,16 @@ const upload = multer({
     storage,
     limits: { fileSize: 2 * 1024 * 1024 }, // 2MB
     fileFilter: (req, file, cb) => {
-        if (file.mimetype == "image/png" || file.mimetype == "image/jpg" || file.mimetype == "image/jpeg") {
+        if (
+            file.mimetype == "image/png" ||
+            file.mimetype == "image/jpg" ||
+            file.mimetype == "image/jpeg" ||
+            file.mimetype == "image/webp"
+        ) {
             cb(null, true);
         } else {    
             cb(null, false);
-            const err = new Error('Only .png, .jpg and .jpeg format allowed!')
+            const err = new Error('Only .png, .jpg, .jpeg and .webp format allowed!')
             err.name = 'ExtensionError'
             return cb(err);
         }

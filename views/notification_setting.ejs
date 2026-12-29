@@ -74,24 +74,20 @@
     <div class="content-body">
         <div class="container-fluid min-vh-100 pb-5 mb-5">
 
-            <!-- Clean Page Banner Header (Matches Master Settings & Menu Settings) -->
-            <div class="settings-banner mb-4">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="settings-icon-badge badge-primary-glass">
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
                         <i class="fas fa-bell"></i>
-                    </div>
-                    <div>
-                        <h4 class="settings-card-title mb-1">
-                            <%= language.Notification_Settings || 'Notification Settings' %>
-                        </h4>
-                        <p class="settings-card-subtitle mb-0">
-                            Email, SMS, WhatsApp gateways and alert rules for <strong class="text-primary"><%= targetScopeName %></strong>.
-                        </p>
-                    </div>
+                        <span><%= language.Notification_Settings || 'Notification Settings' %></span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Email, SMS, WhatsApp gateways and alert rules for <strong class="text-primary"><%= targetScopeName %></strong>.
+                    </p>
                 </div>
 
                 <% if (isMasterUser) { %>
-                <div class="d-flex align-items-center gap-2 flex-nowrap">
+                <div class="page-title-actions flex-nowrap">
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light-subtle text-primary" title="Select Store Scope">
                             <i class="fas fa-store"></i>

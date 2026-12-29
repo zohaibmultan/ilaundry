@@ -32,24 +32,20 @@
   <div class="content-body">
     <div class="container-fluid pb-5 mb-5">
 
-      <!-- Page Banner Header -->
-      <div class="settings-banner mb-4">
-        <div class="d-flex align-items-center gap-3">
-          <div class="settings-icon-badge badge-primary-glass">
+      <!-- Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
             <i class="fas fa-bars"></i>
-          </div>
-          <div>
-            <h4 class="settings-card-title mb-1">
-              <%= (typeof language !== 'undefined' && language && language.Menu_Settings) ? language.Menu_Settings : 'Menu Settings' %>
-            </h4>
-            <p class="settings-card-subtitle mb-0">
-              Drag sections or menu items to reorganize, rename labels, and customize icons for <strong class="text-primary"><%= targetDisplayName %></strong>.
-            </p>
-          </div>
+            <span><%= (typeof language !== 'undefined' && language && language.Menu_Settings) ? language.Menu_Settings : 'Menu Settings' %></span>
+          </h3>
+          <p class="page-title-subtitle">
+            Drag sections or menu items to reorganize, rename labels, and customize icons for <strong class="text-primary"><%= targetDisplayName %></strong>.
+          </p>
         </div>
 
         <% if (isMasterUser && safeStores.length > 0) { %>
-        <div class="d-flex align-items-center gap-2 flex-nowrap">
+        <div class="page-title-actions flex-nowrap">
           <div class="input-group input-group-sm">
             <span class="input-group-text bg-light-subtle text-primary" title="Select Store">
               <i class="fas fa-store"></i>

@@ -24,41 +24,35 @@
   <div class="content-body">
     <div class="container-fluid min-vh-100 pb-5">
 
-      <!-- Driver Welcome & Status Banner -->
-      <div class="settings-banner mb-4">
-        <div class="d-flex align-items-center gap-3">
-          <div class="settings-icon-badge badge-primary-glass flex-shrink-0">
-            <i class="fas fa-route fs-4"></i>
-          </div>
-          <div>
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-              <h2 class="settings-card-title fs-4 mb-0">
-                Welcome, <%= drv.full_name || (accessdata?.topbardata?.name || 'Driver') %>
-              </h2>
-              <span class="badge <%= availMeta.badgeClass %> rounded-pill fs-12" id="drv_dash_avail_badge">
-                <%= availMeta.label %>
-              </span>
-              <% if (storeObj.name) { %>
-              <span class="badge bg-secondary-subtle text-secondary border rounded-pill fs-12">
-                <i class="fas fa-store me-1"></i><%= storeObj.name %>
-              </span>
-              <% } %>
-            </div>
-            <p class="settings-card-subtitle mb-0">
-              <% if (vehicleLabel) { %>
-              <i class="fas fa-truck me-1"></i><%= vehicleLabel %>
-              <% } %>
-              <% if (drv.zipcode) { %>
-              <span class="<%= vehicleLabel ? 'ms-2' : '' %>"><i class="fas fa-map-pin me-1"></i>Primary ZIP: <strong><%= drv.zipcode %></strong></span>
-              <% } %>
-              <% if (drv.service_zipcodes) { %>
-              <span class="ms-2 text-muted">· Service Areas: <%= drv.service_zipcodes %></span>
-              <% } %>
-            </p>
-          </div>
+      <!-- Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
+            <i class="fas fa-route"></i>
+            <span>Welcome, <%= drv.full_name || (accessdata?.topbardata?.name || 'Driver') %></span>
+            <span class="badge <%= availMeta.badgeClass %> rounded-pill fs-12 fw-semibold" id="drv_dash_avail_badge">
+              <%= availMeta.label %>
+            </span>
+            <% if (storeObj.name) { %>
+            <span class="badge bg-secondary-subtle text-secondary border rounded-pill fs-12 fw-semibold">
+              <i class="fas fa-store me-1"></i><%= storeObj.name %>
+            </span>
+            <% } %>
+          </h3>
+          <p class="page-title-subtitle">
+            <% if (vehicleLabel) { %>
+            <i class="fas fa-truck me-1"></i><%= vehicleLabel %>
+            <% } %>
+            <% if (drv.zipcode) { %>
+            <span class="<%= vehicleLabel ? 'ms-2' : '' %>"><i class="fas fa-map-pin me-1"></i>Primary ZIP: <strong><%= drv.zipcode %></strong></span>
+            <% } %>
+            <% if (drv.service_zipcodes) { %>
+            <span class="ms-2">· Service Areas: <%= drv.service_zipcodes %></span>
+            <% } %>
+          </p>
         </div>
 
-        <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="page-title-actions">
           <% if (currentAvail !== 'on_leave') { %>
           <div class="d-inline-flex align-items-center gap-1">
             <label for="drv_dash_avail_select" class="small text-muted fw-semibold mb-0">Status:</label>

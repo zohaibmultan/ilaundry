@@ -329,17 +329,20 @@
             <!-- HEADER & FILTERS CARD -->
             <div class="row">
                 <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-3 mb-3 pl-statement-card" style="height: auto;">
-                        <div class="card-header border-bottom py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <div>
-                                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                    <i class="fa fa-chart-line text-primary me-2"></i>Profit &amp; Loss Statement
-                                </h3>
-                                <small class="text-muted d-block"><%= language.Profit_Loss_Subtitle || 'Comprehensive net revenue, direct expenses, operating margins, and profit analytics' %></small>
-                                <p class="text-muted mb-0 fs-12 mt-1" id="pl_period_display">
+                                        <!-- Unified Page Title Card -->
+                    <div class="page-title-card">
+                        <div class="page-title-main">
+                            <h3 class="page-title-heading">
+                                <i class="fa fa-chart-line text-primary"></i>Profit &amp; Loss Statement
+                            </h3>
+                            <p class="page-title-subtitle">
+                                <%= language.Profit_Loss_Subtitle || 'Comprehensive net revenue, direct expenses, operating margins, and profit analytics' %>
+                            </p>
+                            <p class="text-muted mb-0 fs-12 mt-1" id="pl_period_display">
                                     Period: <strong><%= startdate %></strong> to <strong><%= enddate %></strong>
                                 </p>
-                            </div>
+                        </div>
+                        <div class="page-title-actions">
                             <div class="d-flex gap-2 align-items-center mt-2 mt-md-0 header-actions">
                                 <button type="button" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" id="pl_export_btn">
                                     <i class="fa fa-file-excel me-1"></i><%= language.Download_Report || 'Export to Excel' %>
@@ -349,6 +352,9 @@
                                 </button>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="card border-0 shadow-sm rounded-3 mb-3 pl-statement-card" style="height: auto;">
 
                         <div class="card-body p-4">
                             <!-- FILTER CONTROLS -->
@@ -700,7 +706,9 @@
             if ($('#pl_orders_table').length && $.fn.DataTable) {
                 ordersTable = $('#pl_orders_table').DataTable({
                     pageLength: 100,
-                    lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+                    lengthMenu: [[10, 25, 50, 100], ['10', '25', '50', '100']],
+                    dom: 'ft<"server-dt-footer"<"server-dt-footer-left"li>p>',
+                    language: { lengthMenu: 'Show _MENU_' },
                     order: [[0, 'desc']],
                     autoWidth: false
                 });
@@ -710,7 +718,9 @@
             if ($('#pl_expenses_table').length && $.fn.DataTable) {
                 expensesTable = $('#pl_expenses_table').DataTable({
                     pageLength: 100,
-                    lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+                    lengthMenu: [[10, 25, 50, 100], ['10', '25', '50', '100']],
+                    dom: 'ft<"server-dt-footer"<"server-dt-footer-left"li>p>',
+                    language: { lengthMenu: 'Show _MENU_' },
                     order: [[0, 'desc']],
                     autoWidth: false
                 });

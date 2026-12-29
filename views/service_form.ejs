@@ -29,45 +29,37 @@
     <div class="content-body">
         <div class="container-fluid min-vh-100 pb-5">
 
-            <!-- Page Header Card -->
-            <div class="row mb-3">
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-3">
-                        <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                            <div>
-                                <h3 class="mb-1 fw-bold text-dark d-flex align-items-center flex-wrap gap-2">
-                                    <span>
-                                        <i class="fas <%= isEditMode ? 'fa-edit' : 'fa-layer-group' %> text-primary me-2"></i>
-                                        <%= isEditMode
-                                            ? (language.Edit_Services_Details || 'Edit Service')
-                                            : (language.Add_Services_Details || 'Add New Service') %>
-                                    </span>
-                                    <% if (isEditMode && safeStoreName) { %>
-                                        <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
-                                            <i class="fa fa-store me-1"></i><%= safeStoreName %>
-                                        </span>
-                                    <% } %>
-                                </h3>
-                                <p class="text-muted mb-0 fs-13">
-                                    <%= isEditMode
-                                        ? 'Update service name, piece count, status, or display image'
-                                        : 'Create a laundry service item with piece count, status, and display image' %>
-                                </p>
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <% if (!isEditMode && (accessdata?.logas === 'master' || accessdata?.isstore === true) && accessdata?.topbardata?.is_staff == 0) { %>
-                                    <a href="/services/csv_file" class="btn btn-sm btn-outline-info d-inline-flex align-items-center fw-semibold px-3 py-2">
-                                        <i class="fa fa-upload me-2"></i>
-                                        <%= language.Bulk_Upload_Services || 'Bulk Upload' %>
-                                    </a>
-                                <% } %>
-                                <a href="/services/list" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold px-3 py-2">
-                                    <i class="fa fa-arrow-left me-2"></i>
-                                    <%= language.Go_Back || 'Back to Services' %>
-                                </a>
-                            </div>
-                        </div>
-                    </div>
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas <%= isEditMode ? 'fa-edit' : 'fa-layer-group' %>"></i>
+                        <span><%= isEditMode
+                            ? (language.Edit_Services_Details || 'Edit Service')
+                            : (language.Add_Services_Details || 'Add New Service') %></span>
+                        <% if (isEditMode && safeStoreName) { %>
+                            <span class="badge bg-info-subtle text-info rounded-pill fs-12 fw-semibold">
+                                <i class="fa fa-store me-1"></i><%= safeStoreName %>
+                            </span>
+                        <% } %>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        <%= isEditMode
+                            ? 'Update service name, piece count, status, or display image'
+                            : 'Create a laundry service item with piece count, status, and display image' %>
+                    </p>
+                </div>
+                <div class="page-title-actions">
+                    <% if (!isEditMode && (accessdata?.logas === 'master' || accessdata?.isstore === true) && accessdata?.topbardata?.is_staff == 0) { %>
+                        <a href="/services/csv_file" class="btn btn-sm btn-outline-info d-inline-flex align-items-center fw-semibold px-3 py-2">
+                            <i class="fa fa-upload me-2"></i>
+                            <%= language.Bulk_Upload_Services || 'Bulk Upload' %>
+                        </a>
+                    <% } %>
+                    <a href="/services/list" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold px-3 py-2">
+                        <i class="fa fa-arrow-left me-2"></i>
+                        <%= language.Go_Back || 'Back to Services' %>
+                    </a>
                 </div>
             </div>
 

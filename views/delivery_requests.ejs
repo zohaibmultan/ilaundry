@@ -17,28 +17,22 @@
   <div class="content-body">
     <div class="container-fluid pb-5">
 
-      <!-- Header Banner -->
-      <div class="settings-banner mb-4">
-        <div class="d-flex align-items-center gap-3">
-          <div class="settings-icon-badge badge-success-glass flex-shrink-0">
-            <i class="fas fa-shipping-fast fs-4"></i>
-          </div>
-          <div>
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-              <h2 class="settings-card-title fs-4 mb-0">
-                <%= language.Delivery_Requests || 'Delivery Requests' %>
-              </h2>
-              <span class="badge bg-success-subtle text-success rounded-pill fs-12" id="delivery_requests_total_badge">
-                <%= initPending %> Pending
-              </span>
-            </div>
-            <p class="settings-card-subtitle mb-0">
-              Review and confirm customer route delivery requests for ready orders.
-            </p>
-          </div>
+      <!-- Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
+            <i class="fas fa-shipping-fast"></i>
+            <span><%= language.Delivery_Requests || 'Delivery Requests' %></span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill fs-12 fw-semibold" id="delivery_requests_total_badge">
+              <%= initPending %> Pending
+            </span>
+          </h3>
+          <p class="page-title-subtitle">
+            Review and confirm customer route delivery requests for ready orders.
+          </p>
         </div>
 
-        <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="page-title-actions">
           <a href="/delivery-men/assign?tab=delivery" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
             <i class="fas fa-user-check"></i>
             <span>Assign Driver</span>
@@ -67,7 +61,7 @@
           <!-- Server-Side DataTable Toolbar -->
           <% const hasDelivStoreFilter = (isMasterView && stores.length > 0); %>
           <div class="row g-2 align-items-end mb-3">
-            <div class="col-12 <%= hasDelivStoreFilter ? 'col-lg-3' : 'col-lg-3' %>">
+            <div class="col-12 col-lg-4">
               <label for="deliv_req_search" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Search</label>
               <div class="input-group input-group-sm">
                 <span class="input-group-text"><i class="fa fa-search text-muted"></i></span>
@@ -97,7 +91,7 @@
             </div>
 
             <% if (hasDelivStoreFilter) { %>
-            <div class="col-6 col-md-6 col-lg-2">
+            <div class="col-6 col-md-12 col-lg-2">
               <label for="deliv_req_store_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Store</label>
               <select class="form-select form-select-sm" id="deliv_req_store_filter">
                 <option value="" selected><%= language.All_Stores || 'All Stores' %></option>
@@ -106,18 +100,8 @@
                 <% }); %>
               </select>
             </div>
-
-            <div class="col-12 col-md-6 col-lg-1">
-              <label for="deliv_req_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Show</label>
-              <select class="form-select form-select-sm" id="deliv_req_page_length">
-                <option value="10">10</option>
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100" selected>100</option>
-              </select>
-            </div>
             <% } else { %>
-            <div class="col-6 col-md-6 col-lg-2">
+            <div class="col-6 col-md-12 col-lg-2">
               <label for="deliv_req_type_filter" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Order Type</label>
               <select class="form-select form-select-sm" id="deliv_req_type_filter">
                 <option value="" selected>All Types</option>
@@ -125,16 +109,6 @@
                 <option value="Counter • Route">Counter • Route</option>
                 <option value="Store • Delivery">Store • Delivery</option>
                 <option value="Pickup • Delivery">Pickup • Delivery</option>
-              </select>
-            </div>
-
-            <div class="col-6 col-md-6 col-lg-1">
-              <label for="deliv_req_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Show</label>
-              <select class="form-select form-select-sm" id="deliv_req_page_length">
-                <option value="10">10</option>
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100" selected>100</option>
               </select>
             </div>
             <% } %>
@@ -455,7 +429,6 @@
           ajaxUrl: '/order/delivery-requests/data',
           order: [[0, 'desc']],
           searchInput: '#deliv_req_search',
-          pageLengthSelect: '#deliv_req_page_length',
           filterInputs: '#deliv_req_status_filter, #deliv_req_type_filter, #deliv_req_store_filter, #deliv_req_start_date, #deliv_req_end_date',
           getFilters: function () {
             return {

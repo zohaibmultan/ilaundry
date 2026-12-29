@@ -21,22 +21,28 @@
       %>
       <div class="row">
         <div class="col-12">
-          <div class="card border-0 shadow-sm rounded-3">
-            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div>
-                <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                  <i class="fa fa-layer-group text-primary me-2"></i><%= language.Racks || 'Garment Racks' %>
-                </h3>
-                <small class="text-muted"><%= language.Racks_Subtitle || 'Manage garment storage racks and monitor active order item counts per rack' %></small>
+                    <!-- Unified Page Title Card -->
+          <div class="page-title-card">
+              <div class="page-title-main">
+                  <h3 class="page-title-heading">
+                      <i class="fa fa-layer-group text-primary"></i><%= language.Racks || 'Garment Racks' %>
+                  </h3>
+                  <p class="page-title-subtitle">
+                      <%= language.Racks_Subtitle || 'Manage garment storage racks and monitor active order item counts per rack' %>
+                  </p>
               </div>
-              <div>
+              <div class="page-title-actions">
+                  <div>
                 <% if (canWriteRack) { %>
                 <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addRackModal">
                   <i class="fa fa-plus me-2"></i><%= language.Add_New_Rack || 'Add New Rack' %>
                 </button>
                 <% } %>
               </div>
-            </div>
+              </div>
+          </div>
+
+          <div class="card border-0 shadow-sm rounded-3">
 
             <div class="card-body p-4">
               <!-- Mode Switcher: Active Racks vs Reverse Rack History Search -->
@@ -115,7 +121,7 @@
 
               <!-- Server-side DataTable Toolbar -->
               <div class="row g-2 mb-3">
-                <div class="<%= ismulty ? 'col-12 col-md-6 col-lg-6' : 'col-12 col-md-8 col-lg-9' %>">
+                <div class="<%= ismulty ? 'col-12 col-md-8 col-lg-8' : 'col-12' %>">
                   <div class="input-group">
                     <span class="input-group-text bg-light-subtle"><i class="fa fa-search text-muted"></i></span>
                     <input class="form-control" type="search" id="dtRackSearch" placeholder="<%= language.Search_Racks || 'Search racks by name...' %>">
@@ -123,7 +129,7 @@
                 </div>
 
                 <% if (ismulty) { %>
-                <div class="col-6 col-md-3 col-lg-3">
+                <div class="col-12 col-md-4 col-lg-4">
                   <select class="form-select" id="dtRackStore">
                     <option value="all"><%= language.All_Store || 'All Stores' %></option>
                     <% (storeList || []).forEach(function(st) { %>
@@ -132,15 +138,6 @@
                   </select>
                 </div>
                 <% } %>
-
-                <div class="<%= ismulty ? 'col-6 col-md-3 col-lg-3' : 'col-12 col-md-4 col-lg-3' %>">
-                  <select class="form-select" id="dtRackPageLength">
-                    <option value="10">10 <%= language.Entries || 'entries' %></option>
-                    <option value="25">25 <%= language.Entries || 'entries' %></option>
-                    <option value="50">50 <%= language.Entries || 'entries' %></option>
-                    <option value="100" selected>100 <%= language.Entries || 'entries' %></option>
-                  </select>
-                </div>
               </div>
 
               <div class="table-responsive">
@@ -225,16 +222,6 @@
                         </select>
                       </div>
                       <% } %>
-
-                      <div class="col-6 col-md-3 col-lg-2">
-                        <label class="form-label small fw-semibold mb-1" for="histPageLength">Show</label>
-                        <select class="form-select form-select-sm" id="histPageLength">
-                          <option value="10">10 entries</option>
-                          <option value="25">25 entries</option>
-                          <option value="50">50 entries</option>
-                          <option value="100" selected>100 entries</option>
-                        </select>
-                      </div>
 
                       <div class="col-12 col-md-auto d-flex gap-2 ms-md-auto">
                         <button type="button" class="btn btn-primary btn-sm px-3" id="btnSearchRackHistory">
@@ -569,7 +556,6 @@
         ajaxUrl: '/order/racks/data',
         columns: columns,
         searchInput: '#dtRackSearch',
-        pageLengthSelect: '#dtRackPageLength',
         filterSelectors: {
           store_id: '#dtRackStore'
         },
@@ -841,8 +827,7 @@
         }
         rackHistoryTable = window.initServerDataTable('#server_rack_history_table', {
           ajaxUrl: '/order/racks/history/data',
-          pageLength: parseInt($('#histPageLength').val(), 10) || 100,
-          pageLengthSelect: '#histPageLength',
+          pageLength: 100,
           order: [[3, 'desc']],
           getFilters: function() {
             const filters = {
@@ -981,13 +966,6 @@
 
       $('#histIncludeNeighbors, #histDateFrom, #histDateTo, #histOccupancyState, #histStoreId').on('change', function() {
         reloadRackHistory();
-      });
-
-      $('#histPageLength').on('change', function() {
-        const len = parseInt($(this).val(), 10) || 100;
-        if (rackHistoryTable) {
-          rackHistoryTable.page.len(len).draw();
-        }
       });
 
       $('#btnClearRackHistory').on('click', function() {

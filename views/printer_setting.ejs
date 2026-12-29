@@ -13,28 +13,22 @@
     <div class="content-body">
         <div class="container-fluid" style="min-height: 100vh; padding-bottom: 90px;">
             
-            <!-- Page Banner Header -->
-            <div class="settings-banner mb-4">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 w-100">
-                    <div class="d-flex align-items-center">
-                        <div class="settings-icon-badge badge-primary-glass">
-                            <i class="fas fa-print"></i>
-                        </div>
-                        <div>
-                            <h4 class="settings-card-title mb-1" style="font-size: 18px !important;">
-                                <%= language.Printer_Settings || 'Store WebPOS Hardware & Printer Settings' %>
-                            </h4>
-                            <p class="settings-card-subtitle mb-0">
-                                Configure thermal printer for 
-                                <strong class="text-primary"><%= storeData ? storeData.name : 'Store' %></strong>
-                            </p>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <a href="/index" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
-                            <i class="fa fa-arrow-left me-1"></i> <%= language.Back_to_Dashboard || 'Back to Dashboard' %>
-                        </a>
-                    </div>
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas fa-print"></i>
+                        <span><%= language.Printer_Settings || 'Store WebPOS Hardware & Printer Settings' %></span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Configure thermal printer for
+                        <strong class="text-primary"><%= storeData ? storeData.name : 'Store' %></strong>
+                    </p>
+                </div>
+                <div class="page-title-actions">
+                    <a href="/index" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
+                        <i class="fa fa-arrow-left me-1"></i> <%= language.Back_to_Dashboard || 'Back to Dashboard' %>
+                    </a>
                 </div>
             </div>
 

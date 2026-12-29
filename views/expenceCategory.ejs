@@ -16,14 +16,17 @@
             <div class="container-fluid" style="min-height: 100vh;">
                 <div class="row">
                     <div class="col-12">
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div>
-                                    <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                        <i class="fa fa-folder-open text-primary me-2"></i><%= language.Expence_Category_List %>
-                                    </h3>
-                                    <small class="text-muted"><%= language.Expence_Category_List_Subtitle || 'Organize and group expenses by category and expense classification' %></small>
-                                </div>
+                                                <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fa fa-folder-open text-primary"></i><%= language.Expence_Category_List %>
+                                </h3>
+                                <p class="page-title-subtitle">
+                                    <%= language.Expence_Category_List_Subtitle || 'Organize and group expenses by category and expense classification' %>
+                                </p>
+                            </div>
+                            <div class="page-title-actions">
                                 <div>
                                     <button
                                         class="btn btn-sm btn-primary <%= accessdata.roll.expense.includes('write') ?'':'d-none' %>"
@@ -32,16 +35,19 @@
                                     </button>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="card border-0 shadow-sm rounded-3">
                             <div class="card-body p-4">
                                 <!-- Server-side DataTable Toolbar -->
                                 <div class="row g-2 mb-3">
-                                    <div class="<%= ismulty ? 'col-12 col-md-4 col-lg-4' : 'col-12 col-md-6 col-lg-6' %>">
+                                    <div class="<%= ismulty ? 'col-12 col-md-6 col-lg-6' : 'col-12 col-md-8 col-lg-8' %>">
                                         <div class="input-group">
                                             <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
                                             <input class="form-control" type="search" id="dtExpCatSearch" placeholder="<%= language.Search || 'Search expense categories...' %>">
                                         </div>
                                     </div>
-                                    <div class="<%= ismulty ? 'col-6 col-sm-4 col-md-3 col-lg-3' : 'col-6 col-sm-6 col-md-3 col-lg-3' %>">
+                                    <div class="<%= ismulty ? 'col-6 col-md-3 col-lg-3' : 'col-12 col-md-4 col-lg-4' %>">
                                         <select class="form-select" id="dtExpCatType">
                                             <option value="all"><%= language.All_Type || 'All Types' %></option>
                                             <% (type || []).forEach(function(t) { %>
@@ -51,7 +57,7 @@
                                     </div>
 
                                     <% if (ismulty) { %>
-                                        <div class="col-6 col-sm-4 col-md-3 col-lg-3">
+                                        <div class="col-6 col-md-3 col-lg-3">
                                             <select class="form-select" id="dtExpCatStore">
                                                 <option value="all"><%= language.All_Store || 'All Stores' %></option>
                                                 <% (storeList || []).forEach(function(st) { %>
@@ -60,15 +66,6 @@
                                             </select>
                                         </div>
                                     <% } %>
-
-                                    <div class="<%= ismulty ? 'col-12 col-sm-4 col-md-2 col-lg-2' : 'col-12 col-sm-6 col-md-3 col-lg-3' %>">
-                                        <select class="form-select" id="dtExpCatPageLength">
-                                            <option value="10">10 <%= language.Entries || 'entries' %></option>
-                                            <option value="25">25 <%= language.Entries || 'entries' %></option>
-                                            <option value="50">50 <%= language.Entries || 'entries' %></option>
-                                            <option value="100" selected>100 <%= language.Entries || 'entries' %></option>
-                                        </select>
-                                    </div>
                                 </div>
 
                                 <div class="table-responsive">
@@ -376,7 +373,6 @@
                             ajaxUrl: '/expense/categorylist/data',
                             columns: columns,
                             searchInput: '#dtExpCatSearch',
-                            pageLengthSelect: '#dtExpCatPageLength',
                             filterSelectors: {
                                 category_type_id: '#dtExpCatType',
                                 store_id: '#dtExpCatStore'

@@ -33,35 +33,29 @@
   <div class="content-body">
     <div class="container-fluid pb-5">
 
-      <!-- 1. Welcome & Primary CTA Banner -->
-      <div class="settings-banner mb-4">
-        <div class="d-flex align-items-center gap-3">
-          <div class="settings-icon-badge badge-primary-glass">
-            <i class="fas fa-truck-pickup fs-4"></i>
-          </div>
-          <div>
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-              <h2 class="settings-card-title fs-4 mb-0">
-                Welcome back, <%= dispName %>!
-              </h2>
-              <% if (custStore.name) { %>
-              <span class="badge bg-primary-subtle">
-                <i class="fas fa-store me-1"></i><%= custStore.name %>
-              </span>
-              <% } %>
-              <% if (custStore.mobile_number) { %>
-              <a href="tel:<%= custStore.mobile_number %>" class="badge bg-info-subtle text-decoration-none">
-                <i class="fas fa-phone me-1"></i><%= custStore.mobile_number %>
-              </a>
-              <% } %>
-            </div>
-            <p class="settings-card-subtitle mb-0">
-              Schedule a clothes pick-up, manage upcoming route pick-ups, and track your laundry timeline &amp; order history.
-            </p>
-          </div>
+      <!-- 1. Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
+            <i class="fas fa-truck-pickup"></i>
+            <span>Welcome back, <%= dispName %>!</span>
+            <% if (custStore.name) { %>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-12 fw-semibold">
+              <i class="fas fa-store me-1"></i><%= custStore.name %>
+            </span>
+            <% } %>
+            <% if (custStore.mobile_number) { %>
+            <a href="tel:<%= custStore.mobile_number %>" class="badge bg-info-subtle text-info border border-info-subtle rounded-pill fs-12 fw-semibold text-decoration-none">
+              <i class="fas fa-phone me-1"></i><%= custStore.mobile_number %>
+            </a>
+            <% } %>
+          </h3>
+          <p class="page-title-subtitle">
+            Schedule a clothes pick-up, manage upcoming route pick-ups, and track your laundry timeline &amp; order history.
+          </p>
         </div>
 
-        <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="page-title-actions">
           <button type="button" class="btn btn-primary fw-semibold px-4 py-2 d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#newPickupRequestModal" id="btnOpenNewPickup">
             <i class="fas fa-plus-circle"></i>
             <span>Request Clothes Pick-up</span>

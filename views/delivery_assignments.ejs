@@ -33,36 +33,30 @@
   <div class="content-body">
     <div class="container-fluid min-vh-100 pb-5">
 
-      <!-- Page Header Banner -->
-      <div class="settings-banner mb-3">
-        <div class="d-flex align-items-center gap-3">
-          <div class="settings-icon-badge badge-primary-glass flex-shrink-0">
-            <i class="fas <%= driverSelfMode ? 'fa-route' : 'fa-user-check' %> fs-4"></i>
-          </div>
-          <div>
-            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-              <h2 class="settings-card-title fs-4 mb-0">
-                <%= driverSelfMode ? 'My Assigned Pick-ups & Deliveries' : 'Assign Driver' %>
-              </h2>
-              <% if (driverSelfMode && selfDriver) { %>
-              <span class="badge bg-primary-subtle text-primary rounded-pill fs-12">
-                <i class="fas fa-id-card me-1"></i><%= selfDriver.full_name %>
-              </span>
-              <% } else { %>
-              <span class="badge <%= initActiveStats.unassigned > 0 ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success' %> rounded-pill fs-12" id="da_unassigned_badge">
-                <%= initActiveStats.unassigned %> Unassigned <%= isInitialPickup ? 'Pick-ups' : 'Deliveries' %>
-              </span>
-              <% } %>
-            </div>
-            <p class="settings-card-subtitle mb-0">
-              <%= driverSelfMode
-                ? 'View route pick-ups and deliveries assigned to you, schedules, balances, and Google Maps directions.'
-                : 'Assign or reassign pick-up and delivery orders to drivers manually, in bulk, or automatically by matching customer zip codes.' %>
-            </p>
-          </div>
+      <!-- Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
+            <i class="fas <%= driverSelfMode ? 'fa-route' : 'fa-user-check' %>"></i>
+            <span><%= driverSelfMode ? 'My Assigned Pick-ups & Deliveries' : 'Assign Driver' %></span>
+            <% if (driverSelfMode && selfDriver) { %>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill fs-12 fw-semibold">
+              <i class="fas fa-id-card me-1"></i><%= selfDriver.full_name %>
+            </span>
+            <% } else { %>
+            <span class="badge <%= initActiveStats.unassigned > 0 ? 'bg-warning-subtle text-warning border border-warning-subtle' : 'bg-success-subtle text-success border border-success-subtle' %> rounded-pill fs-12 fw-semibold" id="da_unassigned_badge">
+              <%= initActiveStats.unassigned %> Unassigned <%= isInitialPickup ? 'Pick-ups' : 'Deliveries' %>
+            </span>
+            <% } %>
+          </h3>
+          <p class="page-title-subtitle">
+            <%= driverSelfMode
+              ? 'View route pick-ups and deliveries assigned to you, schedules, balances, and Google Maps directions.'
+              : 'Assign or reassign pick-up and delivery orders to drivers manually, in bulk, or automatically by matching customer zip codes.' %>
+          </p>
         </div>
 
-        <div class="d-flex align-items-center flex-wrap gap-2">
+        <div class="page-title-actions">
           <% if (allowAssign) { %>
           <button type="button" class="btn btn-sm btn-primary fw-semibold px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm" data-bs-toggle="modal" data-bs-target="#autoMatchConfirmModal">
             <i class="fas fa-magic"></i>
@@ -288,16 +282,6 @@
             <div class="col-6 col-md-3 col-xl-2">
               <label for="da_end_date" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">To Date</label>
               <input type="date" class="form-control form-control-sm" id="da_end_date">
-            </div>
-
-            <div class="col-6 col-md-3 col-xl-1 ms-xl-auto">
-              <label for="da_page_length" class="form-label fs-11 fw-semibold text-uppercase text-muted mb-1">Rows</label>
-              <select class="form-select form-select-sm" id="da_page_length">
-                <option value="10">10</option>
-                <option value="25">25</option>
-                <option value="50">50</option>
-                <option value="100" selected>100</option>
-              </select>
             </div>
           </div>
 
@@ -892,7 +876,6 @@
       window.deliveryAssignmentsTable = window.initServerDataTable('#deliveryAssignmentsTable', {
         ajaxUrl: '/delivery-men/assign/data',
         searchInput: '#da_search',
-        pageLengthSelect: '#da_page_length',
         pageLength: 100,
         filterSelectors: filterSelectors,
         getFilters: function () {

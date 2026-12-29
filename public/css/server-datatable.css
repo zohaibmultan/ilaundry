@@ -550,43 +550,13 @@
     display: none; /* Replaced by unified top toolbar search */
 }
 
-.server-datatable-wrapper .dataTables_length {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    color: #7A7D7F;
-}
-
-.server-datatable-wrapper .dataTables_length select {
-    height: 34px;
-    font-size: 12.5px;
-    border-radius: 6px;
-    border: 1px solid #D5D9DD;
-    padding: 2px 28px 2px 10px;
-    background-color: #fff;
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2334446A' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
-    background-repeat: no-repeat !important;
-    background-position: right 8px center !important;
-    background-size: 14px 10px !important;
-    appearance: none !important;
-    -webkit-appearance: none !important;
-}
-
-[data-theme-version="dark"] .server-datatable-wrapper .dataTables_length select {
-    background-color: #12244A;
-    border-color: rgba(255, 255, 255, 0.12);
-    color: #D5D9DD;
-    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23A3A8B0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
-}
-
-/* Pagination & Info Bar */
+/* Pagination, Compact Page Size Dropdown & Info Footer Bar (Server & Client DataTables) */
 .server-dt-footer {
-    display: flex;
+    display: flex !important;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px 14px;
     margin-top: 1rem;
     padding-top: 0.75rem;
     border-top: 1px solid rgba(224, 226, 227, 0.8);
@@ -596,18 +566,125 @@
     border-top-color: rgba(255, 255, 255, 0.08);
 }
 
-.server-datatable-wrapper .dataTables_info {
-    font-size: 12.5px;
-    color: #7A7D7F;
+.server-dt-footer-left {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center !important;
+    gap: 10px;
+}
+
+.dataTables_wrapper .server-dt-footer .dataTables_length,
+.server-datatable-wrapper .server-dt-footer .dataTables_length {
+    display: inline-flex !important;
+    align-items: center !important;
+    float: none !important;
+    margin: 0 !important;
     padding: 0 !important;
+    font-size: 12px !important;
+    color: var(--g-muted, #7A7D7F) !important;
 }
 
+.dataTables_wrapper .server-dt-footer .dataTables_length label,
+.server-datatable-wrapper .server-dt-footer .dataTables_length label {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    line-height: 1 !important;
+    color: var(--g-muted, #7A7D7F) !important;
+    white-space: nowrap !important;
+}
+
+[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_length,
+[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_length label,
+[data-theme-version="dark"] .server-datatable-wrapper .server-dt-footer .dataTables_length,
+[data-theme-version="dark"] .server-datatable-wrapper .server-dt-footer .dataTables_length label {
+    color: #A3A8B0 !important;
+}
+
+/* Compact 28px Footer Page-Size Select (Overrides 38px global form select rule cleanly) */
+:is(body, [data-theme-version]) .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select,
+:is(body, [data-theme-version]) .dataTables_wrapper .server-dt-footer .dataTables_length select,
+.server-datatable-wrapper .server-dt-footer .dataTables_length select {
+    display: inline-block !important;
+    width: auto !important;
+    min-width: 58px !important;
+    max-width: 82px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
+    padding: 0 24px 0 9px !important;
+    margin: 0 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 26px !important;
+    border-radius: 6px !important;
+    background-color: var(--g-inset, rgba(255, 255, 255, 0.85)) !important;
+    border: 1px solid var(--g-divider, rgba(8, 32, 80, 0.14)) !important;
+    color: var(--g-heading, #082050) !important;
+    box-shadow: none !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%235F6163' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 7px center !important;
+    background-size: 11px 8px !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    cursor: pointer !important;
+    vertical-align: middle !important;
+}
+
+:is(body, [data-theme-version]) .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select:focus,
+:is(body, [data-theme-version]) .dataTables_wrapper .server-dt-footer .dataTables_length select:focus,
+.server-datatable-wrapper .server-dt-footer .dataTables_length select:focus {
+    border-color: var(--g-accent-text, #026002) !important;
+    box-shadow: 0 0 0 2px rgba(var(--g-primary-rgb, 2, 96, 2), 0.18) !important;
+    outline: none !important;
+}
+
+[data-theme-version="dark"] .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select,
+[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_length select,
+[data-theme-version="dark"] .server-datatable-wrapper .server-dt-footer .dataTables_length select {
+    background-color: rgba(18, 36, 74, 0.85) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #F4F7F5 !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23A3A8B0' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3e%3c/svg%3e") !important;
+}
+
+[data-theme-version="dark"] .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select:focus,
+[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_length select:focus,
+[data-theme-version="dark"] .server-datatable-wrapper .server-dt-footer .dataTables_length select:focus {
+    background-color: rgba(11, 23, 51, 0.95) !important;
+    border-color: var(--g-accent-text, #6FD36F) !important;
+    box-shadow: 0 0 0 2px rgba(var(--g-accent-rgb, 111, 211, 111), 0.22) !important;
+    color: #ffffff !important;
+}
+
+.dataTables_wrapper .server-dt-footer .dataTables_info,
+.server-datatable-wrapper .dataTables_info {
+    font-size: 12.5px !important;
+    color: #7A7D7F !important;
+    padding: 0 0 0 10px !important;
+    margin: 0 !important;
+    float: none !important;
+    border-left: 1px solid rgba(213, 217, 221, 0.85);
+    line-height: 1.35 !important;
+}
+
+[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_info,
 [data-theme-version="dark"] .server-datatable-wrapper .dataTables_info {
-    color: #A3A8B0;
+    color: #A3A8B0 !important;
+    border-left-color: rgba(255, 255, 255, 0.12);
 }
 
+.dataTables_wrapper .server-dt-footer .dataTables_paginate,
 .server-datatable-wrapper .dataTables_paginate {
     padding: 0 !important;
+    margin: 0 !important;
+    float: none !important;
 }
 
 .server-datatable-wrapper .dataTables_paginate .paginate_button {
@@ -715,13 +792,21 @@
         flex-direction: column !important;
         align-items: center !important;
         text-align: center !important;
-        gap: 10px !important;
+        gap: 8px !important;
         padding-top: 0.5rem !important;
     }
 
+    .server-dt-footer-left {
+        justify-content: center !important;
+        gap: 6px 10px !important;
+    }
+
+    .dataTables_wrapper .server-dt-footer .dataTables_info,
     .server-datatable-wrapper .dataTables_info {
         text-align: center !important;
         font-size: 11.5px !important;
+        border-left: none !important;
+        padding-left: 0 !important;
     }
 
     .server-datatable-wrapper .dataTables_paginate {

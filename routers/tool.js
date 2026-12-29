@@ -46,6 +46,24 @@ const {
 } = require("../middelwer/storeImpersonationHelper");
 const { logSecurityAuditEvent } = require("../middelwer/auditLogHelper");
 const { ensureStoreWhatsappColumn } = require("../middelwer/customerPortalHelper");
+
+let _sidebarLogoColumnEnsured = false;
+async function ensureMasterSidebarLogoColumn() {
+  if (_sidebarLogoColumnEnsured) return;
+  try {
+    const cols = await mySqlQury(
+      "SHOW COLUMNS FROM tbl_master_shop WHERE Field = 'sidebar_logo'"
+    );
+    if (!cols || cols.length === 0) {
+      await mySqlQury(
+        "ALTER TABLE tbl_master_shop ADD COLUMN sidebar_logo VARCHAR(255) NULL DEFAULT NULL AFTER app_logo"
+      );
+    }
+    _sidebarLogoColumnEnsured = true;
+  } catch (err) {
+    console.error("ensureMasterSidebarLogoColumn warning:", err.message || err);
+  }
+}
 const {
   CURATED_MENU_ICONS,
   buildDefaultMenuConfig,
@@ -1041,13 +1059,14 @@ router.get("/storelist/data", auth, async (req, res) => {
         0: "tbl_store.id",
         1: "tbl_store.name",
         2: "tbl_store.contact_last_name",
-        3: "tbl_store.id",
-        4: "tbl_store.status",
+        3: "tbl_store.status",
       },
       postProcess: async (rows) => {
         return rows.map((s) => ({
           id: s.id,
           name: s.name || "",
+          city: s.city || "",
+          state: s.state || "",
           status: parseInt(s.status) || 0,
           contact_first_name: s.contact_first_name || "",
           contact_last_name: s.contact_last_name || "",
@@ -2925,15 +2944,114 @@ router.get("/setting", auth, async (req, res) => {
 });
 
 router.post(
+  "/setting/upload-brand-image",
+  auth,
+  (req, res, next) => {
+    upload.single("image")(req, res, (err) => {
+      if (err) {
+        const msg =
+          err.code === "LIMIT_FILE_SIZE"
+            ? "Cropped image exceeds the 2MB upload limit."
+            : err.message || "Invalid image file format.";
+        return res.status(400).json({ success: false, message: msg });
+      }
+      return next();
+    });
+  },
+  async (req, res) => {
+    try {
+      if (process.env.DISABLE_DB_WRITE === "true") {
+        return res.status(403).json({
+          success: false,
+          message: "For demo purpose we disabled crud operations!!",
+        });
+      }
+
+      const { roll, loginas } = req.user || {};
+      if (Number(loginas) === 0) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not authorized for this action.",
+        });
+      }
+
+      const rolldetail = await DataFind(`
+        SELECT sr.*, r.roll_status, r.rollType
+        FROM tbl_staff_roll sr
+        JOIN tbl_roll r ON sr.main_roll_id = r.id
+        WHERE sr.id = ${Number(roll) || 0}
+      `);
+
+      if (!rolldetail || !rolldetail[0] || rolldetail[0].rollType !== "master") {
+        return res.status(403).json({
+          success: false,
+          message: "Only Super Admin can update global brand logos.",
+        });
+      }
+
+      const fieldKey = String(req.body.field || "").trim().toLowerCase();
+      const fieldMap = {
+        logo: { column: "app_logo", label: "Primary Logo" },
+        sidebar_logo: { column: "sidebar_logo", label: "Sidebar Logo" },
+        favicon: { column: "app_favicon", label: "Favicon" },
+      };
+
+      const targetMeta = fieldMap[fieldKey];
+      if (!targetMeta) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid logo field specified.",
+        });
+      }
+
+      if (!req.file || !req.file.filename) {
+        return res.status(400).json({
+          success: false,
+          message: "No cropped image received. Please select and crop an image first.",
+        });
+      }
+
+      if (fieldKey === "sidebar_logo") {
+        await ensureMasterSidebarLogoColumn();
+      }
+
+      const filename = String(req.file.filename).trim();
+      await mySqlQury(
+        `UPDATE tbl_master_shop SET ${targetMeta.column} = ?`,
+        [filename],
+      );
+
+      invalidateMultiLanguageCache();
+
+      return res.status(200).json({
+        success: true,
+        field: fieldKey,
+        filename,
+        imageUrl: `/uploads/${filename}`,
+        message: `${targetMeta.label} updated successfully!`,
+      });
+    } catch (error) {
+      console.error("Error in POST /tool/setting/upload-brand-image:", error);
+      return res.status(500).json({
+        success: false,
+        message: "An unexpected error occurred while uploading the brand image.",
+      });
+    }
+  },
+);
+
+router.post(
   "/setmasterdata",
   auth,
   upload.fields([
-    { name: "logo", axCount: 1 },
-    { name: "favicon", axCount: 1 },
+    { name: "logo", maxCount: 1 },
+    { name: "sidebar_logo", maxCount: 1 },
+    { name: "favicon", maxCount: 1 },
   ]),
   async (req, res) => {
     try {
       await ensureStoreWhatsappColumn();
+      await ensureMasterSidebarLogoColumn();
       if (process.env.DISABLE_DB_WRITE === "true") {
         req.flash("error", "For demo purpose we disabled crud operations!!");
         return res.redirect(req.get("Referrer") || "/");
@@ -3044,16 +3162,13 @@ router.post(
             : 0;
         let ocrServerUrl = (ocr_server_url || "http://127.0.0.1:5000/api/scan").trim().replace(/'/g, "\\'");
 
-        if (req.files.favicon) {
+        if (req.files && req.files.favicon && req.files.favicon[0]) {
           console.log("favicon", req.files.favicon);
 
-          // await DataFind(
-          //   `UPDATE tbl_master_shop SET app_favicon='${req.files.favicon[0].filename}'`
-          // );
-
+          const safeFavicon = String(req.files.favicon[0].filename || "").replace(/'/g, "\\'");
           const faviconUpdate = await DataUpdate(
             "tbl_master_shop",
-            `app_favicon='${req.files.favicon[0].filename}'`,
+            `app_favicon='${safeFavicon}'`,
             `1=1`,
             req.hostname,
             req.protocol,
@@ -3068,22 +3183,56 @@ router.post(
           }
         }
 
-        if (req.files.logo) {
-          console.log("favicon", req.files.logo);
+        if (req.files && req.files.logo && req.files.logo[0]) {
+          console.log("logo", req.files.logo);
 
-          // await DataFind(
-          //   `UPDATE tbl_master_shop SET app_logo='${req.files.logo[0].filename}'`
-          // );
-
+          const safeLogo = String(req.files.logo[0].filename || "").replace(/'/g, "\\'");
           const logoUpdate = await DataUpdate(
             "tbl_master_shop",
-            `app_logo='${req.files.logo[0].filename}'`,
+            `app_logo='${safeLogo}'`,
             `1=1`,
             req.hostname,
             req.protocol,
           );
 
           if (logoUpdate === -1) {
+            req.flash(
+              "error",
+              "Action failed, please check input and try again",
+            );
+            return res.redirect("back");
+          }
+        }
+
+        if (req.files && req.files.sidebar_logo && req.files.sidebar_logo[0]) {
+          console.log("sidebar_logo", req.files.sidebar_logo);
+
+          const safeSidebarLogo = String(req.files.sidebar_logo[0].filename || "").replace(/'/g, "\\'");
+          const sidebarLogoUpdate = await DataUpdate(
+            "tbl_master_shop",
+            `sidebar_logo='${safeSidebarLogo}'`,
+            `1=1`,
+            req.hostname,
+            req.protocol,
+          );
+
+          if (sidebarLogoUpdate === -1) {
+            req.flash(
+              "error",
+              "Action failed, please check input and try again",
+            );
+            return res.redirect("back");
+          }
+        } else if (String(req.body.remove_sidebar_logo || "") === "1") {
+          const clearSidebarLogo = await DataUpdate(
+            "tbl_master_shop",
+            `sidebar_logo=NULL`,
+            `1=1`,
+            req.hostname,
+            req.protocol,
+          );
+
+          if (clearSidebarLogo === -1) {
             req.flash(
               "error",
               "Action failed, please check input and try again",
@@ -3980,47 +4129,64 @@ router.post("/rollstatus/:id", auth, async (req, res) => {
 });
 
 router.post("/storestatus/:id", auth, async (req, res) => {
-  if (process.env.DISABLE_DB_WRITE === "true") {
-    req.flash("error", "For demo purpose we disabled crud operations!!");
-    return res.redirect(req.get("Referrer") || "/");
-  }
-  console.log("req.body", req.body.status);
-  console.log("req.params.id", req.params.id);
+  try {
+    if (process.env.DISABLE_DB_WRITE === "true") {
+      return res.status(403).json({
+        success: false,
+        message: "For demo purpose we disabled crud operations!!",
+      });
+    }
 
-  let status = req.body.status == "active" ? "1" : "0";
+    const storeId = parseInt(req.params.id, 10);
+    if (!storeId || storeId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid store ID." });
+    }
 
-  // await DataFind(
-  //   `UPDATE tbl_admin SET approved='${status}' WHERE store_ID = '${req.params.id}'`
-  // );
+    const raw = req.body.status;
+    const status =
+      raw === "active" || raw === "1" || raw === 1 || raw === true ? "1" : "0";
 
-  // await DataFind(
-  //   `UPDATE tbl_store SET status='${status}' WHERE id='${req.params.id}'`
-  // );
+    const updateAdmin = await DataUpdate(
+      "tbl_admin",
+      `approved='${status}'`,
+      `store_ID='${storeId}'`,
+      req.hostname,
+      req.protocol,
+    );
 
-  const updateAdmin = await DataUpdate(
-    "tbl_admin",
-    `approved='${status}'`,
-    `store_ID='${req.params.id}'`,
-    req.hostname,
-    req.protocol,
-  );
+    if (updateAdmin === -1) {
+      return res.status(400).json({
+        success: false,
+        message: "Action failed while updating store admin status.",
+      });
+    }
 
-  if (updateAdmin === -1) {
-    req.flash("error", "Action failed, please check input and try again");
-    return res.redirect("back");
-  }
+    const updateStore = await DataUpdate(
+      "tbl_store",
+      `status='${status}'`,
+      `id='${storeId}'`,
+      req.hostname,
+      req.protocol,
+    );
 
-  const updateStore = await DataUpdate(
-    "tbl_store",
-    `status='${status}'`,
-    `id='${req.params.id}'`,
-    req.hostname,
-    req.protocol,
-  );
+    if (updateStore === -1) {
+      return res.status(400).json({
+        success: false,
+        message: "Action failed while updating store status.",
+      });
+    }
 
-  if (updateStore === -1) {
-    req.flash("error", "Action failed, please check input and try again");
-    return res.redirect("back");
+    return res.status(200).json({
+      success: true,
+      status,
+      message: `Store status updated to ${status === "1" ? "Active" : "Deactive"}.`,
+    });
+  } catch (error) {
+    console.error("Error updating store status:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update store status.",
+    });
   }
 });
 

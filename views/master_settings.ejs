@@ -3,6 +3,7 @@
 
 <head>
     <%- include('templet/meta')-%>
+    <link rel="stylesheet" href="/vendor/cropperjs/cropper.min.css">
 </head>
 
 <body>
@@ -28,18 +29,16 @@
     <div class="content-body">
         <div class="container-fluid min-vh-100 pb-5 mb-5">
 
-            <!-- Clean Page Header Banner -->
-            <div class="settings-banner mb-4">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="settings-icon-badge badge-primary-glass">
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
                         <i class="fas fa-sliders-h"></i>
-                    </div>
-                    <div>
-                        <h4 class="settings-card-title mb-1">Master Settings</h4>
-                        <p class="settings-card-subtitle mb-0">
-                            Global platform branding, currency, branch rules, and default WebPOS preferences.
-                        </p>
-                    </div>
+                        <span>Master Settings</span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Global platform branding, currency, branch rules, and default WebPOS preferences.
+                    </p>
                 </div>
             </div>
 
@@ -119,7 +118,7 @@
                                     <a href="/tool/default-services" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3">
                                         <span class="d-flex align-items-center gap-2">
                                             <i class="fas fa-tshirt fa-fw text-primary"></i>
-                                            <span class="fw-medium">Default Service Items</span>
+                                            <span class="fw-medium">Service Items</span>
                                         </span>
                                         <i class="fas fa-chevron-right fs-11 opacity-50"></i>
                                     </a>
@@ -140,7 +139,7 @@
                                     <a href="/tool/roll" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between py-3 px-3">
                                         <span class="d-flex align-items-center gap-2">
                                             <i class="fas fa-user-shield fa-fw text-success"></i>
-                                            <span class="fw-medium">Default Roles</span>
+                                            <span class="fw-medium">User Roles</span>
                                         </span>
                                         <i class="fas fa-chevron-right fs-11 opacity-50"></i>
                                     </a>
@@ -163,7 +162,7 @@
                                     </div>
                                     <div>
                                         <h5 class="settings-card-title">Brand &amp; Visual Identity</h5>
-                                        <p class="settings-card-subtitle">Shown on the login screen, browser tab, sidebar footer, and system emails.</p>
+                                        <p class="settings-card-subtitle">Shown on the login screen, navigation sidebar, browser tab, and system emails.</p>
                                     </div>
                                 </div>
                             </div>
@@ -194,27 +193,32 @@
                                 </div>
 
                                 <!-- Logo Upload Card -->
+                                <%
+                                    const primaryLogoInitialUrl = ms.app_logo ? ('/uploads/' + ms.app_logo) : '/images/green-process-logo.png';
+                                    const faviconInitialUrl = ms.app_favicon ? ('/uploads/' + ms.app_favicon) : '/images/green-process-favicon.png';
+                                %>
                                 <div class="col-12 col-sm-6">
                                     <div class="preview-upload-box h-100 d-flex flex-column justify-content-between">
                                         <div>
                                             <div class="d-flex justify-content-between align-items-center mb-2">
                                                 <span class="fw-semibold fs-13"><%= language.Logo || 'Primary Logo' %></span>
-                                                <span class="badge bg-light-subtle text-muted border fs-10">PNG / SVG</span>
+                                                <span class="badge bg-light-subtle text-muted border fs-10">PNG / JPG / WebP</span>
                                             </div>
                                             <div class="preview mb-3 d-flex align-items-center justify-content-center" style="height: 82px;">
                                                 <img id="file-preview"
-                                                    src="<%= ms.app_logo ? ('/uploads/' + ms.app_logo) : '/images/green-process-logo.png' %>"
+                                                    src="<%= primaryLogoInitialUrl %>"
+                                                    data-initial-src="<%= primaryLogoInitialUrl %>"
                                                     onerror="this.onerror=null;this.src='/images/green-process-logo.png';"
                                                     style="max-height: 74px; max-width: 100%; object-fit: contain;"
                                                     alt="Application Logo">
                                             </div>
                                         </div>
                                         <div>
-                                            <input class="d-none" type="file" id="logo" name="logo" accept="image/*" onchange="showPreview(event);">
+                                            <input class="d-none" type="file" id="logo" name="logo" accept="image/png,image/jpeg,image/webp">
                                             <label class="btn btn-outline-primary btn-sm w-100 mb-1 fw-semibold" for="logo">
-                                                <i class="fas fa-upload me-1"></i> Change Logo
+                                                <i class="fas fa-crop-alt me-1"></i> Change Logo
                                             </label>
-                                            <small class="text-muted d-block text-center fs-11">Recommended: transparent PNG, ~300 &times; 90 px</small>
+                                            <small class="text-muted d-block text-center fs-11">Opens crop tool &middot; uploads immediately on confirm.</small>
                                         </div>
                                     </div>
                                 </div>
@@ -229,18 +233,74 @@
                                             </div>
                                             <div class="preview mb-3 d-flex align-items-center justify-content-center" style="height: 82px;">
                                                 <img id="file-favicon"
-                                                    src="<%= ms.app_favicon ? ('/uploads/' + ms.app_favicon) : '/images/green-process-favicon.png' %>"
+                                                    src="<%= faviconInitialUrl %>"
+                                                    data-initial-src="<%= faviconInitialUrl %>"
                                                     onerror="this.onerror=null;this.src='/images/green-process-favicon.png';"
                                                     style="max-height: 52px; max-width: 52px; object-fit: contain;"
                                                     alt="Browser Favicon">
                                             </div>
                                         </div>
                                         <div>
-                                            <input class="d-none" type="file" id="favicon" name="favicon" accept="image/*" onchange="showfavicon(event);">
+                                            <input class="d-none" type="file" id="favicon" name="favicon" accept="image/png,image/jpeg,image/webp">
                                             <label class="btn btn-outline-primary btn-sm w-100 mb-1 fw-semibold" for="favicon">
-                                                <i class="fas fa-upload me-1"></i> Change Favicon
+                                                <i class="fas fa-crop-alt me-1"></i> Change Favicon
                                             </label>
-                                            <small class="text-muted d-block text-center fs-11">Recommended: square PNG, 64 &times; 64 px</small>
+                                            <small class="text-muted d-block text-center fs-11">Opens 1:1 square crop tool &middot; uploads on confirm.</small>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Rectangular Sidebar Logo Upload Card (Sidebar Only) -->
+                                <%
+                                    const hasCustomSidebarLogo = Boolean(ms.sidebar_logo && String(ms.sidebar_logo).trim() !== '');
+                                    const primaryLogoFallbackUrl = primaryLogoInitialUrl;
+                                    const sidebarLogoInitialUrl = hasCustomSidebarLogo ? ('/uploads/' + ms.sidebar_logo) : primaryLogoFallbackUrl;
+                                %>
+                                <div class="col-12">
+                                    <div class="preview-upload-box text-start">
+                                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="fw-semibold fs-13">Sidebar Logo</span>
+                                                <span class="badge bg-primary-subtle text-primary border fs-10">Sidebar Only</span>
+                                            </div>
+                                            <span class="badge bg-light-subtle text-muted border fs-10">Rectangular &middot; PNG / JPG / WebP</span>
+                                        </div>
+                                        <div class="row g-3 align-items-center">
+                                            <div class="col-12 col-md-7">
+                                                <div class="sidebar-logo-preview-stage mx-auto mx-md-0">
+                                                    <img id="file-sidebar-logo"
+                                                        src="<%= sidebarLogoInitialUrl %>"
+                                                        data-initial-src="<%= sidebarLogoInitialUrl %>"
+                                                        data-fallback-src="<%= primaryLogoFallbackUrl %>"
+                                                        data-has-custom="<%= hasCustomSidebarLogo ? '1' : '0' %>"
+                                                        onerror="this.onerror=null;this.src='/images/green-process-logo.png';"
+                                                        class="sidebar-logo-preview-img"
+                                                        alt="Sidebar Rectangular Logo">
+                                                </div>
+                                                <small class="text-muted d-block mt-2 fs-11 text-center text-md-start" id="sidebarLogoStatusNote">
+                                                    <% if (hasCustomSidebarLogo) { %>
+                                                        <i class="fas fa-check-circle text-success me-1"></i> Custom rectangular sidebar logo active.
+                                                    <% } else { %>
+                                                        <i class="fas fa-info-circle me-1"></i> Using Primary Logo until a rectangular sidebar logo is uploaded.
+                                                    <% } %>
+                                                </small>
+                                            </div>
+                                            <div class="col-12 col-md-5">
+                                                <input type="hidden" id="remove_sidebar_logo" name="remove_sidebar_logo" value="0">
+                                                <input class="d-none" type="file" id="sidebar_logo" name="sidebar_logo" accept="image/png,image/jpeg,image/webp">
+                                                <div class="d-flex flex-column gap-2">
+                                                    <label class="btn btn-outline-primary btn-sm w-100 mb-0 fw-semibold" for="sidebar_logo" id="sidebarLogoUploadLabel">
+                                                        <i class="fas fa-crop-alt me-1"></i> <%= hasCustomSidebarLogo ? 'Change Sidebar Logo' : 'Upload Sidebar Logo' %>
+                                                    </label>
+                                                    <button type="button" id="btnRemoveSidebarLogo"
+                                                        class="btn btn-outline-danger btn-sm w-100 fw-semibold <%= hasCustomSidebarLogo ? '' : 'd-none' %>">
+                                                        <i class="fas fa-trash-alt me-1"></i> Remove Sidebar Logo
+                                                    </button>
+                                                </div>
+                                                <small class="text-muted d-block mt-2 fs-11 text-center text-md-start">
+                                                    Opens rectangular crop tool (4:1 / 3:1 / 2:1) &middot; uploads immediately on confirm. Placed in sidebar only.
+                                                </small>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -624,6 +684,101 @@
         </div>
     </div>
 
+    <!-- Modal: Brand Image Cropper (Logo, Favicon, Rectangular Sidebar Logo) -->
+    <div class="modal fade" id="brandImageCropModal" tabindex="-1" aria-labelledby="brandImageCropModalLabel" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-3">
+                <div class="modal-header border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
+                    <div>
+                        <h5 class="modal-title fw-bold d-flex align-items-center mb-0" id="brandImageCropModalLabel">
+                            <i class="fas fa-crop-alt text-primary me-2"></i>
+                            <span id="brandCropModalTitle">Crop Brand Logo</span>
+                        </h5>
+                        <small class="text-muted" id="brandCropModalSubtitle">Adjust your logo frame and click Confirm &amp; Upload to apply immediately.</small>
+                    </div>
+                    <button type="button" class="btn-close" id="btnCloseBrandCropX" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="brandCropErrorAlert" class="alert alert-danger py-2 px-3 small fw-semibold d-none mb-3" role="alert">
+                        <i class="fas fa-exclamation-triangle me-1"></i>
+                        <span id="brandCropErrorText"></span>
+                    </div>
+                    <div class="row g-4 align-items-center">
+                        <!-- Left: Interactive Cropper Stage & Transform Controls -->
+                        <div class="col-12 col-lg-8">
+                            <div class="cropper-stage-wrap mb-3">
+                                <img id="brandCropperTarget" src="" alt="Crop Brand Logo">
+                            </div>
+                            <div class="d-flex align-items-center justify-content-center flex-wrap gap-1 mb-2">
+                                <div class="btn-group me-1" role="group" aria-label="Zoom controls">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="brandCropZoomIn" title="Zoom In">
+                                        <i class="fas fa-search-plus"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="brandCropZoomOut" title="Zoom Out">
+                                        <i class="fas fa-search-minus"></i>
+                                    </button>
+                                </div>
+                                <div class="btn-group me-1" role="group" aria-label="Rotate controls">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="brandCropRotateLeft" title="Rotate Left 90&deg;">
+                                        <i class="fas fa-undo"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="brandCropRotateRight" title="Rotate Right 90&deg;">
+                                        <i class="fas fa-redo"></i>
+                                    </button>
+                                </div>
+                                <div class="btn-group me-1" role="group" aria-label="Flip controls">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="brandCropFlipH" title="Flip Horizontal">
+                                        <i class="fas fa-arrows-alt-h"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="brandCropFlipV" title="Flip Vertical">
+                                        <i class="fas fa-arrows-alt-v"></i>
+                                    </button>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="brandCropReset" title="Reset Framing">
+                                    <i class="fas fa-sync-alt me-1"></i> Reset
+                                </button>
+                            </div>
+
+                            <!-- Contextual Aspect Ratio Selector (Shown for Primary Logo / Rectangular Sidebar Logo) -->
+                            <div id="brandCropRatioBar" class="d-none d-flex align-items-center justify-content-center flex-wrap gap-2 pt-2 border-top">
+                                <small class="text-muted fw-semibold">Aspect Ratio:</small>
+                                <div class="btn-group btn-group-sm" role="group" id="brandCropRatioButtons" aria-label="Aspect ratio presets"></div>
+                            </div>
+                        </div>
+
+                        <!-- Right: Live Cropped Preview & Specs -->
+                        <div class="col-12 col-lg-4">
+                            <div class="cropper-preview-card p-3 text-center d-flex flex-column align-items-center justify-content-center h-100">
+                                <h6 class="fw-bold mb-2 d-flex align-items-center">
+                                    <i class="fas fa-eye text-primary me-2"></i>
+                                    <span id="brandCropPreviewHeading">Live Preview</span>
+                                </h6>
+                                <div class="brand-crop-preview-box brand-cropper-live-preview mb-3" id="brandCropLivePreviewBox"></div>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 mb-2 fw-semibold" id="brandCropSpecBadge">
+                                    1:1 Square &middot; 512 &times; 512 px
+                                </span>
+                                <small class="text-muted lh-sm" id="brandCropHelperHint">
+                                    Move or resize the crop box. Confirming uploads and updates the logo immediately.
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4 d-flex align-items-center justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center" id="btnCancelBrandCrop" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-2"></i>
+                        <%= language.Cancel || 'Cancel' %>
+                    </button>
+                    <button type="button" class="btn btn-primary d-inline-flex align-items-center fw-semibold shadow-sm" id="btnConfirmBrandCrop">
+                        <span class="spinner-border spinner-border-sm me-2 d-none" id="brandCropSpinner" role="status" aria-hidden="true"></span>
+                        <i class="fas fa-cloud-upload-alt me-2" id="brandCropIcon"></i>
+                        <span id="brandCropBtnText">Confirm &amp; Upload</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Footer -->
     <%- include('templet/footer')-%>
     </div>
@@ -631,6 +786,7 @@
 
     <!-- Scripts -->
     <%- include('templet/script')-%>
+    <script src="/vendor/cropperjs/cropper.min.js"></script>
 
     <script>
         (function () {
@@ -669,6 +825,516 @@
                 });
             });
 
+            // 3. Brand Logos Cropper Modal (Logo, Favicon, Rectangular Sidebar Logo) & Instant Upload
+            const logoInput = document.getElementById('logo');
+            const logoPreview = document.getElementById('file-preview');
+            const faviconInput = document.getElementById('favicon');
+            const faviconPreview = document.getElementById('file-favicon');
+            const sidebarLogoInput = document.getElementById('sidebar_logo');
+            const sidebarLogoPreview = document.getElementById('file-sidebar-logo');
+            const sidebarLogoUploadLabel = document.getElementById('sidebarLogoUploadLabel');
+            const removeSidebarLogoInput = document.getElementById('remove_sidebar_logo');
+            const btnRemoveSidebarLogo = document.getElementById('btnRemoveSidebarLogo');
+            const sidebarLogoStatusNote = document.getElementById('sidebarLogoStatusNote');
+
+            const cropModalEl = document.getElementById('brandImageCropModal');
+            const cropTargetImg = document.getElementById('brandCropperTarget');
+            const cropTitleEl = document.getElementById('brandCropModalTitle');
+            const cropSubtitleEl = document.getElementById('brandCropModalSubtitle');
+            const cropPreviewHeadingEl = document.getElementById('brandCropPreviewHeading');
+            const cropLivePreviewBox = document.getElementById('brandCropLivePreviewBox');
+            const cropSpecBadgeEl = document.getElementById('brandCropSpecBadge');
+            const cropHelperHintEl = document.getElementById('brandCropHelperHint');
+            const cropRatioBar = document.getElementById('brandCropRatioBar');
+            const cropRatioButtons = document.getElementById('brandCropRatioButtons');
+            const btnConfirmBrandCrop = document.getElementById('btnConfirmBrandCrop');
+            const btnCancelBrandCrop = document.getElementById('btnCancelBrandCrop');
+            const btnCloseBrandCropX = document.getElementById('btnCloseBrandCropX');
+            const brandCropSpinner = document.getElementById('brandCropSpinner');
+            const brandCropIcon = document.getElementById('brandCropIcon');
+            const brandCropBtnText = document.getElementById('brandCropBtnText');
+            const brandCropErrorAlert = document.getElementById('brandCropErrorAlert');
+            const brandCropErrorText = document.getElementById('brandCropErrorText');
+
+            const BRAND_CROP_CONFIGS = {
+                logo: {
+                    title: 'Crop Primary Logo',
+                    subtitle: 'Frame your primary brand logo cleanly, then confirm to upload immediately.',
+                    previewHeading: 'Logo Preview',
+                    helperHint: 'Used on login screen, system emails, receipts, and collapsed sidebar icon.',
+                    forcePng: false,
+                    presets: [
+                        { key: '1:1', label: '1:1 Square', ratio: 1, outW: 512, outH: 512, prevW: 140, prevH: 140, badge: '1:1 Square · 512 × 512 px' },
+                        { key: 'free', label: 'Free', ratio: NaN, outW: 600, outH: 600, prevW: 160, prevH: 110, badge: 'Custom Crop · Up to 600 px' }
+                    ]
+                },
+                favicon: {
+                    title: 'Crop Browser Favicon',
+                    subtitle: 'Crop a crisp 1:1 square icon for browser tabs and bookmarks.',
+                    previewHeading: 'Square Icon Preview',
+                    helperHint: 'Only a 1:1 square crop is allowed so your favicon renders crisply in browser tabs.',
+                    forcePng: true,
+                    presets: [
+                        { key: '1:1', label: '1:1 Square', ratio: 1, outW: 128, outH: 128, prevW: 96, prevH: 96, badge: '1:1 Square · 128 × 128 px' }
+                    ]
+                },
+                sidebar_logo: {
+                    title: 'Crop Rectangular Sidebar Logo',
+                    subtitle: 'Select a rectangular crop for the navigation sidebar header, then confirm to upload.',
+                    previewHeading: 'Sidebar Preview',
+                    helperHint: 'Displayed in the expanded sidebar header only. Collapses cleanly to your primary icon.',
+                    forcePng: false,
+                    presets: [
+                        { key: '4:1', label: '4:1 Wide', ratio: 4, outW: 480, outH: 120, prevW: 200, prevH: 50, badge: '4:1 Rectangular · 480 × 120 px' },
+                        { key: '3:1', label: '3:1 Medium', ratio: 3, outW: 480, outH: 160, prevW: 192, prevH: 64, badge: '3:1 Rectangular · 480 × 160 px' },
+                        { key: '2:1', label: '2:1 Compact', ratio: 2, outW: 480, outH: 240, prevW: 176, prevH: 88, badge: '2:1 Rectangular · 480 × 240 px' }
+                    ]
+                }
+            };
+
+            let brandCropper = null;
+            let activeBrandField = null;
+            let activeBrandInput = null;
+            let activePreset = null;
+            let brandObjectUrl = null;
+            let brandFileName = 'brand-logo.png';
+            let brandMimeType = 'image/png';
+            let brandScaleX = 1;
+            let brandScaleY = 1;
+            let isUploadingBrandCrop = false;
+
+            function showBrandCropError(msg) {
+                if (brandCropErrorText) brandCropErrorText.textContent = msg;
+                if (brandCropErrorAlert) brandCropErrorAlert.classList.remove('d-none');
+            }
+
+            function clearBrandCropError() {
+                if (brandCropErrorText) brandCropErrorText.textContent = '';
+                if (brandCropErrorAlert) brandCropErrorAlert.classList.add('d-none');
+            }
+
+            function setBrandUploadingState(uploading) {
+                isUploadingBrandCrop = uploading;
+                if (btnConfirmBrandCrop) btnConfirmBrandCrop.disabled = uploading;
+                if (btnCancelBrandCrop) btnCancelBrandCrop.disabled = uploading;
+                if (btnCloseBrandCropX) btnCloseBrandCropX.disabled = uploading;
+                if (brandCropSpinner) brandCropSpinner.classList.toggle('d-none', !uploading);
+                if (brandCropIcon) brandCropIcon.classList.toggle('d-none', uploading);
+                if (brandCropBtnText) brandCropBtnText.textContent = uploading ? 'Uploading...' : 'Confirm & Upload';
+            }
+
+            function applyPresetUi(preset) {
+                activePreset = preset;
+                if (cropLivePreviewBox) {
+                    cropLivePreviewBox.style.width = preset.prevW + 'px';
+                    cropLivePreviewBox.style.height = preset.prevH + 'px';
+                }
+                if (cropSpecBadgeEl) {
+                    cropSpecBadgeEl.textContent = preset.badge;
+                }
+                if (cropRatioButtons) {
+                    cropRatioButtons.querySelectorAll('button').forEach(function (btn) {
+                        const isMatch = btn.getAttribute('data-preset-key') === preset.key;
+                        btn.classList.toggle('btn-primary', isMatch);
+                        btn.classList.toggle('btn-outline-secondary', !isMatch);
+                    });
+                }
+                if (brandCropper) {
+                    brandCropper.setAspectRatio(preset.ratio);
+                }
+            }
+
+            function openBrandCropperForField(fieldKey, inputEl) {
+                const file = inputEl && inputEl.files && inputEl.files[0];
+                if (!file) return;
+
+                const allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+                if (allowedMimes.indexOf(String(file.type || '').toLowerCase()) === -1) {
+                    if (typeof toastr !== 'undefined') toastr.error('Only PNG, JPG, JPEG, and WebP images are supported.');
+                    else alert('Only PNG, JPG, JPEG, and WebP images are supported.');
+                    inputEl.value = '';
+                    return;
+                }
+
+                if (file.size > 15 * 1024 * 1024) {
+                    if (typeof toastr !== 'undefined') toastr.error('Please select an image smaller than 15MB.');
+                    else alert('Please select an image smaller than 15MB.');
+                    inputEl.value = '';
+                    return;
+                }
+
+                const cfg = BRAND_CROP_CONFIGS[fieldKey];
+                if (!cfg || !cropModalEl || !cropTargetImg) return;
+
+                if (brandObjectUrl) {
+                    try { URL.revokeObjectURL(brandObjectUrl); } catch (err) {}
+                    brandObjectUrl = null;
+                }
+
+                activeBrandField = fieldKey;
+                activeBrandInput = inputEl;
+                brandObjectUrl = URL.createObjectURL(file);
+                brandFileName = file.name || (fieldKey + '.png');
+                brandMimeType = file.type || 'image/png';
+
+                if (cropTitleEl) cropTitleEl.textContent = cfg.title;
+                if (cropSubtitleEl) cropSubtitleEl.textContent = cfg.subtitle;
+                if (cropPreviewHeadingEl) cropPreviewHeadingEl.textContent = cfg.previewHeading;
+                if (cropHelperHintEl) cropHelperHintEl.textContent = cfg.helperHint;
+
+                if (cropRatioBar && cropRatioButtons) {
+                    cropRatioButtons.innerHTML = '';
+                    if (cfg.presets.length > 1) {
+                        cropRatioBar.classList.remove('d-none');
+                        cfg.presets.forEach(function (preset) {
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'btn btn-outline-secondary fw-semibold';
+                            btn.setAttribute('data-preset-key', preset.key);
+                            btn.textContent = preset.label;
+                            btn.addEventListener('click', function () {
+                                applyPresetUi(preset);
+                            });
+                            cropRatioButtons.appendChild(btn);
+                        });
+                    } else {
+                        cropRatioBar.classList.add('d-none');
+                    }
+                }
+
+                applyPresetUi(cfg.presets[0]);
+                clearBrandCropError();
+                setBrandUploadingState(false);
+                cropTargetImg.src = brandObjectUrl;
+
+                const bsModal = bootstrap.Modal.getOrCreateInstance(cropModalEl);
+                bsModal.show();
+            }
+
+            function updateLivePageBranding(fieldKey, freshUrl) {
+                if (fieldKey === 'logo') {
+                    if (logoPreview) {
+                        logoPreview.src = freshUrl;
+                        logoPreview.setAttribute('data-initial-src', freshUrl);
+                    }
+                    document.querySelectorAll('.sidebar-master-logo, .nav-header .brand-logo .sidebar-logo-collapsed').forEach(function (img) {
+                        img.src = freshUrl;
+                    });
+                    if (sidebarLogoPreview) {
+                        sidebarLogoPreview.setAttribute('data-fallback-src', freshUrl);
+                        if (sidebarLogoPreview.getAttribute('data-has-custom') !== '1') {
+                            sidebarLogoPreview.src = freshUrl;
+                            sidebarLogoPreview.setAttribute('data-initial-src', freshUrl);
+                            document.querySelectorAll('.nav-header .brand-logo .sidebar-default-logo').forEach(function (img) {
+                                img.src = freshUrl;
+                            });
+                        }
+                    }
+                } else if (fieldKey === 'favicon') {
+                    if (faviconPreview) {
+                        faviconPreview.src = freshUrl;
+                        faviconPreview.setAttribute('data-initial-src', freshUrl);
+                    }
+                    const favLink = document.querySelector('link[rel="icon"]');
+                    if (favLink) favLink.href = freshUrl;
+                } else if (fieldKey === 'sidebar_logo') {
+                    if (sidebarLogoPreview) {
+                        sidebarLogoPreview.src = freshUrl;
+                        sidebarLogoPreview.setAttribute('data-initial-src', freshUrl);
+                        sidebarLogoPreview.setAttribute('data-has-custom', '1');
+                    }
+                    if (removeSidebarLogoInput) removeSidebarLogoInput.value = '0';
+                    if (btnRemoveSidebarLogo) btnRemoveSidebarLogo.classList.remove('d-none');
+                    if (sidebarLogoUploadLabel) {
+                        sidebarLogoUploadLabel.innerHTML = '<i class="fas fa-crop-alt me-1"></i> Change Sidebar Logo';
+                    }
+                    if (sidebarLogoStatusNote) {
+                        sidebarLogoStatusNote.innerHTML = '<i class="fas fa-check-circle text-success me-1"></i> Custom rectangular sidebar logo active.';
+                    }
+                    // Immediately update the live navigation sidebar header logo
+                    const navBrandLink = document.querySelector('.nav-header .brand-logo');
+                    if (navBrandLink) {
+                        const existingRect = navBrandLink.querySelector('.sidebar-rect-logo');
+                        if (existingRect) {
+                            existingRect.src = freshUrl;
+                        } else {
+                            navBrandLink.classList.add('has-sidebar-rect-logo');
+                            const compactSrc = (logoPreview && logoPreview.src) ? logoPreview.src : '/images/green-process-logo.png';
+                            navBrandLink.innerHTML = '';
+                            const rectImg = document.createElement('img');
+                            rectImg.src = freshUrl;
+                            rectImg.alt = 'Sidebar Logo';
+                            rectImg.className = 'sidebar-rect-logo sidebar-logo-expanded';
+                            const compactImg = document.createElement('img');
+                            compactImg.src = compactSrc;
+                            compactImg.alt = 'Compact Logo';
+                            compactImg.className = 'sidebar-logo-collapsed';
+                            navBrandLink.appendChild(rectImg);
+                            navBrandLink.appendChild(compactImg);
+                        }
+                    }
+                }
+            }
+
+            if (logoInput) {
+                logoInput.addEventListener('change', function () {
+                    openBrandCropperForField('logo', logoInput);
+                });
+            }
+            if (faviconInput) {
+                faviconInput.addEventListener('change', function () {
+                    openBrandCropperForField('favicon', faviconInput);
+                });
+            }
+            if (sidebarLogoInput) {
+                sidebarLogoInput.addEventListener('change', function () {
+                    openBrandCropperForField('sidebar_logo', sidebarLogoInput);
+                });
+            }
+
+            if (cropModalEl && cropTargetImg && btnConfirmBrandCrop) {
+                cropModalEl.addEventListener('shown.bs.modal', function () {
+                    if (brandCropper) {
+                        brandCropper.destroy();
+                        brandCropper = null;
+                    }
+                    brandScaleX = 1;
+                    brandScaleY = 1;
+
+                    if (typeof Cropper === 'undefined') {
+                        showBrandCropError('Image crop tool failed to load. Please refresh and try again.');
+                        return;
+                    }
+
+                    brandCropper = new Cropper(cropTargetImg, {
+                        aspectRatio: activePreset ? activePreset.ratio : 1,
+                        viewMode: 1,
+                        dragMode: 'move',
+                        autoCropArea: 0.9,
+                        responsive: true,
+                        restore: false,
+                        guides: true,
+                        center: true,
+                        highlight: false,
+                        cropBoxMovable: true,
+                        cropBoxResizable: true,
+                        toggleDragModeOnDblclick: false,
+                        preview: '.brand-cropper-live-preview',
+                        checkOrientation: true
+                    });
+                });
+
+                cropModalEl.addEventListener('hide.bs.modal', function (ev) {
+                    if (isUploadingBrandCrop) ev.preventDefault();
+                });
+
+                cropModalEl.addEventListener('hidden.bs.modal', function () {
+                    if (brandCropper) {
+                        brandCropper.destroy();
+                        brandCropper = null;
+                    }
+                    if (brandObjectUrl) {
+                        try { URL.revokeObjectURL(brandObjectUrl); } catch (err) {}
+                        brandObjectUrl = null;
+                    }
+                    cropTargetImg.src = '';
+                    if (activeBrandInput) activeBrandInput.value = '';
+                    activeBrandInput = null;
+                    activeBrandField = null;
+                    clearBrandCropError();
+                    setBrandUploadingState(false);
+                });
+
+                const btnZoomIn = document.getElementById('brandCropZoomIn');
+                const btnZoomOut = document.getElementById('brandCropZoomOut');
+                const btnRotateLeft = document.getElementById('brandCropRotateLeft');
+                const btnRotateRight = document.getElementById('brandCropRotateRight');
+                const btnFlipH = document.getElementById('brandCropFlipH');
+                const btnFlipV = document.getElementById('brandCropFlipV');
+                const btnReset = document.getElementById('brandCropReset');
+
+                if (btnZoomIn) btnZoomIn.addEventListener('click', function () { if (brandCropper) brandCropper.zoom(0.1); });
+                if (btnZoomOut) btnZoomOut.addEventListener('click', function () { if (brandCropper) brandCropper.zoom(-0.1); });
+                if (btnRotateLeft) btnRotateLeft.addEventListener('click', function () { if (brandCropper) brandCropper.rotate(-90); });
+                if (btnRotateRight) btnRotateRight.addEventListener('click', function () { if (brandCropper) brandCropper.rotate(90); });
+                if (btnFlipH) btnFlipH.addEventListener('click', function () {
+                    if (brandCropper) {
+                        brandScaleX = -brandScaleX;
+                        brandCropper.scaleX(brandScaleX);
+                    }
+                });
+                if (btnFlipV) btnFlipV.addEventListener('click', function () {
+                    if (brandCropper) {
+                        brandScaleY = -brandScaleY;
+                        brandCropper.scaleY(brandScaleY);
+                    }
+                });
+                if (btnReset) btnReset.addEventListener('click', function () {
+                    if (brandCropper) {
+                        brandScaleX = 1;
+                        brandScaleY = 1;
+                        brandCropper.reset();
+                    }
+                });
+
+                function uploadBrandCroppedBlob(fieldKey, blob, outputMime, outputExt) {
+                    const baseName = String(brandFileName || fieldKey).replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || fieldKey;
+                    const finalName = baseName + '-' + fieldKey + outputExt;
+                    const croppedFile = new File([blob], finalName, {
+                        type: outputMime,
+                        lastModified: Date.now()
+                    });
+
+                    const formData = new FormData();
+                    formData.append('field', fieldKey);
+                    formData.append('image', croppedFile);
+
+                    fetch('/tool/setting/upload-brand-image', {
+                        method: 'POST',
+                        body: formData,
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    })
+                        .then(function (res) {
+                            if (res.redirected) {
+                                return { ok: false, data: { success: false, message: 'Session expired. Please log in again.' } };
+                            }
+                            return res.json().catch(function () {
+                                return { success: false, message: 'Server returned an unexpected response.' };
+                            }).then(function (data) {
+                                return { ok: res.ok, data: data };
+                            });
+                        })
+                        .then(function (result) {
+                            if (!result.ok || !result.data || !result.data.success) {
+                                const errMsg = (result.data && result.data.message) ? result.data.message : 'Failed to upload brand image.';
+                                showBrandCropError(errMsg);
+                                if (typeof toastr !== 'undefined') toastr.error(errMsg);
+                                setBrandUploadingState(false);
+                                return;
+                            }
+
+                            const freshUrl = result.data.imageUrl + '?t=' + Date.now();
+                            updateLivePageBranding(fieldKey, freshUrl);
+                            if (activeBrandInput) activeBrandInput.value = '';
+
+                            setBrandUploadingState(false);
+                            const bsModal = bootstrap.Modal.getInstance(cropModalEl);
+                            if (bsModal) bsModal.hide();
+
+                            if (typeof toastr !== 'undefined') {
+                                toastr.success(result.data.message || 'Brand image updated successfully!');
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error('Brand image upload error:', err);
+                            const netMsg = 'Network error while uploading image. Please try again.';
+                            showBrandCropError(netMsg);
+                            if (typeof toastr !== 'undefined') toastr.error(netMsg);
+                            setBrandUploadingState(false);
+                        });
+                }
+
+                btnConfirmBrandCrop.addEventListener('click', function () {
+                    if (!brandCropper || !activeBrandField || !activePreset || isUploadingBrandCrop) return;
+                    const cfg = BRAND_CROP_CONFIGS[activeBrandField];
+                    clearBrandCropError();
+                    setBrandUploadingState(true);
+
+                    const mimeLow = String(brandMimeType || '').toLowerCase();
+                    const keepAlpha = Boolean(cfg.forcePng || mimeLow === 'image/png' || mimeLow === 'image/webp');
+                    const outputMime = keepAlpha ? 'image/png' : 'image/jpeg';
+                    const outputExt = keepAlpha ? '.png' : '.jpg';
+
+                    const canvasOpts = Number.isNaN(activePreset.ratio)
+                        ? {
+                            maxWidth: activePreset.outW,
+                            maxHeight: activePreset.outH,
+                            fillColor: keepAlpha ? 'transparent' : '#ffffff',
+                            imageSmoothingEnabled: true,
+                            imageSmoothingQuality: 'high'
+                        }
+                        : {
+                            width: activePreset.outW,
+                            height: activePreset.outH,
+                            fillColor: keepAlpha ? 'transparent' : '#ffffff',
+                            imageSmoothingEnabled: true,
+                            imageSmoothingQuality: 'high'
+                        };
+
+                    const canvas = brandCropper.getCroppedCanvas(canvasOpts);
+                    if (!canvas) {
+                        showBrandCropError('Unable to generate cropped image. Please try again.');
+                        setBrandUploadingState(false);
+                        return;
+                    }
+
+                    const targetField = activeBrandField;
+                    canvas.toBlob(function (blob) {
+                        if (!blob) {
+                            showBrandCropError('Unable to encode cropped image. Please try again.');
+                            setBrandUploadingState(false);
+                            return;
+                        }
+                        // Safety fallback to JPEG if transparent PNG exceeds 1.8MB limit
+                        if (keepAlpha && !cfg.forcePng && blob.size > 1.8 * 1024 * 1024) {
+                            const jpgOpts = Object.assign({}, canvasOpts, { fillColor: '#ffffff' });
+                            const jpgCanvas = brandCropper.getCroppedCanvas(jpgOpts);
+                            if (jpgCanvas) {
+                                jpgCanvas.toBlob(function (jpgBlob) {
+                                    if (!jpgBlob) {
+                                        showBrandCropError('Unable to compress cropped image. Please try again.');
+                                        setBrandUploadingState(false);
+                                        return;
+                                    }
+                                    uploadBrandCroppedBlob(targetField, jpgBlob, 'image/jpeg', '.jpg');
+                                }, 'image/jpeg', 0.92);
+                                return;
+                            }
+                        }
+                        uploadBrandCroppedBlob(targetField, blob, outputMime, outputExt);
+                    }, outputMime, keepAlpha ? undefined : 0.92);
+                });
+            }
+
+            function restoreBrandImagesInitialState() {
+                if (logoPreview) {
+                    logoPreview.src = logoPreview.getAttribute('data-initial-src') || '/images/green-process-logo.png';
+                }
+                if (faviconPreview) {
+                    faviconPreview.src = faviconPreview.getAttribute('data-initial-src') || '/images/green-process-favicon.png';
+                }
+                if (sidebarLogoPreview) {
+                    const initialSrc = sidebarLogoPreview.getAttribute('data-initial-src') || '/images/green-process-logo.png';
+                    const hadCustom = sidebarLogoPreview.getAttribute('data-has-custom') === '1';
+                    sidebarLogoPreview.src = initialSrc;
+                    if (removeSidebarLogoInput) removeSidebarLogoInput.value = '0';
+                    if (btnRemoveSidebarLogo) btnRemoveSidebarLogo.classList.toggle('d-none', !hadCustom);
+                    if (sidebarLogoStatusNote) {
+                        sidebarLogoStatusNote.innerHTML = hadCustom
+                            ? '<i class="fas fa-check-circle text-success me-1"></i> Custom rectangular sidebar logo active.'
+                            : '<i class="fas fa-info-circle me-1"></i> Using Primary Logo until a rectangular sidebar logo is uploaded.';
+                    }
+                }
+            }
+
+            if (btnRemoveSidebarLogo && sidebarLogoPreview) {
+                btnRemoveSidebarLogo.addEventListener('click', function () {
+                    const hadCustom = sidebarLogoPreview.getAttribute('data-has-custom') === '1';
+                    const fallbackSrc = sidebarLogoPreview.getAttribute('data-fallback-src') || '/images/green-process-logo.png';
+                    if (sidebarLogoInput) sidebarLogoInput.value = '';
+                    sidebarLogoPreview.src = fallbackSrc;
+                    if (removeSidebarLogoInput) removeSidebarLogoInput.value = hadCustom ? '1' : '0';
+                    btnRemoveSidebarLogo.classList.add('d-none');
+                    if (sidebarLogoStatusNote) {
+                        sidebarLogoStatusNote.innerHTML = hadCustom
+                            ? '<i class="fas fa-exclamation-circle text-warning me-1"></i> Custom sidebar logo will be removed on Save (falls back to Primary Logo).'
+                            : '<i class="fas fa-info-circle me-1"></i> Using Primary Logo until a rectangular sidebar logo is uploaded.';
+                    }
+                    if (hadCustom) markDirty();
+                });
+            }
+
             // 4. Unsaved Changes Indicator
             function markDirty() {
                 if (unsavedBadge) unsavedBadge.classList.remove('d-none');
@@ -676,10 +1342,16 @@
             }
             if (formEl) {
                 formEl.addEventListener('input', markDirty);
-                formEl.addEventListener('change', markDirty);
+                formEl.addEventListener('change', function (e) {
+                    if (e && e.target && ['logo', 'favicon', 'sidebar_logo'].indexOf(e.target.id) !== -1) {
+                        return;
+                    }
+                    markDirty();
+                });
                 formEl.addEventListener('reset', function () {
                     setTimeout(function () {
                         updateCurrencyPreview();
+                        restoreBrandImagesInitialState();
                         if (unsavedBadge) unsavedBadge.classList.add('d-none');
                         if (savedHint) savedHint.classList.remove('d-none');
                     }, 0);

@@ -45,6 +45,36 @@
                       return map[String(name).trim().toLowerCase()] || (name.startsWith('#') ? name : '#000000');
                     };
                 %>
+      <!-- Unified Page Title Card -->
+      <div class="page-title-card">
+        <div class="page-title-main">
+          <h3 class="page-title-heading">
+            <i class="fa fa-file-invoice"></i>
+            <span><%= language.Order_ID %> : <span class="text-primary"><%= order.order_id %></span></span>
+            <% if (order.transferred_from_store_id && transferredFromStore) { %>
+            <span class="badge bg-warning text-dark d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill fs-12 fw-semibold" title="Transferred from <%= transferredFromStore.name %>">
+              <i class="fas fa-random"></i>
+              <span>Transferred from: <%= transferredFromStore.name %></span>
+            </span>
+            <% } %>
+            <% if (order.order_type) { %>
+            <span class="badge bg-secondary-subtle text-secondary border d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill fs-12 fw-semibold">
+              <i class="fa fa-tag"></i>
+              <span><%= order.order_type %></span>
+            </span>
+            <% } %>
+          </h3>
+          <p class="page-title-subtitle">
+            <%= language.Order_Details_Subtitle || 'Comprehensive invoice summary, service breakdown, and tracking details' %>
+          </p>
+        </div>
+        <div class="page-title-actions">
+          <a href="<%= isDriverMode ? '/driver/orders' : '/order/list' %>" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold">
+            <i class="fa fa-arrow-left me-1"></i><%= language.Back || 'Back' %>
+          </a>
+        </div>
+      </div>
+
       <div class="row">
         <div class="col-xl-9">
           <div class="card border-0 shadow-sm rounded-3">
@@ -54,27 +84,7 @@
                 <input type="hiden" name="pls" value="<%= accessdata.plac %>">
                 <input type="hiden" name="thousands_separator" value="<%= accessdata.thousands_separator %>">
               </div>
-              <div class="mt-4">
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-                  <h3 class="card-title mb-0 fw-bold text-dark d-flex align-items-center">
-                    <i class="fa fa-file-invoice text-primary me-2"></i>
-                    <span><%= language.Order_ID %> :</span>
-                    <span class="ms-1 text-primary"><%=order.order_id %></span>
-                  </h3>
-                  <% if (order.transferred_from_store_id && transferredFromStore) { %>
-                  <span class="badge bg-warning text-dark d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill fs-12 fw-semibold" title="Transferred from <%= transferredFromStore.name %>">
-                    <i class="fas fa-random"></i>
-                    <span>Transferred from: <%= transferredFromStore.name %></span>
-                  </span>
-                  <% } %>
-                  <% if (order.order_type) { %>
-                  <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 py-1 px-2 rounded-pill fs-12 fw-semibold">
-                    <i class="fa fa-tag text-muted"></i>
-                    <span><%= order.order_type %></span>
-                  </span>
-                  <% } %>
-                </div>
-                <small class="text-muted d-block mb-3"><%= language.Order_Details_Subtitle || 'Comprehensive invoice summary, service breakdown, and tracking details' %></small>
+              <div class="mt-2">
                 <%
                                         function formatNiceDateTime(dt) {
                                             if (!dt) return '—';

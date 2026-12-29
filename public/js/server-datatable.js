@@ -53,10 +53,11 @@
             autoWidth: false,
             responsive: true,
             pageLength: 100,
-            dom: 't<"server-dt-footer"ip>',
+            lengthMenu: [[10, 25, 50, 100], ['10', '25', '50', '100']],
+            dom: 't<"server-dt-footer"<"server-dt-footer-left"li>p>',
             language: {
                 processing: '<div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm text-primary" role="status"></span> <span>Loading data...</span></div>',
-                lengthMenu: 'Show _MENU_ entries',
+                lengthMenu: 'Show _MENU_',
                 info: 'Showing <b>_START_</b> to <b>_END_</b> of <b>_TOTAL_</b> entries',
                 infoEmpty: 'Showing 0 to 0 of 0 entries',
                 infoFiltered: '(filtered from _MAX_ total records)',

@@ -17,13 +17,32 @@
   <!--********** Logo section start ***********-->
 
   <div class="nav-header">
-    <% let effectiveBrandLogo=accessdata?.masterstore?.app_logo || '' ; const
-      isMasterAccount=(accessdata?.logas==='master' || (accessdata?.topbardata?.is_staff==0 &&
-      (!accessdata?.topbardata?.store_ID || accessdata?.topbardata?.store_ID=='0' ||
-      accessdata?.topbardata?.store_ID=='' ))); if (!isMasterAccount && accessdata?.topbardata?.store_logo) {
-      effectiveBrandLogo=accessdata.topbardata.store_logo; } %>
-    <a href="/index" class="brand-logo d-flex align-items-center justify-content-center">
-      <img src="<%= effectiveBrandLogo ? ('/uploads/' + effectiveBrandLogo) : '/images/green-process-logo.png' %>" alt="Green Process Logo" onerror="this.onerror=null;this.src='/images/green-process-logo.png';" style="max-height: 50px; width: auto; max-width: 100%; object-fit: contain;">
+    <%
+      const masterPrimaryLogo = (accessdata?.masterstore?.app_logo && String(accessdata.masterstore.app_logo).trim())
+        ? String(accessdata.masterstore.app_logo).trim()
+        : '';
+      const masterSidebarLogo = (accessdata?.masterstore?.sidebar_logo && String(accessdata.masterstore.sidebar_logo).trim())
+        ? String(accessdata.masterstore.sidebar_logo).trim()
+        : '';
+      const isMasterAccount = (
+        (accessdata?.logas === 'master' && !(accessdata?.impersonation?.active)) ||
+        (accessdata?.topbardata?.is_staff == 0 && (!accessdata?.topbardata?.store_ID || accessdata?.topbardata?.store_ID == '0' || accessdata?.topbardata?.store_ID == ''))
+      );
+      const hasStoreCustomLogo = Boolean(!isMasterAccount && accessdata?.topbardata?.store_logo && String(accessdata.topbardata.store_logo).trim() !== '');
+      const effectiveBrandLogo = hasStoreCustomLogo
+        ? String(accessdata.topbardata.store_logo).trim()
+        : (masterSidebarLogo || masterPrimaryLogo);
+      const usingRectSidebarLogo = Boolean(!hasStoreCustomLogo && masterSidebarLogo);
+      const compactBrandLogo = masterPrimaryLogo || (accessdata?.masterstore?.app_favicon || '') || effectiveBrandLogo;
+      const brandLogoAlt = (accessdata?.masterstore?.app_name || 'Green Process') + ' Logo';
+    %>
+    <a href="/index" class="brand-logo d-flex align-items-center justify-content-center <%= usingRectSidebarLogo ? 'has-sidebar-rect-logo' : '' %>">
+      <% if (usingRectSidebarLogo) { %>
+        <img src="/uploads/<%= effectiveBrandLogo %>" alt="<%= brandLogoAlt %>" onerror="this.onerror=null;this.src='/images/green-process-logo.png';" class="sidebar-rect-logo sidebar-logo-expanded">
+        <img src="<%= compactBrandLogo ? ('/uploads/' + compactBrandLogo) : '/images/green-process-logo.png' %>" alt="<%= brandLogoAlt %>" onerror="this.onerror=null;this.src='/images/green-process-logo.png';" class="sidebar-logo-collapsed">
+      <% } else { %>
+        <img src="<%= effectiveBrandLogo ? ('/uploads/' + effectiveBrandLogo) : '/images/green-process-logo.png' %>" alt="<%= brandLogoAlt %>" onerror="this.onerror=null;this.src='/images/green-process-logo.png';" class="sidebar-default-logo">
+      <% } %>
     </a>
     <div class="nav-control">
       <div class="hamburger">
@@ -40,12 +59,35 @@
       <nav class="navbar navbar-expand">
         <div class="collapse navbar-collapse justify-content-between">
           <div class="header-left d-flex align-items-center min-w-0 flex-grow-1">
+            <%
+              const isSuperAdminAccount = Boolean(
+                accessdata?.logas === 'master' &&
+                !(accessdata?.impersonation?.active) &&
+                Number(accessdata?.topbardata?.is_staff || 0) === 0 &&
+                (!accessdata?.topbardata?.store_ID || String(accessdata.topbardata.store_ID).trim() === '' || String(accessdata.topbardata.store_ID).trim() === '0')
+              );
+              const superAdminHeaderName = (accessdata?.topbardata?.name && String(accessdata.topbardata.name).trim())
+                ? String(accessdata.topbardata.name).trim()
+                : (titel || 'Super Admin');
+            %>
+            <% if (isSuperAdminAccount) { %>
+            <div class="header-superadmin-identity d-flex flex-column justify-content-center min-w-0">
+              <div class="header-superadmin-name text-truncate">
+                <%= superAdminHeaderName %>
+              </div>
+              <span class="superadmin-role-tag mt-1">
+                <i class="fas fa-crown"></i>
+                <span>Super Admin</span>
+              </span>
+            </div>
+            <% } else { %>
             <div class="dashboard_bar text-truncate d-flex align-items-center gap-2 min-w-0" style="max-width: min(50vw, 320px);">
-              <span class="d-inline-block rounded-circle bg-primary flex-shrink-0" style="width: 8px; height: 8px; box-shadow: 0 0 6px rgba(0, 129, 238, 0.6);"></span>
+              <span class="d-inline-block rounded-circle bg-primary flex-shrink-0 header-title-dot" style="width: 8px; height: 8px; box-shadow: 0 0 6px rgba(0, 129, 238, 0.6);"></span>
               <span class="text-truncate">
                 <%= titel %>
               </span>
             </div>
+            <% } %>
             <% if (accessdata?.impersonation?.active) { %>
             <div class="impersonation-topbar-pill ms-2 d-none d-lg-inline-flex align-items-center gap-2" title="Logged into store as <%= accessdata.impersonation.superAdminName %>">
               <i class="fas fa-user-shield fs-12"></i>
@@ -257,7 +299,7 @@
 
             <!-- POS Rules Guide Quick Help (Store Staff & Store Admins Only, hidden for Super Admin platform mode & Drivers) -->
             <% if (accessdata?.logas !== 'custmor' && !accessdata?.isDriver && !isSuperAdminPlatformMode) { %>
-            <li class="nav-item me-2">
+            <li class="nav-item me-2 d-none d-md-flex align-items-center">
               <a class="header-icon-btn" href="/pos-2/rules-guide" target="_blank" title="WebPOS Rules & Operations Guide">
                 <i class="fa fa-book-open fs-5"></i>
               </a>
@@ -342,11 +384,12 @@
                         userAvatarImg=(accessdata?.topbardata?.img && accessdata.topbardata.img.trim() !=='' &&
                         accessdata.topbardata.img !=='default.png' ) ? ('/uploads/' + accessdata.topbardata.img) :
                         defaultAvatar; if (accessdata?.logas==='custmor' ) { userRoleName=userRoleName || 'Customer' ; }
+                        else if (isSuperAdminAccount) { userRoleName='Super Admin' ; }
                         else if (accessdata?.topbardata?.is_staff !=0) { userRoleName=userRoleName || 'Staff' ; } else
                         if (accessdata?.isstore===true || accessdata?.logas==='store' ) { userRoleName=userRoleName
                         || 'Store Manager' ; } else { userRoleName=userRoleName || 'Master Admin' ; } %>
-              <a class="nav-link p-0" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <img class="img-fluid rounded-circle" style="width: 40px; height: 40px; object-fit: cover; border: 2px solid rgba(0, 129, 238, 0.25);" src="<%= userAvatarImg %>" onerror="this.onerror=null;this.src='<%= defaultAvatar %>';" alt="avatar">
+              <a class="nav-link p-0 header-profile-trigger" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <img class="img-fluid rounded-circle header-profile-avatar" style="width: 40px; height: 40px; object-fit: cover; border: 2px solid rgba(0, 129, 238, 0.25);" src="<%= userAvatarImg %>" onerror="this.onerror=null;this.src='<%= defaultAvatar %>';" alt="avatar">
               </a>
 
               <div class="dropdown-menu dropdown-menu-end profile-glass-menu shadow-lg">
@@ -405,8 +448,8 @@
               </div>
             </li>
 
-            <!-- Direct Logout Button -->
-            <li class="nav-item ms-2">
+            <!-- Direct Logout Button (Desktop/Tablet; Mobile uses Profile Dropdown & Sidebar) -->
+            <li class="nav-item ms-2 d-none d-md-flex align-items-center">
               <button type="button" class="header-icon-btn header-logout-btn" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal" title="<%= language.Logout || 'Logout' %>">
                 <i class="fa fa-sign-out-alt fs-5 text-danger"></i>
               </button>
@@ -457,7 +500,7 @@
         <% if (accessdata?.logas === 'custmor') { %>
         <li class="sidebar-section-label"><span>My Portal</span></li>
         <li>
-          <a href="/index" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/index" class="ai-icon">
             <i class="fa fa-truck-pickup"></i>
             <span class="nav-text">
               My Portal / Pick-up
@@ -466,7 +509,7 @@
         </li>
         <% if (accessdata?.roll?.orders?.includes('read')) { %>
         <li>
-          <a href="/order/list" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/order/list" class="ai-icon">
             <i class="fa fa-receipt"></i>
             <span class="nav-text">
               Order Management
@@ -476,7 +519,7 @@
         <% } %>
         <% if (accessdata?.roll?.customers?.includes('read')) { %>
         <li>
-          <a href="/coustomer/list" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/coustomer/list" class="ai-icon">
             <i class="fa fa-users"></i>
             <span class="nav-text">
               <%= language.Customers %>
@@ -488,7 +531,7 @@
         <% } else if (accessdata?.isDriver) { %>
         <li class="sidebar-section-label"><span>Driver Portal</span></li>
         <li>
-          <a href="/index" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/index" class="ai-icon">
             <i class="fa fa-route"></i>
             <span class="nav-text">
               Driver Dashboard
@@ -496,7 +539,7 @@
           </a>
         </li>
         <li>
-          <a href="/driver/orders" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/driver/orders" class="ai-icon">
             <i class="fa fa-clipboard-list"></i>
             <span class="nav-text">
               My Orders &amp; History
@@ -506,7 +549,7 @@
           </a>
         </li>
         <li>
-          <a href="/order/calendar" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/order/calendar" class="ai-icon">
             <i class="fa fa-calendar-alt"></i>
             <span class="nav-text">
               My Route Calendar
@@ -514,7 +557,7 @@
           </a>
         </li>
         <li>
-          <a href="/admin/notification" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/admin/notification" class="ai-icon">
             <i class="fa fa-bell"></i>
             <span class="nav-text">
               Notifications
@@ -551,7 +594,7 @@
         </li>
         <% } else { %>
         <li>
-          <a href="<%= item.href %>" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="<%= item.href %>" class="ai-icon">
             <i class="<%= item.icon %>"></i>
             <span class="nav-text">
               <%= item.label %>
@@ -570,7 +613,7 @@
         <!-- Account -->
         <li class="sidebar-section-label"><span>Account</span></li>
         <li>
-          <a href="/profile" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/profile" class="ai-icon">
             <i class="fa fa-user-circle"></i>
             <span class="nav-text">
               Profile Management
@@ -579,7 +622,7 @@
         </li>
 
         <li>
-          <a href="/logout" class="has-arrow ai-icon" aria-expanded="false">
+          <a href="/logout" class="ai-icon">
             <i class="fa fa-sign-out-alt"></i>
             <span class="nav-text">
               <%= language.Logout %>

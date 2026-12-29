@@ -3,6 +3,7 @@
 
 <head>
     <%- include('templet/meta')-%>
+    <link rel="stylesheet" href="/vendor/cropperjs/cropper.min.css">
 </head>
 
 <body>
@@ -88,24 +89,20 @@
     <div class="content-body">
         <div class="container-fluid min-vh-100 pb-5 mb-5">
 
-            <!-- Clean Page Banner Header (Matches Master Settings) -->
-            <div class="settings-banner mb-4">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="settings-icon-badge badge-primary-glass">
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
                         <i class="fas fa-user-circle"></i>
-                    </div>
-                    <div>
-                        <h4 class="settings-card-title mb-1">
-                            <%= language.Profile || 'My Profile' %>
-                        </h4>
-                        <p class="settings-card-subtitle mb-0">
-                            <%= isCustomer
-                                ? 'Manage your personal details, SMS order alerts, and account password.'
-                                : (isDriverView
-                                    ? 'View your complete driver profile, route coverage, documents, and update photo or password.'
-                                    : 'Manage your account details, profile photo, and login security.') %>
-                        </p>
-                    </div>
+                        <span><%= language.Profile || 'My Profile' %></span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        <%= isCustomer
+                            ? 'Manage your personal details, SMS order alerts, and account password.'
+                            : (isDriverView
+                                ? 'View your complete driver profile, route coverage, documents, and update photo or password.'
+                                : 'Manage your account details, profile photo, and login security.') %>
+                    </p>
                 </div>
             </div>
 
@@ -277,8 +274,8 @@
                                             <%= language.Choose_a_photo || 'Profile Photo' %>
                                         </label>
                                         <input type="file" class="form-control" id="profile_image_input" name="image"
-                                            accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB).</small>
+                                            accept="image/png, image/jpeg, image/jpg, image/webp">
+                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, JPEG, or WebP &middot; opens square crop tool and uploads on confirm.</small>
                                     </div>
 
                                     <div class="col-12">
@@ -871,8 +868,8 @@
                                     <div class="col-12 col-md-4">
                                         <label class="form-label fw-semibold small mb-1" for="profile_image_input">Profile Photo</label>
                                         <input type="file" class="form-control" id="profile_image_input" name="image"
-                                            accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB).</small>
+                                            accept="image/png, image/jpeg, image/jpg, image/webp">
+                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, JPEG, or WebP &middot; opens square crop tool and uploads on confirm.</small>
                                     </div>
 
                                     <div class="col-12 col-md-4">
@@ -1063,8 +1060,8 @@
                                     <div class="flex-grow-1">
                                         <label class="form-label fw-semibold small mb-1" for="profile_image_input">Upload New Photo</label>
                                         <input type="file" class="form-control form-control-sm" id="profile_image_input" name="image"
-                                            accept="image/png, image/jpeg, image/jpg" onchange="showPreview(event)">
-                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, or JPEG (Max 2MB). Leave empty to keep current avatar.</small>
+                                            accept="image/png, image/jpeg, image/jpg, image/webp">
+                                        <small class="text-muted fs-11 d-block mt-1">PNG, JPG, JPEG, or WebP &middot; opens 1:1 square crop tool and uploads immediately on confirm.</small>
                                     </div>
                                 </div>
                             </section>
@@ -1140,27 +1137,405 @@
     </div>
     <!--********** Content body end **********-->
 
+    <!-- Modal: Square Profile Image Cropper (1:1 Locked) -->
+    <div class="modal fade" id="profileImageCropModal" tabindex="-1" aria-labelledby="profileImageCropModalLabel" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg rounded-3">
+                <div class="modal-header border-bottom py-3 px-4 d-flex align-items-center justify-content-between">
+                    <div>
+                        <h5 class="modal-title fw-bold d-flex align-items-center mb-0" id="profileImageCropModalLabel">
+                            <i class="fas fa-crop-alt text-primary me-2"></i>
+                            Crop Profile Photo
+                        </h5>
+                        <small class="text-muted">Adjust your photo inside the locked 1:1 square frame, then confirm to upload.</small>
+                    </div>
+                    <button type="button" class="btn-close" id="btnCloseProfileCropX" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div id="profileCropErrorAlert" class="alert alert-danger py-2 px-3 small fw-semibold d-none mb-3" role="alert">
+                        <i class="fas fa-exclamation-triangle me-1"></i>
+                        <span id="profileCropErrorText"></span>
+                    </div>
+                    <div class="row g-4 align-items-center">
+                        <!-- Left: Interactive Square Cropper Stage -->
+                        <div class="col-12 col-lg-8">
+                            <div class="cropper-stage-wrap mb-3">
+                                <img id="profileCropperTarget" src="" alt="Crop Profile Photo">
+                            </div>
+                            <div class="d-flex align-items-center justify-content-center flex-wrap gap-1">
+                                <div class="btn-group me-1" role="group" aria-label="Zoom controls">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCropZoomIn" title="Zoom In">
+                                        <i class="fas fa-search-plus"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCropZoomOut" title="Zoom Out">
+                                        <i class="fas fa-search-minus"></i>
+                                    </button>
+                                </div>
+                                <div class="btn-group me-1" role="group" aria-label="Rotate controls">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCropRotateLeft" title="Rotate Left 90&deg;">
+                                        <i class="fas fa-undo"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCropRotateRight" title="Rotate Right 90&deg;">
+                                        <i class="fas fa-redo"></i>
+                                    </button>
+                                </div>
+                                <div class="btn-group me-1" role="group" aria-label="Flip controls">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCropFlipH" title="Flip Horizontal">
+                                        <i class="fas fa-arrows-alt-h"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profileCropFlipV" title="Flip Vertical">
+                                        <i class="fas fa-arrows-alt-v"></i>
+                                    </button>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="profileCropReset" title="Reset Framing">
+                                    <i class="fas fa-sync-alt me-1"></i> Reset
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Right: Live Square & Avatar Previews -->
+                        <div class="col-12 col-lg-4">
+                            <div class="cropper-preview-card p-3 text-center d-flex flex-column align-items-center justify-content-center h-100">
+                                <h6 class="fw-bold mb-2 d-flex align-items-center">
+                                    <i class="fas fa-eye text-primary me-2"></i>
+                                    Square Preview
+                                </h6>
+                                <div class="cropper-live-preview profile-cropper-live-preview mb-3 shadow-sm"></div>
+                                <div class="d-flex align-items-center gap-2 mb-2">
+                                    <div class="profile-crop-preview-circle profile-cropper-live-preview"></div>
+                                    <small class="text-muted text-start lh-sm">Avatar<br>Preview</small>
+                                </div>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 mb-2 fw-semibold">
+                                    1:1 Square Only &middot; 400 &times; 400 px
+                                </span>
+                                <small class="text-muted lh-sm">
+                                    Move or resize the square crop box. Only a square crop is allowed.
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4 d-flex align-items-center justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center" id="btnCancelProfileCrop" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-2"></i>
+                        <%= language.Cancel || 'Cancel' %>
+                    </button>
+                    <button type="button" class="btn btn-primary d-inline-flex align-items-center fw-semibold shadow-sm" id="btnConfirmProfileCrop">
+                        <span class="spinner-border spinner-border-sm me-2 d-none" id="profileCropSpinner" role="status" aria-hidden="true"></span>
+                        <i class="fas fa-cloud-upload-alt me-2" id="profileCropIcon"></i>
+                        <span id="profileCropBtnText">Confirm &amp; Upload</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <%- include('templet/footer')-%>
     </div>
     <!--********** Main wrapper end **********-->
 
     <%- include('templet/script')-%>
+    <script src="/vendor/cropperjs/cropper.min.js"></script>
 
     <script>
         var INITIAL_AVATAR_URL = <%- JSON.stringify(userAvatarImg) %>;
 
-        // Real-time avatar image preview across summary & upload cards
-        function showPreview(event) {
-            if (event.target.files && event.target.files.length > 0) {
-                var objectUrl = URL.createObjectURL(event.target.files[0]);
-                ['file-preview', 'file-preview-card'].forEach(function (id) {
-                    var el = document.getElementById(id);
-                    if (el) el.src = objectUrl;
-                });
-            }
+        function applyAvatarUrlEverywhere(newUrl) {
+            ['file-preview', 'file-preview-card'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.src = newUrl;
+            });
+            document.querySelectorAll('.header-profile img').forEach(function (imgEl) {
+                imgEl.src = newUrl;
+            });
         }
 
         document.addEventListener('DOMContentLoaded', function () {
+            // ==========================================================
+            // Square Profile Image Crop Modal & Instant Upload
+            // ==========================================================
+            var fileInput = document.getElementById('profile_image_input');
+            var cropModalEl = document.getElementById('profileImageCropModal');
+            var cropTargetImg = document.getElementById('profileCropperTarget');
+            var btnConfirmCrop = document.getElementById('btnConfirmProfileCrop');
+            var btnCancelCrop = document.getElementById('btnCancelProfileCrop');
+            var btnCloseX = document.getElementById('btnCloseProfileCropX');
+            var cropSpinner = document.getElementById('profileCropSpinner');
+            var cropIcon = document.getElementById('profileCropIcon');
+            var cropBtnText = document.getElementById('profileCropBtnText');
+            var cropErrorAlert = document.getElementById('profileCropErrorAlert');
+            var cropErrorText = document.getElementById('profileCropErrorText');
+
+            var profileCropper = null;
+            var pendingObjectUrl = null;
+            var pendingFileName = 'profile-avatar.jpg';
+            var pendingMimeType = 'image/jpeg';
+            var cropScaleX = 1;
+            var cropScaleY = 1;
+            var isUploadingCrop = false;
+
+            function showCropError(msg) {
+                if (cropErrorText) cropErrorText.textContent = msg;
+                if (cropErrorAlert) cropErrorAlert.classList.remove('d-none');
+            }
+
+            function clearCropError() {
+                if (cropErrorText) cropErrorText.textContent = '';
+                if (cropErrorAlert) cropErrorAlert.classList.add('d-none');
+            }
+
+            function setUploadingState(uploading) {
+                isUploadingCrop = uploading;
+                if (btnConfirmCrop) btnConfirmCrop.disabled = uploading;
+                if (btnCancelCrop) btnCancelCrop.disabled = uploading;
+                if (btnCloseX) btnCloseX.disabled = uploading;
+                if (cropSpinner) cropSpinner.classList.toggle('d-none', !uploading);
+                if (cropIcon) cropIcon.classList.toggle('d-none', uploading);
+                if (cropBtnText) cropBtnText.textContent = uploading ? 'Uploading...' : 'Confirm & Upload';
+            }
+
+            if (fileInput && cropModalEl && cropTargetImg && btnConfirmCrop) {
+                var allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+
+                fileInput.addEventListener('change', function (e) {
+                    var file = e.target.files && e.target.files[0];
+                    if (!file) return;
+
+                    if (allowedMimes.indexOf(String(file.type || '').toLowerCase()) === -1) {
+                        if (typeof toastr !== 'undefined') {
+                            toastr.error('Only PNG, JPG, JPEG, and WebP images are supported.');
+                        } else {
+                            alert('Only PNG, JPG, JPEG, and WebP images are supported.');
+                        }
+                        fileInput.value = '';
+                        return;
+                    }
+
+                    if (file.size > 15 * 1024 * 1024) {
+                        if (typeof toastr !== 'undefined') {
+                            toastr.error('Please select an image smaller than 15MB.');
+                        } else {
+                            alert('Please select an image smaller than 15MB.');
+                        }
+                        fileInput.value = '';
+                        return;
+                    }
+
+                    if (pendingObjectUrl) {
+                        try { URL.revokeObjectURL(pendingObjectUrl); } catch (err) {}
+                        pendingObjectUrl = null;
+                    }
+
+                    pendingObjectUrl = URL.createObjectURL(file);
+                    pendingFileName = file.name || 'profile-avatar.jpg';
+                    pendingMimeType = file.type || 'image/jpeg';
+
+                    clearCropError();
+                    setUploadingState(false);
+                    cropTargetImg.src = pendingObjectUrl;
+
+                    var bsModal = bootstrap.Modal.getOrCreateInstance(cropModalEl);
+                    bsModal.show();
+                });
+
+                cropModalEl.addEventListener('shown.bs.modal', function () {
+                    if (profileCropper) {
+                        profileCropper.destroy();
+                        profileCropper = null;
+                    }
+                    cropScaleX = 1;
+                    cropScaleY = 1;
+
+                    if (typeof Cropper === 'undefined') {
+                        showCropError('Image crop tool failed to load. Please refresh the page and try again.');
+                        return;
+                    }
+
+                    profileCropper = new Cropper(cropTargetImg, {
+                        aspectRatio: 1, // Strictly enforce 1:1 square crop only
+                        viewMode: 1,
+                        dragMode: 'move',
+                        autoCropArea: 0.9,
+                        responsive: true,
+                        restore: false,
+                        guides: true,
+                        center: true,
+                        highlight: false,
+                        cropBoxMovable: true,
+                        cropBoxResizable: true,
+                        toggleDragModeOnDblclick: false,
+                        preview: '.profile-cropper-live-preview',
+                        checkOrientation: true
+                    });
+                });
+
+                cropModalEl.addEventListener('hide.bs.modal', function (ev) {
+                    if (isUploadingCrop) {
+                        ev.preventDefault();
+                    }
+                });
+
+                cropModalEl.addEventListener('hidden.bs.modal', function () {
+                    if (profileCropper) {
+                        profileCropper.destroy();
+                        profileCropper = null;
+                    }
+                    if (pendingObjectUrl) {
+                        try { URL.revokeObjectURL(pendingObjectUrl); } catch (err) {}
+                        pendingObjectUrl = null;
+                    }
+                    cropTargetImg.src = '';
+                    // Always reset file input so canceling never uploads an uncropped file and re-picking same file works
+                    fileInput.value = '';
+                    clearCropError();
+                    setUploadingState(false);
+                });
+
+                var btnZoomIn = document.getElementById('profileCropZoomIn');
+                var btnZoomOut = document.getElementById('profileCropZoomOut');
+                var btnRotateLeft = document.getElementById('profileCropRotateLeft');
+                var btnRotateRight = document.getElementById('profileCropRotateRight');
+                var btnFlipH = document.getElementById('profileCropFlipH');
+                var btnFlipV = document.getElementById('profileCropFlipV');
+                var btnReset = document.getElementById('profileCropReset');
+
+                if (btnZoomIn) btnZoomIn.addEventListener('click', function () { if (profileCropper) profileCropper.zoom(0.1); });
+                if (btnZoomOut) btnZoomOut.addEventListener('click', function () { if (profileCropper) profileCropper.zoom(-0.1); });
+                if (btnRotateLeft) btnRotateLeft.addEventListener('click', function () { if (profileCropper) profileCropper.rotate(-90); });
+                if (btnRotateRight) btnRotateRight.addEventListener('click', function () { if (profileCropper) profileCropper.rotate(90); });
+                if (btnFlipH) btnFlipH.addEventListener('click', function () {
+                    if (profileCropper) {
+                        cropScaleX = -cropScaleX;
+                        profileCropper.scaleX(cropScaleX);
+                    }
+                });
+                if (btnFlipV) btnFlipV.addEventListener('click', function () {
+                    if (profileCropper) {
+                        cropScaleY = -cropScaleY;
+                        profileCropper.scaleY(cropScaleY);
+                    }
+                });
+                if (btnReset) btnReset.addEventListener('click', function () {
+                    if (profileCropper) {
+                        cropScaleX = 1;
+                        cropScaleY = 1;
+                        profileCropper.reset();
+                    }
+                });
+
+                function uploadCroppedBlob(blob, outputMime, outputExt) {
+                    var baseName = String(pendingFileName || 'profile-avatar').replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'profile-avatar';
+                    var finalName = baseName + '-square' + outputExt;
+                    var croppedFile = new File([blob], finalName, {
+                        type: outputMime,
+                        lastModified: Date.now()
+                    });
+
+                    var formData = new FormData();
+                    formData.append('image', croppedFile);
+
+                    fetch('/profile/upload-photo', {
+                        method: 'POST',
+                        body: formData,
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    })
+                        .then(function (res) {
+                            if (res.redirected) {
+                                return { ok: false, data: { success: false, message: 'Session expired. Please log in again.' } };
+                            }
+                            return res.json().catch(function () {
+                                return { success: false, message: 'Server returned an unexpected response.' };
+                            }).then(function (data) {
+                                return { ok: res.ok, data: data };
+                            });
+                        })
+                        .then(function (result) {
+                            if (!result.ok || !result.data || !result.data.success) {
+                                var errMsg = (result.data && result.data.message) ? result.data.message : 'Failed to upload profile photo.';
+                                showCropError(errMsg);
+                                if (typeof toastr !== 'undefined') toastr.error(errMsg);
+                                setUploadingState(false);
+                                return;
+                            }
+
+                            var freshUrl = result.data.imageUrl + '?t=' + Date.now();
+                            INITIAL_AVATAR_URL = freshUrl;
+                            applyAvatarUrlEverywhere(freshUrl);
+                            fileInput.value = '';
+
+                            setUploadingState(false);
+                            var bsModal = bootstrap.Modal.getInstance(cropModalEl);
+                            if (bsModal) bsModal.hide();
+
+                            if (typeof toastr !== 'undefined') {
+                                toastr.success(result.data.message || 'Profile photo updated successfully!');
+                            }
+                        })
+                        .catch(function (err) {
+                            console.error('Profile photo upload failed:', err);
+                            var netMsg = 'Network error while uploading profile photo. Please try again.';
+                            showCropError(netMsg);
+                            if (typeof toastr !== 'undefined') toastr.error(netMsg);
+                            setUploadingState(false);
+                        });
+                }
+
+                btnConfirmCrop.addEventListener('click', function () {
+                    if (!profileCropper || isUploadingCrop) return;
+                    clearCropError();
+                    setUploadingState(true);
+
+                    var isPng = String(pendingMimeType || '').toLowerCase() === 'image/png';
+                    var outputMime = isPng ? 'image/png' : 'image/jpeg';
+                    var outputExt = isPng ? '.png' : '.jpg';
+
+                    var canvas = profileCropper.getCroppedCanvas({
+                        width: 400,
+                        height: 400,
+                        fillColor: isPng ? 'transparent' : '#ffffff',
+                        imageSmoothingEnabled: true,
+                        imageSmoothingQuality: 'high'
+                    });
+
+                    if (!canvas) {
+                        showCropError('Unable to generate cropped square image. Please try again.');
+                        setUploadingState(false);
+                        return;
+                    }
+
+                    canvas.toBlob(function (blob) {
+                        if (!blob) {
+                            showCropError('Unable to encode cropped image. Please try again.');
+                            setUploadingState(false);
+                            return;
+                        }
+                        // Safety fallback to JPEG if PNG exceeds 1.8MB limit
+                        if (isPng && blob.size > 1.8 * 1024 * 1024) {
+                            var jpgCanvas = profileCropper.getCroppedCanvas({
+                                width: 400,
+                                height: 400,
+                                fillColor: '#ffffff',
+                                imageSmoothingEnabled: true,
+                                imageSmoothingQuality: 'high'
+                            });
+                            if (jpgCanvas) {
+                                jpgCanvas.toBlob(function (jpgBlob) {
+                                    if (!jpgBlob) {
+                                        showCropError('Unable to compress cropped image. Please try again.');
+                                        setUploadingState(false);
+                                        return;
+                                    }
+                                    uploadCroppedBlob(jpgBlob, 'image/jpeg', '.jpg');
+                                }, 'image/jpeg', 0.9);
+                                return;
+                            }
+                        }
+                        uploadCroppedBlob(blob, outputMime, outputExt);
+                    }, outputMime, isPng ? undefined : 0.92);
+                });
+            }
+
             // Smooth section navigation + scroll-spy for sticky Bootstrap List Group
             var navLinks = document.querySelectorAll('#profileSectionNav .list-group-item');
             function setActiveProfileNav(sectionId) {

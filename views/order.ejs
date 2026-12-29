@@ -15,14 +15,17 @@
             <div class="container-fluid" style="min-height: 100vh;">
                 <div class="row">
                     <div class="col-12">
-                        <div class="card border-0 shadow-sm rounded-3">
-                            <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div>
-                                    <h3 class="card-title mb-1 fw-bold text-dark d-flex align-items-center">
-                                        <i class="fa fa-shopping-bag text-primary me-2"></i><%= language.Order_List %>
-                                    </h3>
-                                    <small class="text-muted"><%= language.Order_List_Subtitle || 'Track customer laundry orders, processing stages, and delivery status' %></small>
-                                </div>
+                                                <!-- Unified Page Title Card -->
+                        <div class="page-title-card">
+                            <div class="page-title-main">
+                                <h3 class="page-title-heading">
+                                    <i class="fa fa-shopping-bag text-primary"></i><%= language.Order_List %>
+                                </h3>
+                                <p class="page-title-subtitle">
+                                    <%= language.Order_List_Subtitle || 'Track customer laundry orders, processing stages, and delivery status' %>
+                                </p>
+                            </div>
+                            <div class="page-title-actions">
                                 <div class="d-flex align-items-center flex-wrap gap-2">
                                     <% if (accessdata?.logas === 'custmor') { %>
                                     <a href="/index" class="btn btn-sm btn-primary">
@@ -45,6 +48,9 @@
                                     <% } %>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="card border-0 shadow-sm rounded-3">
                             <div class="d-none">
                                 <input type="hiden" name="sym" value="<%= accessdata.symbol %>">
                                 <input type="hiden" name="pls" value="<%= accessdata.plac %>">
@@ -53,14 +59,14 @@
                             </div>
                             <div class="card-body p-4">
                                 <div class="row g-2 mb-3">
-                                    <div class="<%= (login==='master' && typeof storeList !=='undefined' && storeList.length > 0) ? 'col-12 col-md-4 col-lg-3' : 'col-12 col-md-4 col-lg-3' %>">
+                                    <div class="<%= (login==='master' && typeof storeList !=='undefined' && storeList.length > 0) ? 'col-12 col-md-4 col-lg-3' : 'col-12 col-md-4 col-lg-4' %>">
                                         <div class="input-group">
                                             <span class="input-group-text bg-white"><i class="fa fa-search text-muted"></i></span>
                                             <input type="text" class="form-control" id="order_search_input"
                                                 placeholder="Enter, Order#, Phone, Last/First Name, ID">
                                         </div>
                                     </div>
-                                    <div class="col-6 col-sm-6 col-md-3 col-lg-2">
+                                    <div class="col-6 col-sm-6 col-md-4 col-lg-2">
                                         <select class="form-select" id="order_status_filter">
                                             <option value="" selected><%= language.All_Orders || 'All Statuses' %></option>
                                             <% Ordersatus.forEach(function (data){ %>
@@ -68,7 +74,7 @@
                                             <% }) %>
                                         </select>
                                     </div>
-                                    <div class="col-6 col-sm-6 col-md-3 col-lg-2">
+                                    <div class="col-6 col-sm-6 col-md-4 col-lg-2">
                                         <select class="form-select" id="order_type_filter">
                                             <option value="" selected><%= language.All_Order_Types || 'All Order Types' %></option>
                                             <option value="Counter • Counter">1. Counter • Counter</option>
@@ -78,7 +84,7 @@
                                         </select>
                                     </div>
                                     <% if (login==='master' && typeof storeList !=='undefined' && storeList.length > 0) { %>
-                                        <div class="col-6 col-sm-6 col-md-3 col-lg-2">
+                                        <div class="col-12 col-sm-4 col-md-4 col-lg-2">
                                             <select class="form-select" id="order_store_filter">
                                                 <option value="" selected><%= language.All_Stores || 'All Stores' %></option>
                                                 <% storeList.forEach(function (st){ %>
@@ -87,19 +93,11 @@
                                             </select>
                                         </div>
                                     <% } %>
-                                    <div class="col-6 col-sm-4 col-md-3 col-lg-2">
+                                    <div class="<%= (login==='master' && typeof storeList !=='undefined' && storeList.length > 0) ? 'col-6 col-sm-4 col-md-4 col-lg-1' : 'col-6 col-md-6 col-lg-2' %>">
                                         <input type="date" class="form-control" id="order_start_date" title="Start Date">
                                     </div>
-                                    <div class="col-6 col-sm-4 col-md-3 col-lg-2">
+                                    <div class="<%= (login==='master' && typeof storeList !=='undefined' && storeList.length > 0) ? 'col-6 col-sm-4 col-md-4 col-lg-2' : 'col-6 col-md-6 col-lg-2' %>">
                                         <input type="date" class="form-control" id="order_end_date" title="End Date">
-                                    </div>
-                                    <div class="col-12 col-sm-4 col-md-3 col-lg-2">
-                                        <select class="form-select" id="order_page_length">
-                                            <option value="10">10 / page</option>
-                                            <option value="25">25 / page</option>
-                                            <option value="50">50 / page</option>
-                                            <option value="100" selected>100 / page</option>
-                                        </select>
                                     </div>
                                 </div>
 
@@ -264,7 +262,6 @@
                             ajaxUrl: '/order/list/data',
                             order: [[0, 'desc']],
                             searchInput: '#order_search_input',
-                            pageLengthSelect: '#order_page_length',
                             filterInputs: '#order_status_filter, #order_type_filter, #order_store_filter, #order_start_date, #order_end_date',
                             getFilters: function () {
                                 return {

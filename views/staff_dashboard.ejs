@@ -18,52 +18,42 @@
                     <input type="hidden" id="currencySymbol" value="<%= accessdata?.masterstore?.currency_symbol || accessdata?.symbol || '$' %>">
                 </div>
 
-                <!-- 1. Staff Greeting & Quick Action Header -->
-                <div class="col-12 mb-4">
-                    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-                        <div class="card-body p-4">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="rounded-4 bg-primary bg-opacity-10 text-white p-3 d-inline-flex align-items-center justify-content-center" style="width: 58px; height: 58px;">
-                                        <i class="fas fa-id-badge fs-3"></i>
-                                    </div>
-                                    <div>
-                                        <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-                                            <h2 class="fw-bold text-dark mb-0 fs-4">
-                                                <%= language.Welcome_back || 'Welcome back' %>, <%= accessdata?.topbardata?.name || 'Staff' %>!
-                                            </h2>
-                                            <span class="badge bg-primary bg-opacity-10 text-white rounded-pill px-3 py-1 fs-12 fw-semibold">
-                                                <i class="fas fa-user-tag me-1"></i>
-                                                <%= (roll && roll.roll) ? roll.roll : (language.Staff || 'Staff Member') %>
-                                            </span>
-                                            <% if (typeof storeName !== 'undefined' && storeName) { %>
-                                                <span class="badge bg-light text-dark border rounded-pill px-3 py-1 fs-12 fw-semibold">
-                                                    <i class="fas fa-store text-primary me-1"></i>
-                                                    <%= storeName %>
-                                                </span>
-                                            <% } %>
-                                        </div>
-                                        <p class="text-muted mb-0 fs-13">
-                                            <%= language.Staff_Dashboard_Subtitle || 'Track your personal daily performance, order bookings, and sales revenue.' %>
-                                        </p>
-                                    </div>
-                                </div>
+                <!-- 1. Unified Page Title Card -->
+                <div class="col-12">
+                    <div class="page-title-card">
+                        <div class="page-title-main">
+                            <h3 class="page-title-heading">
+                                <i class="fas fa-id-badge"></i>
+                                <span><%= language.Welcome_back || 'Welcome back' %>, <%= accessdata?.topbardata?.name || 'Staff' %>!</span>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fs-12 fw-semibold">
+                                    <i class="fas fa-user-tag me-1"></i>
+                                    <%= (roll && roll.roll) ? roll.roll : (language.Staff || 'Staff Member') %>
+                                </span>
+                                <% if (typeof storeName !== 'undefined' && storeName) { %>
+                                    <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-3 py-1 fs-12 fw-semibold">
+                                        <i class="fas fa-store text-primary me-1"></i>
+                                        <%= storeName %>
+                                    </span>
+                                <% } %>
+                            </h3>
+                            <p class="page-title-subtitle">
+                                <%= language.Staff_Dashboard_Subtitle || 'Track your personal daily performance, order bookings, and sales revenue.' %>
+                            </p>
+                        </div>
 
-                                <div class="d-flex align-items-center gap-2">
-                                    <% if (typeof canAccessPos !== 'undefined' && canAccessPos) { %>
-                                        <a href="/pos-2" class="btn btn-primary px-4 py-2 rounded-pill fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
-                                            <i class="fas fa-cash-register"></i>
-                                            <span><%= language.POS_Screen || 'Open WebPOS Screen' %></span>
-                                        </a>
-                                    <% } %>
-                                    <% if (typeof canReadOrders !== 'undefined' && canReadOrders) { %>
-                                        <a href="/order/list" class="btn btn-outline-secondary px-3 py-2 rounded-pill fw-semibold d-inline-flex align-items-center gap-2">
-                                            <i class="fas fa-boxes"></i>
-                                            <span><%= language.Orders || 'Orders' %></span>
-                                        </a>
-                                    <% } %>
-                                </div>
-                            </div>
+                        <div class="page-title-actions">
+                            <% if (typeof canAccessPos !== 'undefined' && canAccessPos) { %>
+                                <a href="/pos-2" class="btn btn-primary btn-sm px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
+                                    <i class="fas fa-cash-register"></i>
+                                    <span><%= language.POS_Screen || 'Open WebPOS Screen' %></span>
+                                </a>
+                            <% } %>
+                            <% if (typeof canReadOrders !== 'undefined' && canReadOrders) { %>
+                                <a href="/order/list" class="btn btn-outline-secondary btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+                                    <i class="fas fa-boxes"></i>
+                                    <span><%= language.Orders || 'Orders' %></span>
+                                </a>
+                            <% } %>
                         </div>
                     </div>
                 </div>
@@ -130,17 +120,17 @@
                 <!-- 3. Recent Orders Created by Staff -->
                 <% if (typeof canReadOrders === 'undefined' || canReadOrders) { %>
                     <div class="col-12 mb-4">
-                        <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                        <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
                             <div class="card-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                <div class="d-flex align-items-center gap-2">
-                                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-inline-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
+                                <div class="d-flex align-items-center">
+                                    <div class="settings-icon-badge badge-info-glass">
                                         <i class="fas fa-history"></i>
                                     </div>
                                     <div>
-                                        <h4 class="card-title mb-0 fw-bold text-dark fs-6">
+                                        <h4 class="card-title mb-0 fw-bold">
                                             <%= (typeof canViewAllStaffRecords !== 'undefined' && canViewAllStaffRecords) ? (language.Store_Recent_Orders || 'Store Recent Orders') : (language.Recent_Order || 'My Recent Orders') %> (Top 10)
                                         </h4>
-                                        <small class="text-muted fs-12">
+                                        <small class="text-muted">
                                             <%= (typeof canViewAllStaffRecords !== 'undefined' && canViewAllStaffRecords) ? (language.Store_Recent_Orders_Subtitle || 'Live list of the most recent bookings created across this store') : (language.Staff_Recent_Orders_Subtitle || 'Live list of the most recent bookings created under your account') %>
                                         </small>
                                     </div>
