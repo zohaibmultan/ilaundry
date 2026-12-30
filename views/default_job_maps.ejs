@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta') -%>
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar', { titel: accessdata?.topbardata?.name }) -%>
+
+    <%
+        const safeTree = (typeof jobTypeTree !== 'undefined' && Array.isArray(jobTypeTree)) ? jobTypeTree : [];
+        const safeStats = (typeof stats !== 'undefined' && stats) ? stats : { total: 0, roots: 0, subtypes: 0, active: 0, inactive: 0 };
+    %>
+
+    <!--********** Content body start **********-->
+    <div class="content-body">
+        <div class="container-fluid min-vh-100 pb-5">
+
+            <!-- 1. Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas fa-sitemap"></i>
+                        <span>Default Job Maps</span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Master hierarchy of parent job types and nested sub-types automatically copied to every newly created store — drag rows or click sequence numbers to reorder.
+                    </p>
+                </div>
+                <div class="page-title-actions">
+                    <a href="/tool/default-job-maps/create" class="btn btn-primary btn-sm px-3 fw-semibold shadow-sm text-nowrap">
+                        <i class="fas fa-plus me-1"></i>Add Job Map
+                    </a>
+                </div>
+            </div>
+
+            <!-- 2. Search & Filters Card -->
+            <div class="settings-section-card mb-4 ms-auto-height">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-filter text-primary"></i>
+                        <h6 class="settings-card-title mb-0">Search &amp; Filters</h6>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" id="btnExpandAllTree" title="Expand All">
+                            <i class="fas fa-expand-arrows-alt me-1"></i>
+                            <span class="d-none d-sm-inline">Expand All</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" id="btnCollapseAllTree" title="Collapse All">
+                            <i class="fas fa-compress-arrows-alt me-1"></i>
+                            <span class="d-none d-sm-inline">Collapse All</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnResetDefaultJtFilters">
+                            <i class="fas fa-undo me-1"></i><%= (typeof language !== 'undefined' && language.Reset) ? language.Reset : 'Reset' %>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-8">
+                        <label class="form-label fw-semibold small mb-1" for="jobTypeSearch"><%= (typeof language !== 'undefined' && language.Search) ? language.Search : 'Search Job Map' %></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light-subtle text-muted"><i class="fas fa-search"></i></span>
+                            <input type="search" class="form-control" id="jobTypeSearch" placeholder="Search default job types or sub-types..." autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label fw-semibold small mb-1" for="jobTypeStatusFilter">Status</label>
+                        <select class="form-select" id="jobTypeStatusFilter">
+                            <option value="all"><%= (typeof language !== 'undefined' && language.All_Status) ? language.All_Status : 'All Status' %></option>
+                            <option value="active"><%= (typeof language !== 'undefined' && language.Active) ? language.Active : 'Active' %></option>
+                            <option value="inactive"><%= (typeof language !== 'undefined' && language.Inactive) ? language.Inactive : 'Inactive' %></option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Default Job Maps Tree Directory Card -->
+            <div class="settings-section-card mb-0 ms-auto-height">
+                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center">
+                        <div class="settings-icon-badge badge-info-glass">
+                            <i class="fas fa-sitemap"></i>
+                        </div>
+                        <div>
+                            <h5 class="settings-card-title mb-0">Default Job Maps Tree</h5>
+                            <p class="settings-card-subtitle mb-0">Active job maps and sub-types are copied automatically when any new store is registered</p>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                            <i class="fas fa-layer-group text-primary"></i>
+                            <span class="text-muted small">Total:</span>
+                            <strong class="fs-6" id="jtStatTotal"><%= safeStats.total %></strong>
+                        </div>
+                        <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                            <i class="fas fa-folder text-info"></i>
+                            <span class="text-muted small">Parents:</span>
+                            <strong class="fs-6"><%= safeStats.roots %></strong>
+                        </div>
+                        <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                            <i class="fas fa-code-branch text-secondary"></i>
+                            <span class="text-muted small">Sub-Types:</span>
+                            <strong class="fs-6"><%= safeStats.subtypes %></strong>
+                        </div>
+                        <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                            <i class="fas fa-check-circle text-success"></i>
+                            <span class="text-muted small">Active:</span>
+                            <strong class="fs-6 text-success" id="jtStatActive"><%= safeStats.active %></strong>
+                        </div>
+                        <div class="jt-kpi-pill d-flex align-items-center gap-2">
+                            <i class="fas fa-pause-circle text-danger"></i>
+                            <span class="text-muted small">Inactive:</span>
+                            <strong class="fs-6 text-danger" id="jtStatInactive"><%= safeStats.inactive %></strong>
+                        </div>
+                    </div>
+                </div>
+
+                <% if (safeTree.length === 0) { %>
+                <div class="text-center py-5 border rounded-3">
+                    <div class="mb-3">
+                        <i class="fas fa-sitemap fa-3x text-primary opacity-50"></i>
+                    </div>
+                    <h5 class="fw-bold mb-1">No Default Job Maps Yet</h5>
+                    <p class="text-muted small mb-3">Create your first default job map to pre-populate new stores automatically.</p>
+                    <a href="/tool/default-job-maps/create" class="btn btn-sm btn-primary">
+                        <i class="fas fa-plus me-2"></i>Create First Job Map
+                    </a>
+                </div>
+                <% } else { %>
+                <%
+                    function renderDefaultTreeLevel(nodes, isRootLevel, parentId) {
+                %>
+                <ul class="<%= isRootLevel ? 'jt-tree-list' : 'jt-tree-children' %>"
+                    data-parent-id="<%= parentId ? parentId : '' %>">
+                    <% nodes.forEach(function(node, idx) {
+                        const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+                        const isActive = node.status === 'active';
+                        const displaySeq = (node.sequence_no && Number(node.sequence_no) > 0) ? Number(node.sequence_no) : (idx + 1);
+                    %>
+                    <li class="jt-tree-item"
+                        data-id="<%= node.id %>"
+                        data-parent-id="<%= node.parent_id ? node.parent_id : '' %>"
+                        data-store-id="0"
+                        data-seq="<%= displaySeq %>"
+                        data-name="<%= (node.name || '').toLowerCase() %>"
+                        data-label="<%= node.name || '' %>"
+                        data-desc="<%= (node.description || '').toLowerCase() %>"
+                        data-status="<%= node.status %>">
+                        <div class="jt-tree-row <%= node.depth === 0 ? 'jt-is-root' : '' %>">
+                            <!-- Left: Drag Handle + Seq Badge + Toggle + Thumbnail + Info -->
+                            <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                                <div class="jt-reorder-controls d-inline-flex align-items-center gap-1 flex-shrink-0">
+                                    <span class="jt-drag-handle" title="Drag to reorder">
+                                        <i class="fas fa-grip-vertical"></i>
+                                    </span>
+                                    <button type="button"
+                                            class="btn btn-sm jt-seq-badge btn-jt-move-seq"
+                                            data-id="<%= node.id %>"
+                                            data-name="<%= node.name %>"
+                                            data-seq="<%= displaySeq %>"
+                                            title="Click to move position">
+                                        <%= displaySeq %>
+                                    </button>
+                                </div>
+
+                                <% if (hasChildren) { %>
+                                <button type="button" class="jt-tree-toggle" aria-expanded="true" title="Expand / Collapse">
+                                    <i class="fas fa-chevron-down"></i>
+                                </button>
+                                <% } else { %>
+                                <span class="jt-tree-leaf-dot" aria-hidden="true">
+                                    <i class="fas fa-circle"></i>
+                                </span>
+                                <% } %>
+
+                                <% if (node.image_url) { %>
+                                <img src="<%= node.image_url %>" alt="<%= node.name %>" class="jt-tree-thumb" onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none');">
+                                <div class="jt-tree-thumb-fallback d-none">
+                                    <i class="fas <%= node.depth === 0 ? 'fa-folder' : 'fa-tag' %>"></i>
+                                </div>
+                                <% } else { %>
+                                <div class="jt-tree-thumb-fallback">
+                                    <i class="fas <%= node.depth === 0 ? 'fa-folder' : 'fa-tag' %>"></i>
+                                </div>
+                                <% } %>
+
+                                <div class="min-w-0 flex-grow-1">
+                                    <div class="d-flex align-items-center flex-wrap gap-2">
+                                        <span class="fw-bold text-truncate"><%= node.name %></span>
+                                        <% if (hasChildren) { %>
+                                        <span class="badge bg-info-subtle text-info rounded-pill">
+                                            <%= node.childCount %> <%= node.childCount === 1 ? 'child' : 'children' %>
+                                        </span>
+                                        <% } %>
+                                    </div>
+                                    <% if (node.description) { %>
+                                    <div class="text-muted text-truncate jt-tree-desc mt-1" title="<%= node.description %>">
+                                        <%= node.description %>
+                                    </div>
+                                    <% } %>
+                                </div>
+                            </div>
+
+                            <!-- Right: Status Toggle + Actions -->
+                            <div class="d-flex align-items-center gap-3 flex-shrink-0 flex-wrap justify-content-end">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input jt-status-toggle"
+                                               type="checkbox"
+                                               role="switch"
+                                               data-id="<%= node.id %>"
+                                               <%= isActive ? 'checked' : '' %>
+                                               title="<%= isActive ? 'Active (copied to new stores)' : 'Inactive (skipped on new stores)' %>">
+                                    </div>
+                                    <span class="badge-status-pill jt-status-badge <%= isActive ? 'status-completed' : 'status-cancelled' %>">
+                                        <%= isActive ? 'Active' : 'Inactive' %>
+                                    </span>
+                                </div>
+
+                                <div class="server-dt-actions d-flex align-items-center gap-1">
+                                    <a href="/tool/default-job-maps/create?parent_id=<%= node.id %>"
+                                       class="btn-dt-action btn-view"
+                                       title="Add Sub-Type under <%= node.name %>">
+                                        <i class="fa fa-plus"></i>
+                                    </a>
+                                    <a href="/tool/default-job-maps/edit/<%= node.id %>"
+                                       class="btn-dt-action btn-edit"
+                                       title="Edit <%= node.name %>">
+                                        <i class="fa fa-pen"></i>
+                                    </a>
+                                    <button type="button"
+                                            class="btn-dt-action btn-delete btn-jt-delete"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#deleteJobTypeModal"
+                                            data-id="<%= node.id %>"
+                                            data-name="<%= node.name %>"
+                                            data-descendants="<%= node.totalDescendantCount %>"
+                                            title="Delete <%= node.name %>">
+                                        <i class="fa fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <% if (hasChildren) { %>
+                        <% renderDefaultTreeLevel(node.children, false, node.id); %>
+                        <% } %>
+                    </li>
+                    <% }); %>
+                </ul>
+                <%
+                    }
+                %>
+
+                <div id="jtFilterDragHint" class="alert alert-info py-2 px-3 small mb-3 d-none d-flex align-items-center gap-2">
+                    <i class="fas fa-info-circle"></i>
+                    <span>Drag-and-drop reordering is paused while search or status filters are active. Clear filters to reorder.</span>
+                </div>
+
+                <div id="jobTypeTreeRoot" data-can-edit="1" data-base-url="/tool/default-job-maps">
+                    <% renderDefaultTreeLevel(safeTree, true, null); %>
+                </div>
+
+                <!-- Empty Filter State -->
+                <div id="jtEmptyFilterState" class="text-center py-5 border rounded-3 d-none">
+                    <i class="fas fa-search fa-2x text-muted mb-2 opacity-50"></i>
+                    <h6 class="fw-bold mb-1">No matching default job maps found</h6>
+                    <p class="text-muted small mb-0">Try adjusting your search query or status filter.</p>
+                </div>
+                <% } %>
+            </div>
+
+        </div>
+    </div>
+    <!--********** Content body end **********-->
+
+    <!-- Modal: Delete Default Job Map -->
+    <div class="modal fade" id="deleteJobTypeModal" tabindex="-1" aria-labelledby="deleteJobTypeModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <form method="post" action="" id="deleteJobTypeForm" class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="deleteJobTypeModalLabel">
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 34px; height: 34px;">
+                            <i class="fas fa-exclamation-triangle"></i>
+                        </span>
+                        <span>Delete Default Job Map</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="mb-2">
+                        Are you sure you want to permanently remove the default job map
+                        <strong id="deleteJobTypeModalName"></strong>?
+                    </p>
+                    <div id="deleteJobTypeCascadeAlert" class="alert alert-danger py-2 px-3 small mb-2 d-none">
+                        <i class="fas fa-exclamation-circle me-1"></i>
+                        <span id="deleteJobTypeCascadeText"></span>
+                    </div>
+                    <p class="small text-muted mb-0">
+                        Existing stores will keep their current job maps. New stores created afterwards will not include this item.
+                    </p>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                        <%= (typeof language !== 'undefined' && language.Cancel) ? language.Cancel : 'Cancel' %>
+                    </button>
+                    <button type="submit" class="btn btn-danger">
+                        <i class="fa fa-trash me-1"></i>
+                        <%= (typeof language !== 'undefined' && language.Delete) ? language.Delete : 'Delete' %>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Move Sequence Position -->
+    <div class="modal fade" id="jtMovePositionModal" tabindex="-1" aria-labelledby="jtMovePositionModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content shadow-lg border-0 rounded-4">
+                <div class="modal-header border-bottom py-2 px-3">
+                    <h6 class="modal-title fw-bold d-flex align-items-center mb-0" id="jtMovePositionModalLabel">
+                        <i class="fas fa-sort-numeric-down text-primary me-2"></i>
+                        <span>Move Position</span>
+                    </h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="text-center mb-3">
+                        <div class="text-muted small">Moving item</div>
+                        <div class="fw-bold fs-6 text-truncate px-2" id="jtMoveItemName">Item</div>
+                        <div class="badge bg-info-subtle text-info border border-info-subtle mt-1 px-2 py-1">
+                            Position #<span id="jtMoveCurrentPos">1</span> of <span id="jtMoveSiblingTotal">1</span>
+                        </div>
+                    </div>
+                    <div class="d-grid gap-2 mb-3">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill fw-semibold btn-jt-quick-move" data-pos="top">
+                            <i class="fas fa-arrow-up me-1"></i>Move to Top (#1)
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill fw-semibold btn-jt-quick-move" data-pos="bottom">
+                            <i class="fas fa-arrow-down me-1"></i>Move to Bottom
+                        </button>
+                    </div>
+                    <div class="border-top pt-2">
+                        <label class="form-label small fw-bold text-muted mb-1" for="jtMoveTargetPosInput">Or Enter Exact Position #</label>
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text"><i class="fas fa-hashtag text-muted"></i></span>
+                            <input type="number" class="form-control" id="jtMoveTargetPosInput" min="1" step="1" placeholder="e.g. 1">
+                            <button class="btn btn-primary" id="btnJtApplyMovePos" type="button">
+                                <i class="fas fa-check me-1"></i>Move
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <%- include('templet/footer') -%>
+    </div>
+    <!--********** Main wrapper end **********-->
+
+    <%- include('templet/script') -%>
+    <script src="/js/pages/job-types-tree.js?v=2"></script>
+</body>
+
+</html>

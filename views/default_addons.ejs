@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta') -%>
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar', { titel: accessdata?.topbardata?.name }) -%>
+
+    <%
+        const safeStats = (typeof stats !== 'undefined' && stats) ? stats : { total: 0, active: 0, inactive: 0 };
+        const safeNextSeq = (typeof nextSeq !== 'undefined' && Number(nextSeq) > 0) ? Number(nextSeq) : 1;
+    %>
+
+    <!--********** Content body start **********-->
+    <div class="content-body">
+        <div class="container-fluid min-vh-100 pb-5">
+
+            <!-- 1. Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas fa-puzzle-piece"></i>
+                        <span>Default Add-ons</span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        Master catalog of unpriced service add-ons automatically copied to every newly created store.
+                    </p>
+                </div>
+                <div class="page-title-actions">
+                    <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#addDefaultAddonModal">
+                        <i class="fas fa-plus me-1"></i>Add Default Add-on
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Search & Filters Card -->
+            <div class="settings-section-card mb-4 ms-auto-height">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-filter text-primary"></i>
+                        <h6 class="settings-card-title mb-0">Search &amp; Filters</h6>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnResetDefaultAddonFilters">
+                        <i class="fas fa-undo me-1"></i><%= (typeof language !== 'undefined' && language.Reset) ? language.Reset : 'Reset' %>
+                    </button>
+                </div>
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-12 col-md-8">
+                        <label class="form-label fw-semibold small mb-1" for="dtDefaultAddonSearch"><%= (typeof language !== 'undefined' && language.Search) ? language.Search : 'Search Add-on' %></label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light-subtle text-muted"><i class="fas fa-search"></i></span>
+                            <input class="form-control" type="search" id="dtDefaultAddonSearch" placeholder="Search by add-on name...">
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label fw-semibold small mb-1" for="dtDefaultAddonStatus">Status</label>
+                        <select class="form-select" id="dtDefaultAddonStatus">
+                            <option value="all"><%= (typeof language !== 'undefined' && language.All_Status) ? language.All_Status : 'All Status' %></option>
+                            <option value="0"><%= (typeof language !== 'undefined' && language.Active) ? language.Active : 'Active' %></option>
+                            <option value="1"><%= (typeof language !== 'undefined' && language.Inactive) ? language.Inactive : 'Inactive' %></option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Default Add-ons Table Card -->
+            <div class="settings-section-card mb-0 ms-auto-height">
+                <div class="settings-card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center">
+                        <div class="settings-icon-badge badge-info-glass">
+                            <i class="fas fa-puzzle-piece"></i>
+                        </div>
+                        <div>
+                            <h5 class="settings-card-title mb-0">Default Add-ons Directory</h5>
+                            <p class="settings-card-subtitle mb-0">Copied unpriced to newly created stores so each branch can configure per-job-map pricing</p>
+                        </div>
+                    </div>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill px-3 py-2 fw-semibold" id="defaultAddonTotalBadge">
+                        <i class="fas fa-puzzle-piece me-1"></i><%= safeStats.total %> Add-on<%= safeStats.total === 1 ? '' : 's' %>
+                    </span>
+                </div>
+
+                <div class="table-responsive">
+                    <table id="server_default_addons_table" class="table display server-side-dt w-100">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 55px;">#</th>
+                                <th class="text-center" style="width: 85px;">Seq</th>
+                                <th>Add-on Name</th>
+                                <th class="text-center" style="width: 170px;">Status</th>
+                                <th class="text-center" style="width: 110px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    <!--********** Content body end **********-->
+
+    <!-- Modal: Add Default Add-on -->
+    <div class="modal fade" id="addDefaultAddonModal" tabindex="-1" aria-labelledby="addDefaultAddonModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
+            <form action="/tool/default-addons/add" method="post" class="modal-content border-0 shadow-lg rounded-4 need-validation">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="addDefaultAddonModalLabel">
+                        <i class="fas fa-plus-circle text-primary"></i>
+                        <span>Add Default Add-on</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="add_default_addon_name">
+                                Add-on Name <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" class="form-control" id="add_default_addon_name" name="addon_name" maxlength="45" placeholder="e.g. WHITE, EXTRA STAIN, LINED" required>
+                            <small class="text-muted">Copied to newly created stores with $0 base price so each store sets its own job-map pricing.</small>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="add_default_addon_seq">
+                                Sequence Order
+                            </label>
+                            <input type="number" min="0" step="1" class="form-control" id="add_default_addon_seq" name="sequence_no" value="<%= safeNextSeq %>">
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="add_default_addon_active" name="active" value="0" checked>
+                                <label class="form-check-label fw-semibold" for="add_default_addon_active">
+                                    Active (copy automatically to new stores)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary fw-semibold" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-1"></i><%= (typeof language !== 'undefined' && language.Cancel) ? language.Cancel : 'Cancel' %>
+                    </button>
+                    <button type="submit" class="btn btn-primary fw-semibold shadow-sm">
+                        <i class="fas fa-save me-1"></i><%= (typeof language !== 'undefined' && language.Save) ? language.Save : 'Save' %>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Edit Default Add-on -->
+    <div class="modal fade" id="editDefaultAddonModal" tabindex="-1" aria-labelledby="editDefaultAddonModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down" role="document">
+            <form action="" id="editDefaultAddonForm" method="post" class="modal-content border-0 shadow-lg rounded-4 need-validation">
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold d-flex align-items-center gap-2" id="editDefaultAddonModalLabel">
+                        <i class="fas fa-pencil-alt text-primary"></i>
+                        <span>Edit Default Add-on</span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="edit_default_addon_name">
+                                Add-on Name <span class="text-danger">*</span>
+                            </label>
+                            <input type="text" class="form-control" id="edit_default_addon_name" name="addon_name_update" maxlength="45" placeholder="Enter add-on name" required>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-semibold" for="edit_default_addon_seq">
+                                Sequence Order
+                            </label>
+                            <input type="number" min="0" step="1" class="form-control" id="edit_default_addon_seq" name="sequence_no_update" value="1">
+                        </div>
+
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="edit_default_addon_active" name="active_update" value="0">
+                                <label class="form-check-label fw-semibold" for="edit_default_addon_active">
+                                    Active (copy automatically to new stores)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-outline-secondary fw-semibold" data-bs-dismiss="modal">
+                        <i class="fas fa-times me-1"></i><%= (typeof language !== 'undefined' && language.Cancel) ? language.Cancel : 'Cancel' %>
+                    </button>
+                    <button type="submit" class="btn btn-primary fw-semibold shadow-sm">
+                        <i class="fas fa-save me-1"></i><%= (typeof language !== 'undefined' && language.Save) ? language.Save : 'Save' %>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Delete Confirmation -->
+    <div class="modal fade" id="deleteDefaultAddonModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="POST" action="" id="deleteDefaultAddonForm" class="modal-content text-center p-3 border-0 shadow-lg rounded-4">
+                <div class="modal-body pt-4">
+                    <div class="mb-3">
+                        <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" style="width: 64px; height: 64px;">
+                            <i class="fas fa-trash-alt fs-3"></i>
+                        </span>
+                    </div>
+                    <h4 class="mb-2 fw-bold">Delete Default Add-on</h4>
+                    <p class="text-muted mb-1">Are you sure you want to remove this default add-on?</p>
+                    <p class="fw-bold text-danger fs-5 mb-2" id="deleteDefaultAddonTitle"></p>
+                    <p class="small text-muted mb-4">Existing stores will keep their current add-ons. New stores created afterwards will not include this add-on.</p>
+                    <div class="d-flex gap-2 justify-content-center">
+                        <button type="button" class="btn btn-outline-secondary px-4 fw-semibold" data-bs-dismiss="modal">
+                            <i class="fas fa-times me-1"></i>Cancel
+                        </button>
+                        <button type="submit" class="btn btn-danger px-4 fw-semibold">
+                            <i class="fas fa-trash me-1"></i>Yes, Delete
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <%- include('templet/footer') -%>
+    </div>
+    <!--********** Main wrapper end **********-->
+
+    <%- include('templet/script') -%>
+
+    <script>
+        $(document).ready(function () {
+            const table = initServerDataTable('#server_default_addons_table', {
+                ajaxUrl: '/tool/default-addons/data',
+                searchInput: '#dtDefaultAddonSearch',
+                pageLength: 100,
+                filterElements: {
+                    status_filter: '#dtDefaultAddonStatus'
+                },
+                order: [[1, 'asc']],
+                columns: [
+                    {
+                        data: null,
+                        orderable: false,
+                        searchable: false,
+                        className: 'text-center',
+                        render: function (data, type, row, meta) {
+                            return `<span class="text-muted fw-semibold">${meta.settings._iDisplayStart + meta.row + 1}</span>`;
+                        }
+                    },
+                    {
+                        data: 'sequence_no',
+                        className: 'text-center',
+                        render: function (data) {
+                            const seq = (data !== undefined && data !== null) ? data : 0;
+                            return `<span class="badge bg-light-subtle text-body border fw-semibold px-2 py-1">${seq}</span>`;
+                        }
+                    },
+                    {
+                        data: 'addon',
+                        render: function (data) {
+                            return `<span class="fw-semibold">${escapeHtml(data)}</span>`;
+                        }
+                    },
+                    {
+                        data: 'status',
+                        className: 'text-center',
+                        render: function (data, type, row) {
+                            const isActive = String(data) === '0';
+                            const pillClass = isActive ? 'status-completed' : 'status-cancelled';
+                            const pillLabel = isActive ? '<%= (typeof language !== "undefined" && language.Active) ? language.Active : "Active" %>' : '<%= (typeof language !== "undefined" && language.Inactive) ? language.Inactive : "Inactive" %>';
+                            return `
+                                <div class="d-inline-flex align-items-center justify-content-center gap-2">
+                                    <div class="form-check form-switch m-0">
+                                        <input class="form-check-input toggle-default-addon-status" type="checkbox" role="switch"
+                                            data-id="${row.id}" ${isActive ? 'checked' : ''}
+                                            aria-label="Toggle add-on status"
+                                            title="${isActive ? 'Active (copied to new stores)' : 'Inactive (skipped on new stores)'}">
+                                    </div>
+                                    <span class="badge-status-pill ${pillClass}">${pillLabel}</span>
+                                </div>
+                            `;
+                        }
+                    },
+                    {
+                        data: null,
+                        orderable: false,
+                        searchable: false,
+                        className: 'text-center',
+                        render: function (data, type, row) {
+                            return `
+                                <div class="tbl-action-group justify-content-center">
+                                    <button type="button" class="btn-dt-action btn-edit btn-edit-default-addon"
+                                        data-bs-toggle="modal" data-bs-target="#editDefaultAddonModal"
+                                        data-id="${row.id}"
+                                        data-name="${escapeHtml(row.addon)}"
+                                        data-seq="${row.sequence_no || 0}"
+                                        data-status="${String(row.status) === '1' ? '1' : '0'}"
+                                        title="Edit Default Add-on">
+                                        <i class="fas fa-pencil-alt"></i>
+                                    </button>
+                                    <button type="button" class="btn-dt-action btn-delete btn-delete-default-addon"
+                                        data-bs-toggle="modal" data-bs-target="#deleteDefaultAddonModal"
+                                        data-id="${row.id}"
+                                        data-name="${escapeHtml(row.addon)}"
+                                        title="Delete Default Add-on">
+                                        <i class="fas fa-trash-alt"></i>
+                                    </button>
+                                </div>
+                            `;
+                        }
+                    }
+                ],
+                onDraw: function (settings) {
+                    const badge = document.getElementById('defaultAddonTotalBadge');
+                    if (!badge || !settings || !settings.json) return;
+                    const filtered = Number(settings.json.recordsFiltered || 0);
+                    const total = Number(settings.json.recordsTotal || 0);
+                    const label = (filtered !== total)
+                        ? `${filtered} of ${total} Add-on${total === 1 ? '' : 's'}`
+                        : `${total} Add-on${total === 1 ? '' : 's'}`;
+                    badge.innerHTML = `<i class="fas fa-puzzle-piece me-1"></i>${label}`;
+                }
+            });
+
+            // Reset filters
+            $('#btnResetDefaultAddonFilters').on('click', function () {
+                $('#dtDefaultAddonSearch').val('');
+                $('#dtDefaultAddonStatus').val('all').trigger('change');
+                if (table) {
+                    table.search('').draw();
+                }
+            });
+
+            // Dual-bound Edit Modal population (Rule I)
+            function populateEditModal(trigger) {
+                const $btn = $(trigger).closest('.btn-edit-default-addon, [data-bs-toggle="modal"], button, a');
+                const id = $btn.attr('data-id');
+                if (!id) return;
+
+                $('#editDefaultAddonForm').attr('action', '/tool/default-addons/edit/' + encodeURIComponent(id));
+                $('#edit_default_addon_name').val($btn.attr('data-name') || '');
+                $('#edit_default_addon_seq').val($btn.attr('data-seq') || '0');
+                $('#edit_default_addon_active').prop('checked', String($btn.attr('data-status')) === '0');
+            }
+
+            $(document).on('click', '.btn-edit-default-addon', function () {
+                populateEditModal(this);
+            });
+
+            $('#editDefaultAddonModal').on('show.bs.modal', function (e) {
+                if (e.relatedTarget) {
+                    populateEditModal(e.relatedTarget);
+                }
+            });
+
+            $('#editDefaultAddonForm').on('submit', function (e) {
+                const action = $(this).attr('action');
+                if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
+                    e.preventDefault();
+                    alert('Invalid update destination: please close and re-open the edit dialog.');
+                    return false;
+                }
+            });
+
+            // Dual-bound Delete Modal population (Rule I)
+            function populateDeleteModal(trigger) {
+                const $btn = $(trigger).closest('.btn-delete-default-addon, [data-bs-toggle="modal"], button, a');
+                const id = $btn.attr('data-id');
+                const name = $btn.attr('data-name') || '';
+                if (id) {
+                    $('#deleteDefaultAddonForm').attr('action', '/tool/default-addons/delete/' + encodeURIComponent(id));
+                }
+                $('#deleteDefaultAddonTitle').text(name);
+            }
+
+            $(document).on('click', '.btn-delete-default-addon', function () {
+                populateDeleteModal(this);
+            });
+
+            $('#deleteDefaultAddonModal').on('show.bs.modal', function (e) {
+                if (e.relatedTarget) {
+                    populateDeleteModal(e.relatedTarget);
+                }
+            });
+
+            $('#deleteDefaultAddonForm').on('submit', function (e) {
+                const action = $(this).attr('action');
+                if (!action || action === '' || action.endsWith('/') || action.includes('undefined')) {
+                    e.preventDefault();
+                    alert('Invalid delete destination: please close and re-open the confirmation dialog.');
+                    return false;
+                }
+            });
+
+            // Quick Active/Inactive AJAX toggle
+            $(document).on('change', '.toggle-default-addon-status', function () {
+                const $cb = $(this);
+                const id = $cb.attr('data-id');
+                const isChecked = this.checked;
+                const nextStatus = isChecked ? '0' : '1';
+                $cb.prop('disabled', true);
+
+                $.ajax({
+                    url: '/tool/default-addons/toggle-status/' + encodeURIComponent(id),
+                    method: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({ status: nextStatus }),
+                    success: function (resp) {
+                        if (resp && resp.success) {
+                            if (typeof toastr !== 'undefined') {
+                                toastr.success(isChecked ? 'Add-on marked Active' : 'Add-on marked Inactive');
+                            }
+                            table.ajax.reload(null, false);
+                        } else {
+                            $cb.prop('checked', !isChecked);
+                            if (typeof toastr !== 'undefined') {
+                                toastr.error((resp && resp.message) || 'Failed to update status');
+                            }
+                        }
+                    },
+                    error: function () {
+                        $cb.prop('checked', !isChecked);
+                        if (typeof toastr !== 'undefined') {
+                            toastr.error('Failed to update status');
+                        }
+                    },
+                    complete: function () {
+                        $cb.prop('disabled', false);
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>

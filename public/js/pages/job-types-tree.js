@@ -4,6 +4,7 @@
   $(function () {
     var $treeRoot = $("#jobTypeTreeRoot");
     var canEdit = $treeRoot.attr("data-can-edit") === "1";
+    var baseUrl = ($treeRoot.attr("data-base-url") || "/job-types").replace(/\/+$/, "");
 
     // =========================================================================
     // 1. Expand / Collapse Individual Tree Branches & Expand/Collapse All
@@ -115,6 +116,12 @@
     });
     $("#jobTypeStatusFilter").on("change", applyTreeFilter);
 
+    $("#btnResetDefaultJtFilters").on("click", function () {
+      $("#jobTypeSearch").val("");
+      $("#jobTypeStatusFilter").val("all").trigger("change");
+      applyTreeFilter();
+    });
+
     // Store Filter Navigation (Master multi-store)
     $("#jobTypeStoreFilter").on("change", function () {
       var storeVal = $(this).val() || "all";
@@ -138,7 +145,7 @@
 
       $cb.prop("disabled", true);
 
-      fetch("/job-types/status/" + encodeURIComponent(id), {
+      fetch(baseUrl + "/status/" + encodeURIComponent(id), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -205,7 +212,7 @@
 
       $("#deleteJobTypeForm").attr(
         "action",
-        "/job-types/delete/" + encodeURIComponent(id)
+        baseUrl + "/delete/" + encodeURIComponent(id)
       );
       $("#deleteJobTypeModalName").text(name);
 
@@ -491,7 +498,7 @@
       isSavingOrder = true;
       parentUl.classList.add("jt-reordering");
 
-      fetch("/job-types/reorder", {
+      fetch(baseUrl + "/reorder", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -603,7 +610,7 @@
       isSavingOrder = true;
       $controls.prop("disabled", true);
 
-      fetch("/job-types/reorder", {
+      fetch(baseUrl + "/reorder", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

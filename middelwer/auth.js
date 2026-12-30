@@ -7,7 +7,7 @@ const auth = async (req, res, next) => {
     const token = req.cookies.webtoken;
 
     if (!token) {
-        req.flash("error", "Your Are Not Authoried, Please Login first !!!!!!");
+        req.flash("error", "Your are not authoried, Please login first.");
         return res.redirect('/');
     }
 

@@ -599,6 +599,22 @@ const DEFAULT_SIDEBAR_SECTIONS = [
             permKey: "default_service_items",
           },
           {
+            key: "default_job_maps",
+            href: "/tool/default-job-maps",
+            defaultLabel: "Job Maps",
+            langKey: null,
+            defaultIcon: "",
+            permKey: "default_job_maps",
+          },
+          {
+            key: "default_addons",
+            href: "/tool/default-addons",
+            defaultLabel: "Add-ons",
+            langKey: null,
+            defaultIcon: "",
+            permKey: "default_addons",
+          },
+          {
             key: "modules_roles",
             href: "/tool/roll",
             defaultLabel: "User Roles",
@@ -688,6 +704,24 @@ const SUPER_ADMIN_SIDEBAR_SECTIONS = [
         langKey: null,
         defaultIcon: "fa fa-tshirt",
         permKey: "default_service_items",
+      },
+      {
+        key: "default_job_maps",
+        type: "link",
+        href: "/tool/default-job-maps",
+        defaultLabel: "Job Maps",
+        langKey: null,
+        defaultIcon: "fa fa-sitemap",
+        permKey: "default_job_maps",
+      },
+      {
+        key: "default_addons",
+        type: "link",
+        href: "/tool/default-addons",
+        defaultLabel: "Add-ons",
+        langKey: null,
+        defaultIcon: "fa fa-puzzle-piece",
+        permKey: "default_addons",
       },
       {
         key: "modules_roles",
@@ -1291,6 +1325,8 @@ function buildPermissionMap(accessdata) {
     menu_settings: showMenuSettings,
     master_settings: showMasterSetting,
     default_service_items: isSuperAdmin,
+    default_job_maps: isSuperAdmin,
+    default_addons: isSuperAdmin,
     modules_roles: showRoll,
   };
 }

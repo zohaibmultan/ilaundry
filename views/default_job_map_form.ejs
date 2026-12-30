@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en" class="h-100">
+
+<head>
+    <%- include('templet/meta') -%>
+</head>
+
+<body>
+    <%- include('templet/preloder_topbar_sidebar', { titel: accessdata?.topbardata?.name }) -%>
+
+    <%
+        const isEditMode = (typeof mode !== 'undefined' && mode === 'edit');
+        const safeJt = (typeof jobType !== 'undefined' && jobType)
+            ? jobType
+            : { id: null, parent_id: null, name: '', description: '', image: '', image_url: '', status: 'active' };
+        const safeParentOptions = (typeof parentOptions !== 'undefined' && Array.isArray(parentOptions)) ? parentOptions : [];
+        const formAction = isEditMode
+            ? ('/tool/default-job-maps/edit/' + safeJt.id)
+            : '/tool/default-job-maps/create';
+    %>
+
+    <!--********** Content body start **********-->
+    <div class="content-body">
+        <div class="container-fluid min-vh-100 pb-5">
+
+            <!-- Unified Page Title Card -->
+            <div class="page-title-card">
+                <div class="page-title-main">
+                    <h3 class="page-title-heading">
+                        <i class="fas <%= isEditMode ? 'fa-edit' : 'fa-plus-circle' %>"></i>
+                        <span><%= isEditMode ? 'Edit Default Job Map' : 'Add Default Job Map' %></span>
+                    </h3>
+                    <p class="page-title-subtitle">
+                        <%= isEditMode
+                            ? 'Update default job map details, parent placement, status, or image (applies to newly created stores)'
+                            : 'Create a top-level default job map or attach it under an existing parent default job map' %>
+                    </p>
+                </div>
+                <div class="page-title-actions">
+                    <a href="/tool/default-job-maps" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center fw-semibold">
+                        <i class="fas fa-arrow-left me-2"></i>
+                        <span>Back</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="settings-section-card mb-0 ms-auto-height">
+                <form action="<%= formAction %>" method="post" enctype="multipart/form-data" id="defaultJobMapForm" class="needs-validation">
+                    <input type="hidden" name="remove_image" id="jtRemoveImageInput" value="0">
+
+                    <div class="row g-4">
+                        <!-- Left Column: Core Details -->
+                        <div class="col-12 col-lg-8">
+                            <div class="row g-3">
+                                <!-- Parent Default Job Map -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold" for="jtParentId">
+                                        <i class="fa fa-sitemap text-primary me-1"></i>
+                                        Parent Job Map
+                                        <span class="text-muted fw-normal small">(Optional)</span>
+                                    </label>
+                                    <select class="form-select" name="parent_id" id="jtParentId">
+                                        <option value="" <%= (!safeJt.parent_id) ? 'selected' : '' %>>
+                                            --- None (Top-Level Job Map) ---
+                                        </option>
+                                        <% safeParentOptions.forEach(function(opt) { %>
+                                        <option value="<%= opt.id %>" <%= (safeJt.parent_id && Number(safeJt.parent_id) === Number(opt.id)) ? 'selected' : '' %>>
+                                            <%= opt.label %><%= opt.status === 'inactive' ? ' [Inactive]' : '' %>
+                                        </option>
+                                        <% }); %>
+                                    </select>
+                                    <small class="text-muted d-block mt-1">
+                                        Leave empty to create a root job type, or choose a parent to nest this as a sub-type.
+                                    </small>
+                                </div>
+
+                                <!-- Name -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold" for="jtName">
+                                        Job Type / Sub-Type Name <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text"
+                                           class="form-control"
+                                           id="jtName"
+                                           name="name"
+                                           value="<%= safeJt.name %>"
+                                           maxlength="255"
+                                           placeholder="e.g. Dry Clean, Wash, Tailoring, Leather..."
+                                           required>
+                                </div>
+
+                                <!-- Description -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold" for="jtDescription">
+                                        Description
+                                        <span class="text-muted fw-normal small">(Optional)</span>
+                                    </label>
+                                    <textarea class="form-control"
+                                              id="jtDescription"
+                                              name="description"
+                                              rows="4"
+                                              placeholder="Enter a short description for this default job map..."><%= safeJt.description %></textarea>
+                                </div>
+
+                                <!-- Status (Active / Inactive) -->
+                                <div class="col-12">
+                                    <label class="form-label fw-bold d-block mb-2">
+                                        Status <span class="text-danger">*</span>
+                                    </label>
+                                    <div class="row g-2">
+                                        <div class="col-12 col-sm-6">
+                                            <label class="jt-status-option-card w-100 mb-0" for="jtStatusActive">
+                                                <div class="d-flex flex-row align-items-center gap-3 w-100">
+                                                    <input class="form-check-input mt-0 flex-shrink-0"
+                                                           type="radio"
+                                                           name="status"
+                                                           id="jtStatusActive"
+                                                           value="active"
+                                                           <%= (safeJt.status !== 'inactive') ? 'checked' : '' %>>
+                                                    <div class="flex-grow-1">
+                                                        <div class="fw-bold d-flex align-items-center gap-1">
+                                                            <i class="fas fa-check-circle text-success"></i>
+                                                            <span>Active</span>
+                                                        </div>
+                                                        <small class="text-muted d-block">Copied automatically to newly created stores</small>
+                                                    </div>
+                                                </div>
+                                            </label>
+                                        </div>
+                                        <div class="col-12 col-sm-6">
+                                            <label class="jt-status-option-card w-100 mb-0" for="jtStatusInactive">
+                                                <div class="d-flex flex-row align-items-center gap-3 w-100">
+                                                    <input class="form-check-input mt-0 flex-shrink-0"
+                                                           type="radio"
+                                                           name="status"
+                                                           id="jtStatusInactive"
+                                                           value="inactive"
+                                                           <%= (safeJt.status === 'inactive') ? 'checked' : '' %>>
+                                                    <div class="flex-grow-1">
+                                                        <div class="fw-bold d-flex align-items-center gap-1">
+                                                            <i class="fas fa-pause-circle text-danger"></i>
+                                                            <span>Inactive</span>
+                                                        </div>
+                                                        <small class="text-muted d-block">Skipped when provisioning new stores</small>
+                                                    </div>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Column: Optional Image -->
+                        <div class="col-12 col-lg-4">
+                            <label class="form-label fw-bold d-block mb-2">
+                                <i class="fa fa-image text-primary me-1"></i>
+                                Job Map Image
+                                <span class="text-muted fw-normal small">(Optional)</span>
+                            </label>
+
+                            <div class="jt-preview-box p-3 mb-3 d-flex flex-column align-items-center justify-content-center text-center">
+                                <div id="jtPlaceholderBox" class="<%= safeJt.image_url ? 'd-none' : '' %> py-3">
+                                    <i class="fa fa-image fa-3x text-primary opacity-50 mb-2 d-block"></i>
+                                    <div class="fw-semibold small">No Image Selected</div>
+                                    <div class="text-muted fs-12">PNG, JPG, JPEG, WEBP (max 2MB)</div>
+                                </div>
+                                <img id="jtImagePreview"
+                                     src="<%= safeJt.image_url || '' %>"
+                                     alt="Default Job Map Preview"
+                                     class="jt-preview-img rounded-3 <%= safeJt.image_url ? '' : 'd-none' %>">
+                            </div>
+
+                            <input type="file"
+                                   class="d-none"
+                                   id="jtImageInput"
+                                   name="image"
+                                   accept="image/png,image/jpeg,image/jpg,image/webp">
+
+                            <div class="d-grid gap-2">
+                                <label class="btn btn-outline-primary btn-sm fw-semibold mb-0" for="jtImageInput">
+                                    <i class="fa fa-upload me-1"></i>
+                                    <span><%= safeJt.image_url ? 'Change Image' : 'Upload Image' %></span>
+                                </label>
+                                <button type="button"
+                                        class="btn btn-outline-secondary btn-sm d-none"
+                                        id="btnJtResetImage">
+                                    <i class="fa fa-undo me-1"></i>
+                                    <span>Reset Selection</span>
+                                </button>
+                                <% if (isEditMode && safeJt.image_url) { %>
+                                <button type="button"
+                                        class="btn btn-outline-danger btn-sm"
+                                        id="btnJtRemoveExisting">
+                                    <i class="fa fa-trash me-1"></i>
+                                    <span>Remove Current Image</span>
+                                </button>
+                                <% } %>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Form Footer Actions -->
+                    <div class="d-flex justify-content-end align-items-center gap-2 pt-4 mt-4 border-top">
+                        <a href="/tool/default-job-maps" class="btn btn-outline-secondary px-3 fw-semibold">
+                            <i class="fa fa-times me-1"></i>
+                            <span><%= (typeof language !== 'undefined' && language.Cancel) ? language.Cancel : 'Cancel' %></span>
+                        </a>
+                        <button type="submit" class="btn btn-primary px-4 fw-semibold shadow-sm">
+                            <i class="fa fa-save me-2"></i>
+                            <span><%= isEditMode ? 'Update Job Map' : 'Save Job Map' %></span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+    </div>
+    <!--********** Content body end **********-->
+
+    <%- include('templet/footer') -%>
+    </div>
+    <!--********** Main wrapper end **********-->
+
+    <%- include('templet/script') -%>
+
+    <script>
+        (function () {
+            const originalImageUrl = <%- JSON.stringify(safeJt.image_url || '') %>;
+            const fileInput = document.getElementById('jtImageInput');
+            const previewImg = document.getElementById('jtImagePreview');
+            const placeholderBox = document.getElementById('jtPlaceholderBox');
+            const resetBtn = document.getElementById('btnJtResetImage');
+            const removeExistingBtn = document.getElementById('btnJtRemoveExisting');
+            const removeInput = document.getElementById('jtRemoveImageInput');
+            let currentObjectUrl = null;
+
+            if (fileInput) {
+                fileInput.addEventListener('change', function (e) {
+                    const file = e.target.files && e.target.files[0];
+                    if (!file) return;
+
+                    if (currentObjectUrl) {
+                        URL.revokeObjectURL(currentObjectUrl);
+                    }
+                    currentObjectUrl = URL.createObjectURL(file);
+                    previewImg.src = currentObjectUrl;
+                    previewImg.classList.remove('d-none');
+                    placeholderBox.classList.add('d-none');
+                    if (removeInput) removeInput.value = '0';
+                    if (resetBtn) resetBtn.classList.remove('d-none');
+                    if (removeExistingBtn) removeExistingBtn.classList.remove('d-none');
+                });
+            }
+
+            if (resetBtn) {
+                resetBtn.addEventListener('click', function () {
+                    if (currentObjectUrl) {
+                        URL.revokeObjectURL(currentObjectUrl);
+                        currentObjectUrl = null;
+                    }
+                    if (fileInput) fileInput.value = '';
+                    if (removeInput) removeInput.value = '0';
+
+                    if (originalImageUrl) {
+                        previewImg.src = originalImageUrl;
+                        previewImg.classList.remove('d-none');
+                        placeholderBox.classList.add('d-none');
+                        if (removeExistingBtn) removeExistingBtn.classList.remove('d-none');
+                    } else {
+                        previewImg.src = '';
+                        previewImg.classList.add('d-none');
+                        placeholderBox.classList.remove('d-none');
+                    }
+                    resetBtn.classList.add('d-none');
+                });
+            }
+
+            if (removeExistingBtn) {
+                removeExistingBtn.addEventListener('click', function () {
+                    if (currentObjectUrl) {
+                        URL.revokeObjectURL(currentObjectUrl);
+                        currentObjectUrl = null;
+                    }
+                    if (fileInput) fileInput.value = '';
+                    if (removeInput) removeInput.value = '1';
+                    previewImg.src = '';
+                    previewImg.classList.add('d-none');
+                    placeholderBox.classList.remove('d-none');
+                    removeExistingBtn.classList.add('d-none');
+                    if (resetBtn && originalImageUrl) resetBtn.classList.remove('d-none');
+                });
+            }
+        })();
+    </script>
+</body>
+
+</html>

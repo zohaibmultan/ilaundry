@@ -61,16 +61,56 @@
     }
   }
 
+  var TOAST_CLOSE_SVG =
+    '<button type="button" class="toast-close-button" aria-label="Close">' +
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>' +
+      '</svg>' +
+    '</button>';
+
+  var TOAST_DEFAULT_TITLES = {
+    success: 'Success',
+    error: 'Error',
+    warning: 'Warning',
+    info: 'Notice'
+  };
+
+  function patchToastrMethods() {
+    if (typeof window.toastr === 'undefined' || window.toastr.__lgEnhanced) return;
+    window.toastr.__lgEnhanced = true;
+
+    ['success', 'error', 'warning', 'info'].forEach(function (type) {
+      var orig = window.toastr[type];
+      if (typeof orig !== 'function') return;
+      window.toastr[type] = function (message, title, optionsOverride) {
+        var resolvedTitle = title;
+        var resolvedOpts = optionsOverride;
+        // Support legacy 2-arg calls: toastr.success(msg, { timeOut: ... })
+        if (resolvedTitle && typeof resolvedTitle === 'object' && !resolvedOpts) {
+          resolvedOpts = resolvedTitle;
+          resolvedTitle = TOAST_DEFAULT_TITLES[type];
+        } else if (resolvedTitle === undefined || resolvedTitle === null || resolvedTitle === '') {
+          resolvedTitle = TOAST_DEFAULT_TITLES[type];
+        }
+        return orig.call(window.toastr, message, resolvedTitle, resolvedOpts);
+      };
+    });
+  }
+
   function initToastrDefaults(overrides) {
     if (typeof window.toastr === 'undefined') return;
     var defaults = {
       closeButton: true,
-      closeHtml: '<button type="button" class="toast-close-button" aria-label="Close">&times;</button>',
+      closeHtml: TOAST_CLOSE_SVG,
       progressBar: true,
-      positionClass: 'toast-bottom-right',
-      timeOut: 5000,
+      positionClass: 'toast-top-right',
+      timeOut: 4500,
       extendedTimeOut: 1500,
-      newestOnTop: true
+      showDuration: 220,
+      hideDuration: 280,
+      newestOnTop: true,
+      preventDuplicates: true,
+      tapToDismiss: false
     };
     window.toastr.options = window.toastr.options || {};
     Object.keys(defaults).forEach(function (k) {
@@ -81,6 +121,7 @@
         window.toastr.options[k] = overrides[k];
       });
     }
+    patchToastrMethods();
   }
 
   function notify(type, message) {
@@ -145,6 +186,60 @@
     return requestJson(url, { method: 'POST', body: payload || {} });
   }
 
+  function enforceStaticModalBackdrop() {
+    if (window.__APP_MODAL_STATIC_ENFORCED__) return;
+    window.__APP_MODAL_STATIC_ENFORCED__ = true;
+
+    if (window.bootstrap && window.bootstrap.Modal && window.bootstrap.Modal.Default) {
+      window.bootstrap.Modal.Default.backdrop = 'static';
+    }
+    if (
+      window.jQuery &&
+      window.jQuery.fn &&
+      window.jQuery.fn.modal &&
+      window.jQuery.fn.modal.Constructor &&
+      window.jQuery.fn.modal.Constructor.Default
+    ) {
+      window.jQuery.fn.modal.Constructor.Default.backdrop = 'static';
+    }
+
+    function applyStaticAttr(root) {
+      var scope = (root && root.querySelectorAll) ? root : document;
+      var modals = scope.querySelectorAll('.modal');
+      Array.prototype.forEach.call(modals, function (el) {
+        if (el.getAttribute('data-allow-outside-close') === 'true') return;
+        var cur = el.getAttribute('data-bs-backdrop');
+        if (!cur || cur === 'true') {
+          el.setAttribute('data-bs-backdrop', 'static');
+        }
+        if (el.getAttribute('data-backdrop') === 'true') {
+          el.setAttribute('data-backdrop', 'static');
+        }
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { applyStaticAttr(document); });
+    } else {
+      applyStaticAttr(document);
+    }
+
+    document.addEventListener('show.bs.modal', function (e) {
+      var modalEl = e.target;
+      if (!modalEl || modalEl.getAttribute('data-allow-outside-close') === 'true') return;
+      var cur = modalEl.getAttribute('data-bs-backdrop');
+      if (!cur || cur === 'true') {
+        modalEl.setAttribute('data-bs-backdrop', 'static');
+      }
+      if (window.bootstrap && window.bootstrap.Modal && typeof window.bootstrap.Modal.getInstance === 'function') {
+        var inst = window.bootstrap.Modal.getInstance(modalEl);
+        if (inst && inst._config && inst._config.backdrop !== false) {
+          inst._config.backdrop = 'static';
+        }
+      }
+    }, true);
+  }
+
   var AppUtils = {
     escapeHtml: escapeHtml,
     debounce: debounce,
@@ -153,6 +248,7 @@
     initToastrDefaults: initToastrDefaults,
     notify: notify,
     bindModalFormGuard: bindModalFormGuard,
+    enforceStaticModalBackdrop: enforceStaticModalBackdrop,
     requestJson: requestJson,
     getJson: getJson,
     postJson: postJson
@@ -162,6 +258,7 @@
   window.escapeHtml = escapeHtml;
   window.togglePasswordVisibility = togglePasswordVisibility;
 
-  // Auto-apply Toastr defaults if Toastr is already present
+  // Auto-apply Toastr defaults and prevent closing modals on outside click
   initToastrDefaults();
+  enforceStaticModalBackdrop();
 })(window, document);

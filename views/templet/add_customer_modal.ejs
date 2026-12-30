@@ -1,0 +1,276 @@
+<%
+  const _addCustModalId = (typeof modalId !== 'undefined' && modalId) ? modalId : 'addcoustomer';
+  const _addCustFormId = (typeof formId !== 'undefined' && formId) ? formId : 'add_coustomer_form';
+  const _addCustStoreSelectId = (typeof storeSelectId !== 'undefined' && storeSelectId) ? storeSelectId : 'add_cust_storeid';
+  const _addCustStoreList = (typeof storeList !== 'undefined' && Array.isArray(storeList)) ? storeList : [];
+  const _addCustTypes = (typeof customer_types !== 'undefined' && Array.isArray(customer_types)) ? customer_types : [];
+  const _addCustCommPrefs = (typeof communication_preferences !== 'undefined' && Array.isArray(communication_preferences)) ? communication_preferences : [];
+  const _addCustLang = (typeof language !== 'undefined' && language) ? language : {};
+
+  const _showStoreSelector = (typeof showStoreSelector !== 'undefined')
+    ? Boolean(showStoreSelector && _addCustStoreList.length > 0)
+    : Boolean(typeof ismulty !== 'undefined' && ismulty && typeof login !== 'undefined' && login === 'master' && _addCustStoreList.length > 0);
+
+  const _requireExplicitStore = (typeof requireExplicitStoreSelect !== 'undefined') ? Boolean(requireExplicitStoreSelect) : false;
+
+  let _resolvedDefaultStoreId = '';
+  if (typeof defaultStoreId !== 'undefined' && defaultStoreId !== null && String(defaultStoreId).trim() !== '' && String(defaultStoreId).trim() !== '0') {
+    _resolvedDefaultStoreId = String(defaultStoreId).trim();
+  } else if (typeof assigned_store_id !== 'undefined' && assigned_store_id && String(assigned_store_id).trim() !== '0') {
+    _resolvedDefaultStoreId = String(assigned_store_id).trim();
+  } else if (typeof assignedStoreId !== 'undefined' && assignedStoreId && String(assignedStoreId).trim() !== '0') {
+    _resolvedDefaultStoreId = String(assignedStoreId).trim();
+  } else if (typeof staff_store_id !== 'undefined' && staff_store_id && String(staff_store_id).trim() !== '0') {
+    _resolvedDefaultStoreId = String(staff_store_id).trim();
+  } else if (typeof staffStoreId !== 'undefined' && staffStoreId && String(staffStoreId).trim() !== '0') {
+    _resolvedDefaultStoreId = String(staffStoreId).trim();
+  } else if (typeof cart !== 'undefined' && cart && cart.store_id && String(cart.store_id).trim() !== '0') {
+    _resolvedDefaultStoreId = String(cart.store_id).trim();
+  } else if (!_requireExplicitStore && _addCustStoreList.length > 0) {
+    _resolvedDefaultStoreId = String(_addCustStoreList[0].id);
+  }
+%>
+<!-- Shared Add Customer Modal -->
+<div class="modal fade" id="<%= _addCustModalId %>" tabindex="-1" aria-labelledby="addCustomerModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-sm-down" role="document">
+    <form action="/coustomer/register" method="post" id="<%= _addCustFormId %>" class="modal-content need-validation">
+      <div class="modal-header border-bottom py-3 px-4">
+        <div class="d-flex align-items-center gap-3">
+          <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
+            <i class="fa fa-user-plus"></i>
+          </span>
+          <div>
+            <h5 class="modal-title fw-bold mb-0 text-dark-emphasis" id="addCustomerModalLabel">
+              <%= _addCustLang.Add_Customer || _addCustLang.Customer_Detail || 'Add Customer' %>
+            </h5>
+            <small class="text-muted">Create a customer profile, delivery address, and account credentials</small>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body p-3 p-md-4">
+        <div id="add_cust_form_error" class="alert alert-danger py-2 px-3 small mb-3 d-none" role="alert"></div>
+        <% if (!_showStoreSelector) { %>
+        <input type="hidden" name="storeid" id="add_cust_storeid_hidden" value="<%= _resolvedDefaultStoreId %>">
+        <% } %>
+
+        <div class="d-flex flex-column gap-3">
+          <!-- Section 1: Personal & Contact Details -->
+          <div class="card border shadow-none rounded-3 mb-0">
+            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                <i class="fa fa-user text-primary"></i>
+                <span>Personal &amp; Contact Details</span>
+              </span>
+            </div>
+            <div class="card-body p-3">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_last_name">
+                    <%= _addCustLang.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
+                  </label>
+                  <input type="text" class="form-control" name="last_name" id="add_cust_last_name" required>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_first_name">
+                    <%= _addCustLang.First_Name || 'First Name' %> <span class="text-danger">*</span>
+                  </label>
+                  <input type="text" class="form-control" name="first_name" id="add_cust_first_name" required>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold small mb-1" for="add_dob">
+                    Date of Birth
+                  </label>
+                  <input type="date" class="form-control" name="dob" id="add_dob">
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_number">
+                    <%= _addCustLang.Phone_Number || 'Phone Number' %> <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <input type="tel" class="form-control" name="number" id="add_cust_number" inputmode="tel" autocomplete="off" required>
+                  </div>
+                  <div id="add_cust_phone_status" class="small mt-1 d-none" aria-live="polite"></div>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_email">
+                    <%= _addCustLang.Email || 'Email' %> <span class="text-danger">*</span>
+                  </label>
+                  <div class="input-group">
+                    <input type="email" class="form-control" name="email" id="add_cust_email" required>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2: Service & Communication Preferences -->
+          <div class="card border shadow-none rounded-3 mb-0">
+            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                <i class="fa fa-sliders-h text-info"></i>
+                <span>Service &amp; Communication Preferences</span>
+              </span>
+            </div>
+            <div class="card-body p-3">
+              <div class="row g-3">
+                <% if (_showStoreSelector) { %>
+                <div class="col-12">
+                  <label class="form-label fw-semibold small mb-1" for="<%= _addCustStoreSelectId %>">
+                    <%= _addCustLang.Store_Name || 'Assigned Store' %> <span class="text-danger">*</span>
+                  </label>
+                  <select class="form-select" name="storeid" id="<%= _addCustStoreSelectId %>" required>
+                    <% if (_requireExplicitStore) { %>
+                    <option value="" disabled <%= !_resolvedDefaultStoreId ? 'selected' : '' %>>Select Store *</option>
+                    <% } %>
+                    <% _addCustStoreList.forEach(function(st) { %>
+                    <option value="<%= st.id %>" <%= String(st.id) === _resolvedDefaultStoreId ? 'selected' : '' %>><%= st.name %></option>
+                    <% }); %>
+                  </select>
+                </div>
+                <% } %>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_type">
+                    <%= _addCustLang.Customer_Type || 'Customer Type' %>
+                  </label>
+                  <select class="form-select" name="customer_type" id="add_cust_type">
+                    <% if (_addCustTypes.length > 0) { %>
+                    <% _addCustTypes.forEach(function(ct, idx) { %>
+                    <option value="<%= ct.name %>" <%= idx === 0 ? 'selected' : '' %>><%= ct.name %></option>
+                    <% }); %>
+                    <% } else { %>
+                    <option value="Counter • Counter" selected>Counter • Counter</option>
+                    <option value="Counter • Route">Counter • Route</option>
+                    <option value="Route • Route">Route • Route</option>
+                    <option value="Route • Counter">Route • Counter</option>
+                    <% } %>
+                  </select>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="add_communication_preference">
+                    Communication Preference
+                  </label>
+                  <select class="form-select" name="communication_preference_id" id="add_communication_preference">
+                    <option value="" selected disabled>Choose Communication Preference</option>
+                    <% if (_addCustCommPrefs.length > 0) { %>
+                    <% _addCustCommPrefs.forEach(function(cp) { %>
+                    <option value="<%= cp.id %>"><%= cp.name %><% if (cp.description) { %> - <%= cp.description %><% } %></option>
+                    <% }); %>
+                    <% } else { %>
+                    <option value="1">Print - Printed paper receipts</option>
+                    <option value="2">Email - Digital receipts</option>
+                    <option value="3">SMS - Mobile SMS alerts</option>
+                    <option value="4">Chat - Direct chat &amp; WhatsApp</option>
+                    <% } %>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: Address & Laundry Notes -->
+          <div class="card border shadow-none rounded-3 mb-0">
+            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                <i class="fa fa-map-marker-alt text-danger"></i>
+                <span>Address &amp; Laundry Notes</span>
+              </span>
+            </div>
+            <div class="card-body p-3">
+              <div class="row g-3">
+                <div class="col-12">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_address">
+                    <%= _addCustLang.Address || 'Address' %> <span class="text-danger">*</span>
+                  </label>
+                  <input type="text" class="form-control" name="address" id="add_cust_address" required>
+                </div>
+
+                <div class="col-md-5">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_city">
+                    <%= _addCustLang.City || 'City' %> <span class="text-danger">*</span>
+                  </label>
+                  <input type="text" class="form-control" name="city" id="add_cust_city" required>
+                </div>
+
+                <div class="col-md-4">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_state">
+                    <%= _addCustLang.State || 'State' %> <span class="text-danger">*</span>
+                  </label>
+                  <input type="text" class="form-control" name="state" id="add_cust_state" required>
+                </div>
+
+                <div class="col-md-3">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_zipcode">
+                    <%= _addCustLang.Zip_Code || 'Zip Code' %>
+                  </label>
+                  <input type="text" class="form-control" name="zipcode" id="add_cust_zipcode">
+                </div>
+
+                <div class="col-12">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_memo">
+                    <%= _addCustLang.Customer_Memo || 'Customer Memo / Note' %>
+                  </label>
+                  <textarea class="form-control" name="memo" id="add_cust_memo" rows="2"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 4: Account Credentials -->
+          <div class="card border shadow-none rounded-3 mb-0">
+            <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
+              <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
+                <i class="fa fa-key text-warning"></i>
+                <span>Account Credentials</span>
+              </span>
+            </div>
+            <div class="card-body p-3">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_username">
+                    <%= _addCustLang.Username || 'Username' %>
+                  </label>
+                  <div class="input-group">
+                    <input type="text" class="form-control bg-light-subtle" name="username" id="add_cust_username" autocomplete="off" readonly>
+                    <span class="input-group-text" title="Username cannot be changed"><i class="fa fa-lock text-muted"></i></span>
+                  </div>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label fw-semibold small mb-1" for="add_cust_password">
+                    Initial <%= _addCustLang.Password || 'Password' %>
+                  </label>
+                  <div class="input-group">
+                    <input type="password" class="form-control bg-light-subtle" name="password" id="add_cust_password" autocomplete="new-password" readonly>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-cred-pw" data-target="add_cust_password" title="Show/Hide Password">
+                      <i class="fa fa-eye"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer bg-light-subtle border-top px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <small class="text-muted"><span class="text-danger">*</span> Required fields</small>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+            <i class="fa fa-times me-2"></i><%= _addCustLang.Cancel || 'Cancel' %>
+          </button>
+          <button type="submit" class="btn btn-primary" id="btn_add_customer_submit">
+            <i class="fa fa-save me-2"></i><%= _addCustLang.Save || 'Save' %>
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>

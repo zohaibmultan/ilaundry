@@ -49,11 +49,19 @@
       }
    }
 
-   $(document).on("click", "#header_theme_toggle, .mode", function (e) {
+   $(document).on("click", "#header_theme_toggle, #pos_theme_toggle, .mode", function (e) {
+      // Skip if this element or an ancestor already handled the same native click via inline onclick="window.toggleAppTheme(event)"
+      var rawEvt = (e && e.originalEvent) ? e.originalEvent : e;
+      if (rawEvt && rawEvt.__icThemeToggled) {
+         return false;
+      }
       if (typeof window.toggleAppTheme === 'function') {
          window.toggleAppTheme(e);
+         return false;
       } else {
          e.preventDefault();
+         e.stopPropagation();
+         if (rawEvt) rawEvt.__icThemeToggled = true;
          var currentTheme = $('body').attr('data-theme-version') || getCookie('version') || (typeof localStorage !== 'undefined' ? localStorage.getItem('theme_version') : 'light');
          var newTheme = (currentTheme === 'dark') ? 'light' : 'dark';
 
@@ -65,6 +73,7 @@
             }
          } catch (err) {}
          setCookie('version', newTheme, 365);
+         return false;
       }
    });
 
@@ -2990,11 +2999,56 @@
    // POS Garment Brand Lookup & Multi-Camera Stream Modal
    // =========================================================================
    var posBrandCameraStream = null;
+   var posBrandCameraActiveDeviceId = '';
+   var posBrandCameraRequestSeq = 0;
    var posBrandCameraFrozen = false;
    var posBrandSearchDebounce = null;
    var posBrandCurrentList = [];
 
-   function stopPosBrandCamera() {
+   function scorePosCameraDevice(dev) {
+      var label = String((dev && dev.label) || '').trim().toLowerCase();
+      if (!label) return 0;
+      if (/virtual|obs\b|snap\s*camera|manycam|droidcam|iriun|epoccam|phone\s*link|ndi\b|camo|splitcam|youcam|xsplit/i.test(label)) {
+         return -100;
+      }
+      if (/\bir\b|infrared|depth|hello/i.test(label)) {
+         return -50;
+      }
+      if (/\bhp\b|hewlett/i.test(label)) {
+         return /hd|truevision|wide\s*vision|webcam/i.test(label) ? 110 : 100;
+      }
+      return 20;
+   }
+
+   function pickPreferredPosCamera(videoDevices, savedDeviceId, forceUserChoice) {
+      if (!Array.isArray(videoDevices) || videoDevices.length === 0) return null;
+
+      var savedDev = savedDeviceId
+         ? videoDevices.find(function (d) { return d.deviceId === savedDeviceId; })
+         : null;
+
+      if (forceUserChoice && savedDev) {
+         return savedDev;
+      }
+
+      var ranked = videoDevices.slice().sort(function (a, b) {
+         return scorePosCameraDevice(b) - scorePosCameraDevice(a);
+      });
+      var topDev = ranked[0];
+      var topScore = scorePosCameraDevice(topDev);
+
+      // Prefer HP camera by default over virtual/IR or non-HP cameras unless user explicitly chose another camera right now
+      if (savedDev) {
+         var savedScore = scorePosCameraDevice(savedDev);
+         if (savedScore >= 100 || (savedScore >= 0 && topScore < 100)) {
+            return savedDev;
+         }
+      }
+      return topDev;
+   }
+
+   function releasePosBrandCameraTracks() {
+      var hadStream = Boolean(posBrandCameraStream);
       if (posBrandCameraStream) {
          try {
             posBrandCameraStream.getTracks().forEach(function (track) {
@@ -3003,100 +3057,265 @@
          } catch (e) {}
          posBrandCameraStream = null;
       }
+      posBrandCameraActiveDeviceId = '';
       var videoEl = document.getElementById('pos_brand_camera_video');
       if (videoEl) {
+         try { videoEl.pause(); } catch (e) {}
          videoEl.srcObject = null;
       }
       posBrandCameraFrozen = false;
       $('#pos_brand_camera_canvas').addClass('d-none');
       $('#btn_pos_freeze_camera').removeClass('btn-primary').addClass('btn-outline-primary')
          .html('<i class="fa fa-snowflake me-1"></i><span>Freeze Frame</span>');
+      return hadStream;
    }
 
-   async function populatePosCameraDevices(preferredId) {
+   function stopPosBrandCamera() {
+      posBrandCameraRequestSeq += 1;
+      releasePosBrandCameraTracks();
+   }
+
+   function setPosCameraStatusOverlay(visible, text) {
+      var $status = $('#pos_brand_camera_status');
+      var $statusText = $('#pos_brand_camera_status_text');
+      if (typeof text === 'string') {
+         $statusText.text(text);
+      }
+      if (visible) {
+         $status.removeClass('d-none').addClass('d-flex');
+      } else {
+         $status.addClass('d-none').removeClass('d-flex');
+      }
+   }
+
+   async function enumeratePosVideoDevices() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
-         $('#pos_brand_camera_select').html('<option value="">Camera API not supported</option>');
          return [];
       }
       try {
          var devices = await navigator.mediaDevices.enumerateDevices();
-         var videoDevices = devices.filter(function (d) { return d.kind === 'videoinput'; });
-         var $select = $('#pos_brand_camera_select');
-         $select.empty();
-
-         if (videoDevices.length === 0) {
-            $select.append('<option value="">No camera detected</option>');
-            return [];
-         }
-
-         var savedId = preferredId || localStorage.getItem('pos_preferred_camera_id') || '';
-         videoDevices.forEach(function (dev, idx) {
-            var label = dev.label || ('Camera ' + (idx + 1));
-            var isSelected = (savedId && dev.deviceId === savedId) || (!savedId && idx === 0);
-            $select.append(
-               $('<option>', {
-                  value: dev.deviceId,
-                  text: label,
-                  selected: isSelected
-               })
-            );
-         });
-         return videoDevices;
-      } catch (err) {
-         $('#pos_brand_camera_select').html('<option value="">Unable to list cameras</option>');
+         return devices.filter(function (d) { return d.kind === 'videoinput'; });
+      } catch (e) {
          return [];
       }
    }
 
-   async function startPosBrandCamera(specificDeviceId) {
-      stopPosBrandCamera();
-      var $status = $('#pos_brand_camera_status');
-      var $statusText = $('#pos_brand_camera_status_text');
-
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-         $status.removeClass('d-none');
-         $statusText.text('Camera streaming is not supported in this browser.');
-         return;
+   async function populatePosCameraDevices(preferredId) {
+      var $select = $('#pos_brand_camera_select');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+         $select.html('<option value="">Camera API not supported</option>');
+         if (window.VirtualSelectBridge && $select[0]) window.VirtualSelectBridge.refresh($select[0]);
+         return [];
       }
-
-      $status.removeClass('d-none');
-      $statusText.text('Starting camera stream...');
-
-      var targetDeviceId = specificDeviceId !== undefined
-         ? specificDeviceId
-         : ($('#pos_brand_camera_select').val() || localStorage.getItem('pos_preferred_camera_id') || '');
-
-      var constraints = {
-         audio: false,
-         video: targetDeviceId ? { deviceId: { exact: targetDeviceId } } : { width: { ideal: 1280 }, height: { ideal: 720 } }
-      };
-
       try {
-         posBrandCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch (firstErr) {
-         // Fallback to default camera if preferred deviceId is disconnected
+         var videoDevices = await enumeratePosVideoDevices();
+         if (videoDevices.length === 0) {
+            $select.html('<option value="">No camera detected</option>');
+            if (window.VirtualSelectBridge && $select[0]) window.VirtualSelectBridge.refresh($select[0]);
+            return [];
+         }
+
+         // Sort HP cameras first in the dropdown for clarity
+         var sortedDevices = videoDevices.slice().sort(function (a, b) {
+            return scorePosCameraDevice(b) - scorePosCameraDevice(a);
+         });
+
+         var chosen = pickPreferredPosCamera(
+            sortedDevices,
+            preferredId || posBrandCameraActiveDeviceId || localStorage.getItem('pos_preferred_camera_id') || '',
+            Boolean(preferredId)
+         );
+         var chosenId = chosen ? chosen.deviceId : sortedDevices[0].deviceId;
+
+         $select.empty();
+         sortedDevices.forEach(function (dev, idx) {
+            var label = dev.label || ('Camera ' + (idx + 1));
+            $select.append(
+               $('<option>', {
+                  value: dev.deviceId,
+                  text: label,
+                  selected: dev.deviceId === chosenId
+               })
+            );
+         });
+         if (chosenId) {
+            $select.val(chosenId);
+         }
+         if (window.VirtualSelectBridge && $select[0]) {
+            window.VirtualSelectBridge.refresh($select[0]);
+         }
+         return sortedDevices;
+      } catch (err) {
+         $select.html('<option value="">Unable to list cameras</option>');
+         if (window.VirtualSelectBridge && $select[0]) window.VirtualSelectBridge.refresh($select[0]);
+         return [];
+      }
+   }
+
+   async function openVideoStreamWithFallback(deviceId) {
+      var attempts = [];
+      if (deviceId) {
+         attempts.push({ audio: false, video: { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+         attempts.push({ audio: false, video: { deviceId: { exact: deviceId } } });
+         attempts.push({ audio: false, video: { deviceId: { ideal: deviceId } } });
+      } else {
+         attempts.push({ audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      }
+      attempts.push({ audio: false, video: true });
+
+      var lastErr = null;
+      for (var i = 0; i < attempts.length; i++) {
          try {
-            posBrandCameraStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-         } catch (fallbackErr) {
-            $status.removeClass('d-none');
-            $statusText.text('No camera accessible (' + (fallbackErr.message || 'Check camera connection/permissions') + ')');
-            await populatePosCameraDevices();
+            return await navigator.mediaDevices.getUserMedia(attempts[i]);
+         } catch (err) {
+            lastErr = err;
+            if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+               throw err;
+            }
+            if (err && err.name === 'NotReadableError') {
+               await new Promise(function (resolve) { setTimeout(resolve, 180); });
+            }
+         }
+      }
+      throw lastErr || new Error('Unable to access camera');
+   }
+
+   async function startPosBrandCamera(specificDeviceId, opts) {
+      opts = opts || {};
+      var isUserSwitch = Boolean(opts.isUserSwitch);
+      var forceRestart = Boolean(opts.forceRestart);
+
+      // Avoid tearing down an already-live stream for the same camera
+      if (
+         !forceRestart &&
+         specificDeviceId &&
+         posBrandCameraStream &&
+         posBrandCameraActiveDeviceId === specificDeviceId
+      ) {
+         var existingTracks = posBrandCameraStream.getVideoTracks ? posBrandCameraStream.getVideoTracks() : [];
+         if (existingTracks.length > 0 && existingTracks[0].readyState === 'live') {
+            setPosCameraStatusOverlay(false);
             return;
          }
       }
 
+      var mySeq = ++posBrandCameraRequestSeq;
+      var hadPreviousStream = releasePosBrandCameraTracks();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+         setPosCameraStatusOverlay(true, 'Camera streaming is not supported in this browser.');
+         return;
+      }
+
+      setPosCameraStatusOverlay(true, 'Starting camera stream...');
+
+      // Give Windows Media Foundation / USB camera driver (e.g. HP HD Camera) a short beat to release old handle
+      if (hadPreviousStream) {
+         await new Promise(function (resolve) { setTimeout(resolve, 140); });
+         if (mySeq !== posBrandCameraRequestSeq) return;
+      }
+
+      var videoDevices = await enumeratePosVideoDevices();
+      if (mySeq !== posBrandCameraRequestSeq) return;
+
+      var hasLabels = videoDevices.some(function (d) { return Boolean(d.label && d.label.trim()); });
+      var savedId = isUserSwitch
+         ? specificDeviceId
+         : (specificDeviceId || localStorage.getItem('pos_preferred_camera_id') || '');
+      var preferredDevice = hasLabels
+         ? pickPreferredPosCamera(videoDevices, savedId, isUserSwitch)
+         : (isUserSwitch && specificDeviceId ? { deviceId: specificDeviceId } : null);
+      var targetDeviceId = preferredDevice ? preferredDevice.deviceId : (savedId || '');
+
+      var stream = null;
+      try {
+         stream = await openVideoStreamWithFallback(targetDeviceId);
+      } catch (err) {
+         if (mySeq !== posBrandCameraRequestSeq) return;
+         var reason = (err && err.name === 'NotAllowedError')
+            ? 'Camera permission denied. Please allow camera access in browser settings.'
+            : ((err && err.message) ? err.message : 'Check camera connection/permissions');
+         setPosCameraStatusOverlay(true, 'No camera accessible (' + reason + ')');
+         await populatePosCameraDevices();
+         return;
+      }
+
+      // Guard against stale async completion (modal closed or newer start requested)
+      if (mySeq !== posBrandCameraRequestSeq || !$('#pos_brand_modal').hasClass('show')) {
+         try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+         return;
+      }
+
+      // If labels were hidden before permission was granted, re-enumerate now and switch to HP camera if a better device is present
+      if (!isUserSwitch && !hasLabels) {
+         var postPermDevices = await enumeratePosVideoDevices();
+         if (mySeq !== posBrandCameraRequestSeq || !$('#pos_brand_modal').hasClass('show')) {
+            try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+            return;
+         }
+         var initialTrack = stream.getVideoTracks()[0];
+         var initialDeviceId = (initialTrack && initialTrack.getSettings) ? (initialTrack.getSettings().deviceId || '') : '';
+         var bestAfterPerm = pickPreferredPosCamera(postPermDevices, '', false);
+         if (bestAfterPerm && bestAfterPerm.deviceId && bestAfterPerm.deviceId !== initialDeviceId && scorePosCameraDevice(bestAfterPerm) >= 100) {
+            try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+            await new Promise(function (resolve) { setTimeout(resolve, 140); });
+            if (mySeq !== posBrandCameraRequestSeq || !$('#pos_brand_modal').hasClass('show')) return;
+            try {
+               stream = await openVideoStreamWithFallback(bestAfterPerm.deviceId);
+               targetDeviceId = bestAfterPerm.deviceId;
+            } catch (switchErr) {
+               if (mySeq !== posBrandCameraRequestSeq) return;
+               stream = await openVideoStreamWithFallback(initialDeviceId);
+            }
+            if (mySeq !== posBrandCameraRequestSeq || !$('#pos_brand_modal').hasClass('show')) {
+               try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+               return;
+            }
+         }
+      }
+
+      posBrandCameraStream = stream;
+      var activeTrack = stream.getVideoTracks()[0];
+      var activeDeviceId = (activeTrack && activeTrack.getSettings)
+         ? (activeTrack.getSettings().deviceId || targetDeviceId)
+         : targetDeviceId;
+      posBrandCameraActiveDeviceId = activeDeviceId || '';
+
       var videoEl = document.getElementById('pos_brand_camera_video');
       if (videoEl && posBrandCameraStream) {
+         videoEl.muted = true;
+         videoEl.playsInline = true;
          videoEl.srcObject = posBrandCameraStream;
+
+         await new Promise(function (resolve) {
+            if (videoEl.readyState >= 1) {
+               resolve();
+               return;
+            }
+            var settled = false;
+            var done = function () {
+               if (settled) return;
+               settled = true;
+               videoEl.removeEventListener('loadedmetadata', done);
+               resolve();
+            };
+            videoEl.addEventListener('loadedmetadata', done);
+            setTimeout(done, 1800);
+         });
+
+         if (mySeq !== posBrandCameraRequestSeq || !$('#pos_brand_modal').hasClass('show')) {
+            releasePosBrandCameraTracks();
+            return;
+         }
+
          try {
             await videoEl.play();
          } catch (e) {}
-         $status.addClass('d-none');
 
-         var activeTrack = posBrandCameraStream.getVideoTracks()[0];
-         var activeDeviceId = (activeTrack && activeTrack.getSettings) ? (activeTrack.getSettings().deviceId || targetDeviceId) : targetDeviceId;
+         setPosCameraStatusOverlay(false);
+
          if (activeDeviceId) {
-            localStorage.setItem('pos_preferred_camera_id', activeDeviceId);
+            try { localStorage.setItem('pos_preferred_camera_id', activeDeviceId); } catch (e) {}
          }
          await populatePosCameraDevices(activeDeviceId);
       }
@@ -3221,7 +3440,6 @@
 
       $('#pos_brand_modal').modal('show');
       searchPosBrands('');
-      startPosBrandCamera();
       setTimeout(function () {
          $('#pos_brand_search_input').trigger('focus');
       }, 300);
@@ -3231,7 +3449,11 @@
       openPosBrandModalForElement($(this));
    });
 
-   $('#pos_brand_modal').on('hidden.bs.modal', function () {
+   $('#pos_brand_modal').on('shown.bs.modal', function () {
+      startPosBrandCamera(undefined, { isUserSwitch: false, forceRestart: false });
+   });
+
+   $('#pos_brand_modal').on('hide.bs.modal hidden.bs.modal', function () {
       stopPosBrandCamera();
       $('#pos_brand_camera_canvas').addClass('d-none');
       $('#pos_brand_ocr_overlay').addClass('d-none').removeClass('d-flex');
@@ -3240,16 +3462,20 @@
          .html('<i class="fa fa-camera-retro me-1"></i><span id="btn_pos_scan_cloth_text">Scan Cloth Details</span>');
    });
 
+   window.addEventListener('beforeunload', stopPosBrandCamera);
+
    $(document).on('change', '#pos_brand_camera_select', function () {
-      var devId = $(this).val();
-      if (devId) {
-         localStorage.setItem('pos_preferred_camera_id', devId);
+      var devId = String($(this).val() || '').trim();
+      if (!devId) return;
+      if (posBrandCameraStream && posBrandCameraActiveDeviceId === devId) {
+         return;
       }
-      startPosBrandCamera(devId);
+      try { localStorage.setItem('pos_preferred_camera_id', devId); } catch (e) {}
+      startPosBrandCamera(devId, { isUserSwitch: true, forceRestart: true });
    });
 
    $(document).on('click', '#btn_pos_refresh_cameras', function () {
-      startPosBrandCamera($('#pos_brand_camera_select').val());
+      startPosBrandCamera(undefined, { isUserSwitch: false, forceRestart: true });
    });
 
    $(document).on('click', '#btn_pos_scan_cloth, #btn_pos_freeze_camera', function () {
@@ -3398,10 +3624,10 @@
    $(document).on('click', '#btn_pos_toggle_camera', function () {
       if (posBrandCameraStream) {
          stopPosBrandCamera();
-         $('#pos_brand_camera_status').removeClass('d-none');
-         $('#pos_brand_camera_status_text').text('Camera paused. Click power button to resume.');
+         setPosCameraStatusOverlay(true, 'Camera paused. Click power button to resume.');
       } else {
-         startPosBrandCamera($('#pos_brand_camera_select').val());
+         var selectedDev = String($('#pos_brand_camera_select').val() || '').trim();
+         startPosBrandCamera(selectedDev || undefined, { isUserSwitch: Boolean(selectedDev), forceRestart: true });
       }
    });
 

@@ -1275,22 +1275,69 @@ router.post("/register", auth, async (req, res) => {
       }
 
       const referrer = req.get("Referrer") || "";
-      if (data && data.insertId && referrer.includes("/pos")) {
-        await DataUpdate(
-          `tbl_cart`,
-          `customer_id='${data.insertId}', order_type='${safeCustomerType}'`,
-          `created_by='${loginas},${id}'`,
-          req.hostname,
-          req.protocol
+      const createdCustomerId = data && data.insertId ? Number(data.insertId) : null;
+      if (createdCustomerId && referrer.includes("/pos")) {
+        const cartRows = await mySqlQury(
+          "SELECT id, store_id FROM tbl_cart WHERE created_by = ? LIMIT 1",
+          [`${loginas},${id}`]
         );
+        const activeCartStoreId = cartRows && cartRows[0] ? String(cartRows[0].store_id || "").trim() : "";
+        if (!activeCartStoreId || activeCartStoreId === "0" || activeCartStoreId === String(storeid)) {
+          await DataUpdate(
+            `tbl_cart`,
+            `customer_id='${createdCustomerId}', order_type='${safeCustomerType}'`,
+            `created_by='${loginas},${id}'`,
+            req.hostname,
+            req.protocol
+          );
+        }
       }
 
       const successMsg = "Customer added successfully!";
       if (isJson) {
+        let storeName = "";
+        try {
+          const stRows = await mySqlQury("SELECT name FROM tbl_store WHERE id = ? LIMIT 1", [storeid]);
+          if (stRows && stRows.length > 0) storeName = stRows[0].name || "";
+        } catch (_) {}
+
+        const cleanCommPrefId =
+          rawCommPref &&
+          String(rawCommPref).trim() !== "" &&
+          String(rawCommPref).trim() !== "0" &&
+          String(rawCommPref).trim().toLowerCase() !== "null"
+            ? Number(rawCommPref) || null
+            : null;
+
         return res.status(200).json({
           success: true,
           message: successMsg,
-          customer_id: data && data.insertId ? Number(data.insertId) : null,
+          customer_id: createdCustomerId,
+          customer: createdCustomerId
+            ? {
+                id: createdCustomerId,
+                name: combinedName,
+                first_name: fName,
+                last_name: lName,
+                dob: cleanDob || "",
+                number: rawNumber,
+                email: cleanEmail,
+                address: (address || "").trim(),
+                city: (city || "").trim(),
+                state: (state || "").trim(),
+                zipcode: (zipcode || req.body.zip_code || "").trim(),
+                customer_type: (customer_type || "Counter • Counter").replace(/\s*&\s*/g, " • ").trim(),
+                communication_preference_id: cleanCommPrefId,
+                memo: (memo || "").trim(),
+                taxnumber: (taxnumber || "").trim(),
+                username: cleanUsername,
+                store_ID: String(storeid),
+                store_name: storeName,
+                total_orders: 0,
+                unpaid_orders: 0,
+                unpaid_amount: 0,
+              }
+            : null,
         });
       }
 

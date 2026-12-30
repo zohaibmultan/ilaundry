@@ -46,11 +46,12 @@
     <link href="/vendor/bootstrap-select/dist/css/bootstrap-select.min.css" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="/vendor/select2.css">
     <link href="/css/style.css" rel="stylesheet">
-    <link rel="stylesheet" href="/css/liquid-glass-theme.css?v=13">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/vendor/flatpickr/flatpickr.min.css">
     <!-- Toastr -->
     <link rel="stylesheet" href="/vendor/toastr/css/toastr.min.css">
-    <script src="/js/auth-background.js?v=1" defer></script>
+    <link rel="stylesheet" href="/css/liquid-glass-theme.css?v=39">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="/js/auth-background.js?v=2" defer></script>
 </head>
 
 <body class="min-vh-100 auth-animated-bg" data-auth-bg-logo="<%= data?.app_logo ? ('/uploads/' + data.app_logo) : '/images/auth-bg-logo.png' %>">
@@ -159,10 +160,9 @@
                                                 <!-- Date of Birth (Optional) -->
                                                 <div class="col-md-6">
                                                     <label class="form-label mb-1" for="dob">
-                                                        Date of Birth <span class="text-muted fs-11 fw-normal">(Optional)</span>
+                                                        Date of Birth
                                                     </label>
-                                                    <input type="date" class="form-control" name="dob" id="dob"
-                                                        placeholder="YYYY-MM-DD">
+                                                    <input type="date" class="form-control" name="dob" id="dob">
                                                 </div>
                                             </div>
                                         </div>
@@ -269,7 +269,9 @@
     <script src="/vendor/global/global.min.js"></script>
     <script src="/vendor/bootstrap-select/dist/js/bootstrap-select.min.js"></script>
     <script src="/vendor/toastr/js/toastr.min.js"></script>
-    <script src="/js/core/auth-shell.js?v=1"></script>
+    <script src="/vendor/flatpickr/flatpickr.min.js"></script>
+    <script src="/js/core/flatpickr-bridge.js?v=1"></script>
+    <script src="/js/core/auth-shell.js?v=3"></script>
 
     <!-- Registration Form Handlers -->
     <script>

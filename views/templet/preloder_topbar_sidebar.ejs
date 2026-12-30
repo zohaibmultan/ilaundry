@@ -133,49 +133,117 @@
             <% if (switchableStoresList.length > 0 && (accessdata?.impersonation?.active || isSuperAdminPlatformMode)) { %>
             <li class="nav-item dropdown notification_dropdown me-2">
               <% if (isSuperAdminPlatformMode) { %>
-              <a class="header-store-switch-btn" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="Login directly into any store">
+              <a class="header-store-switch-btn" href="#" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Login directly into any store">
                 <i class="fas fa-store"></i>
                 <span class="d-none d-sm-inline">Login to Store</span>
-                <i class="fas fa-chevron-down fs-10 opacity-75 d-none d-sm-inline"></i>
+                <i class="fas fa-chevron-down store-switch-caret fs-10 opacity-75 d-none d-sm-inline"></i>
               </a>
               <% } else { %>
-              <a class="header-icon-btn store-switcher-trigger" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="Switch to Another Store">
+              <a class="header-icon-btn store-switcher-trigger" href="#" role="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Switch to Another Store">
                 <i class="fas fa-store fs-5"></i>
               </a>
               <% } %>
               <div class="dropdown-menu dropdown-menu-end store-switcher-menu shadow-lg">
-                <div class="d-flex align-items-center justify-content-between pb-2 mb-2 border-bottom">
-                  <span class="fs-12 fw-bold text-uppercase text-secondary">
-                    <i class="fas fa-store text-primary me-1"></i><%= accessdata?.impersonation?.active ? 'Switch Store' : 'Login to Store' %>
+                <!-- Popover Header -->
+                <div class="store-switcher-header">
+                  <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="store-switcher-header-icon">
+                      <i class="fas fa-store"></i>
+                    </span>
+                    <div class="min-w-0">
+                      <div class="store-switcher-title">
+                        <%= accessdata?.impersonation?.active ? 'Switch Store' : 'Login to Store' %>
+                      </div>
+                      <div class="store-switcher-subtitle">
+                        Select a branch to enter
+                      </div>
+                    </div>
+                  </div>
+                  <span class="store-switcher-count">
+                    <%= switchableStoresList.length %> <%= switchableStoresList.length === 1 ? 'Store' : 'Stores' %>
                   </span>
-                  <span class="badge bg-primary-subtle text-primary rounded-pill fs-10"><%= switchableStoresList.length %></span>
                 </div>
-                <div class="store-switcher-list">
+
+                <% if (switchableStoresList.length > 4) { %>
+                <!-- Quick Search (shown when 5+ stores exist) -->
+                <div class="store-switcher-search">
+                  <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="fas fa-search"></i></span>
+                    <input type="search" class="form-control" id="headerStoreSwitcherSearch" placeholder="Filter stores..." autocomplete="off" onclick="event.stopPropagation();">
+                  </div>
+                </div>
+                <% } %>
+
+                <!-- Store List -->
+                <div class="store-switcher-list" id="headerStoreSwitcherList">
                   <% switchableStoresList.forEach(function(st) {
                        const isCurrentImpStore = Boolean(accessdata?.impersonation?.active && Number(accessdata.impersonation.storeId) === Number(st.id));
+                       const stLocation = [st.city, st.state].filter(Boolean).join(', ');
+                       const stInitials = (st.name || 'S').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || 'S';
                   %>
                   <% if (isCurrentImpStore) { %>
-                  <div class="store-switcher-item active">
-                    <span class="store-switcher-dot <%= st.status === 1 ? 'dot-active' : 'dot-inactive' %>"></span>
-                    <span class="text-truncate flex-grow-1 fw-semibold"><%= st.name %></span>
-                    <span class="badge bg-success-subtle text-success fs-10">Current</span>
+                  <div class="store-switcher-item active" data-store-search="<%= (st.name + ' ' + stLocation).toLowerCase() %>">
+                    <div class="store-switcher-avatar">
+                      <% if (st.logo) { %>
+                        <img src="/uploads/<%= st.logo %>" alt="<%= st.name %>" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                        <span class="store-switcher-initials" style="display:none;"><%= stInitials %></span>
+                      <% } else { %>
+                        <span class="store-switcher-initials"><%= stInitials %></span>
+                      <% } %>
+                      <span class="store-switcher-status-dot <%= st.status === 1 ? 'dot-active' : 'dot-inactive' %>"></span>
+                    </div>
+                    <div class="store-switcher-meta">
+                      <div class="store-switcher-name"><%= st.name %></div>
+                      <div class="store-switcher-loc">
+                        <% if (stLocation) { %>
+                          <i class="fas fa-map-marker-alt me-1 opacity-75"></i><%= stLocation %>
+                        <% } else { %>
+                          <%= st.status === 1 ? 'Active Branch' : 'Inactive Branch' %>
+                        <% } %>
+                      </div>
+                    </div>
+                    <span class="store-switcher-current-pill">
+                      <i class="fas fa-check-circle"></i>
+                      <span>Current</span>
+                    </span>
                   </div>
                   <% } else if (st.hasAdmin) { %>
-                  <form method="POST" action="/tool/login-as-store/<%= st.id %>" class="m-0">
-                    <button type="submit" class="store-switcher-item w-100 text-start border-0 bg-transparent">
-                      <span class="store-switcher-dot <%= st.status === 1 ? 'dot-active' : 'dot-inactive' %>"></span>
-                      <span class="text-truncate flex-grow-1"><%= st.name %></span>
+                  <form method="POST" action="/tool/login-as-store/<%= st.id %>" class="m-0" data-store-search="<%= (st.name + ' ' + stLocation).toLowerCase() %>">
+                    <button type="submit" class="store-switcher-item w-100 text-start">
+                      <div class="store-switcher-avatar">
+                        <% if (st.logo) { %>
+                          <img src="/uploads/<%= st.logo %>" alt="<%= st.name %>" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+                          <span class="store-switcher-initials" style="display:none;"><%= stInitials %></span>
+                        <% } else { %>
+                          <span class="store-switcher-initials"><%= stInitials %></span>
+                        <% } %>
+                        <span class="store-switcher-status-dot <%= st.status === 1 ? 'dot-active' : 'dot-inactive' %>"></span>
+                      </div>
+                      <div class="store-switcher-meta">
+                        <div class="store-switcher-name"><%= st.name %></div>
+                        <div class="store-switcher-loc">
+                          <% if (stLocation) { %>
+                            <i class="fas fa-map-marker-alt me-1 opacity-75"></i><%= stLocation %>
+                          <% } else { %>
+                            <%= st.status === 1 ? 'Active Branch' : 'Inactive Branch' %>
+                          <% } %>
+                        </div>
+                      </div>
                       <% if (st.status !== 1) { %>
-                      <span class="badge bg-warning-subtle text-warning fs-10 me-1">Inactive</span>
+                      <span class="badge bg-warning-subtle text-warning fs-10">Inactive</span>
                       <% } %>
-                      <i class="fas fa-sign-in-alt fs-11 opacity-75"></i>
+                      <span class="store-switcher-go" title="Enter store">
+                        <i class="fas fa-arrow-right"></i>
+                      </span>
                     </button>
                   </form>
                   <% } %>
                   <% }) %>
                 </div>
+
+                <!-- Popover Footer -->
                 <% if (accessdata?.impersonation?.active) { %>
-                <div class="pt-2 mt-2 border-top">
+                <div class="store-switcher-footer">
                   <form method="POST" action="/tool/exit-store-login" class="m-0">
                     <button type="submit" class="btn btn-sm btn-warning w-100 fw-semibold d-flex align-items-center justify-content-center gap-2">
                       <i class="fas fa-user-shield"></i>
@@ -183,9 +251,37 @@
                     </button>
                   </form>
                 </div>
+                <% } else if (isSuperAdminPlatformMode) { %>
+                <div class="store-switcher-footer d-flex align-items-center justify-content-between gap-2">
+                  <a href="/tool/storelist" class="store-switcher-footer-link">
+                    <i class="fas fa-list-ul"></i>
+                    <span>All Stores</span>
+                  </a>
+                  <a href="/tool/addshop" class="store-switcher-footer-link store-switcher-footer-primary">
+                    <i class="fas fa-plus"></i>
+                    <span>Add Store</span>
+                  </a>
+                </div>
                 <% } %>
               </div>
             </li>
+            <% if (switchableStoresList.length > 4) { %>
+            <script>
+              (function () {
+                var input = document.getElementById('headerStoreSwitcherSearch');
+                var list = document.getElementById('headerStoreSwitcherList');
+                if (!input || !list) return;
+                input.addEventListener('input', function () {
+                  var q = (input.value || '').trim().toLowerCase();
+                  var items = list.querySelectorAll('[data-store-search]');
+                  items.forEach(function (el) {
+                    var hay = el.getAttribute('data-store-search') || '';
+                    el.style.display = (!q || hay.indexOf(q) !== -1) ? '' : 'none';
+                  });
+                });
+              })();
+            </script>
+            <% } %>
             <% } %>
             <!-- Quick Action: Request Pick-up (Customer) or POS / New Order (Store Admin/Staff Only) -->
             <% if (accessdata?.logas === 'custmor') { %>

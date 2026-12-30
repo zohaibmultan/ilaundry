@@ -69,7 +69,17 @@
       }
     };
     window.toggleAppTheme = function(e) {
-      if (e && e.preventDefault) e.preventDefault();
+      var rawEvt = (e && e.originalEvent) ? e.originalEvent : e;
+      if (rawEvt && rawEvt.__icThemeToggled) {
+        return false;
+      }
+      if (rawEvt) {
+        rawEvt.__icThemeToggled = true;
+      }
+      if (e) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      }
       var current = document.documentElement.getAttribute('data-theme-version') || window.getThemePreference();
       var next = (current === 'dark') ? 'light' : 'dark';
       window.applyAppTheme(next);
@@ -121,16 +131,16 @@
 <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 
 <link rel="stylesheet" type="text/css" href="/vendor/flag-icon.css">
-<link rel="stylesheet" href="/vendor/select2/css/select2.min.css">
 <link href="/css/style.css" rel="stylesheet">
-<link href="/vendor/bootstrap-select/dist/css/bootstrap-select.min.css" rel="stylesheet">
+<link rel="stylesheet" href="/vendor/virtual-select/virtual-select.min.css">
+<link rel="stylesheet" href="/vendor/flatpickr/flatpickr.min.css">
 <!-- Toastr -->
 <link rel="stylesheet" href="/vendor/toastr/css/toastr.min.css">
 
 <!-- Liquid Glass Theme & Typography Scale -->
-<link rel="stylesheet" href="/css/liquid-glass-theme.css?v=30">
+<link rel="stylesheet" href="/css/liquid-glass-theme.css?v=39">
 <!-- Server-Side DataTables Unified Design System -->
-<link rel="stylesheet" href="/css/server-datatable.css?v=3">
+<link rel="stylesheet" href="/css/server-datatable.css?v=5">
 
 
 

@@ -38,14 +38,16 @@
           const isModalEditMode = (typeof isEdit !== 'undefined' && isEdit) || (typeof cart !== 'undefined' && cart && cart.isEdit);
         %>
         <!-- Top Quick Search Row: Search Order & Select Customer -->
-        <div class="row g-3 mb-3 pb-3 border-bottom">
+        <div class="row g-3 align-items-end mb-3 pb-3 border-bottom">
           <!-- Search Existing Order (Order #, Customer Name, Phone) -->
           <div class="col-12 col-md-6">
             <div class="position-relative" id="pos2ModalOrderSearchWrap">
-              <label class="form-label fw-bold small mb-1" for="pos2ModalOrderSearchInput">
-                <i class="fa fa-receipt text-primary me-1"></i>
-                <%= (typeof language !== 'undefined' && language.Search_Order) ? language.Search_Order : 'Search Existing Order' %>
-              </label>
+              <div class="d-flex align-items-center justify-content-between mb-1">
+                <label class="form-label fw-bold small mb-0" for="pos2ModalOrderSearchInput">
+                  <i class="fa fa-receipt text-primary me-1"></i>
+                  <%= (typeof language !== 'undefined' && language.Search_Order) ? language.Search_Order : 'Search Existing Order' %>
+                </label>
+              </div>
               <div class="input-group input-group-sm">
                 <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
                   <i class="fa fa-receipt"></i>
@@ -85,10 +87,10 @@
                 <i class="fa fa-user"></i>
               </span>
               <input type="text" id="pos2_modal_customer_display_input" class="form-control pos-input-sm border-start-0 border-end-0 ps-1 fw-semibold" readonly placeholder="<%= (typeof language !== 'undefined' && language.Select_Customer) ? language.Select_Customer : 'Click to select customer...' %>">
-              <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btnPos2ModalCustomerSearch" title="Search Customer" aria-label="Search Customer">
+              <button type="button" class="btn btn-sm btn-outline-primary px-2" id="btnPos2ModalCustomerSearch" title="Search Customer" aria-label="Search Customer">
                 <i class="fa fa-search fs-11"></i>
               </button>
-              <button type="button" class="btn btn-sm btn-outline-danger px-2 d-inline-flex align-items-center justify-content-center d-none" id="btnPos2ModalClearCustomer" title="Clear selected customer" aria-label="Clear selected customer">
+              <button type="button" class="btn btn-sm btn-outline-danger px-2 d-none" id="btnPos2ModalClearCustomer" title="Clear selected customer" aria-label="Clear selected customer">
                 <i class="fa fa-times fs-11"></i>
               </button>
             </div>

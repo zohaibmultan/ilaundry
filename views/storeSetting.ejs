@@ -4,6 +4,7 @@
 <head>
     <!-- meta and links start -->
     <%- include('templet/meta')-%>
+    <link rel="stylesheet" href="/vendor/cropperjs/cropper.min.css">
 </head>
 
 <body>
@@ -535,7 +536,7 @@
                                 </div>
 
                                 <!-- Hidden Native Input (Optional on Edit) -->
-                                <input class="d-none" type="file" id="file-1" name="logo" accept="image/*" onchange="showPreview(event)" <%= update ? '' : 'disabled' %>>
+                                <input class="d-none" type="file" id="file-1" name="logo" accept="image/png,image/jpeg,image/webp" <%= update ? '' : 'disabled' %>>
 
                                 <!-- Button Trigger -->
                                 <% if (update) { %>
@@ -543,13 +544,16 @@
                                     <label class="btn btn-outline-primary fw-semibold py-2" for="file-1">
                                         <i class="fa fa-cloud-upload-alt me-1"></i> <%= language.Upload_App_Logo || 'Change Logo File' %>
                                     </label>
+                                    <button type="button" id="btn-recrop-logo" class="btn btn-outline-secondary btn-sm<%= (data.logo && data.logo !== 'default.png') ? '' : ' d-none' %>">
+                                        <i class="fas fa-crop-alt me-1"></i> Crop / Adjust Logo
+                                    </button>
                                     <button type="button" id="btn-reset-preview" class="btn btn-outline-danger btn-sm d-none" onclick="resetPreview()">
                                         <i class="fa fa-undo me-1"></i> Revert to Current Logo
                                     </button>
                                 </div>
                                 <div class="text-muted mt-3 fs-12 text-center">
                                     Supported: <span class="fw-semibold">PNG, JPG, WEBP</span><br>
-                                    Leave unchanged to keep current store logo
+                                    Crop opens on upload &bull; Leave unchanged to keep current logo
                                 </div>
                                 <% } else { %>
                                 <div class="text-muted fs-12 text-center">
@@ -617,6 +621,9 @@
     </div>
     <!--********** Content body end **********-->
 
+    <!-- Store Logo Image Cropper Modal -->
+    <%- include('templet/store_logo_cropper')-%>
+
     <!--**********************************
         Footer start
     ***********************************-->
@@ -629,30 +636,35 @@
     <!--********** Main wrapper end **********-->
 
     <%- include('templet/script')-%>
+    <script src="/vendor/cropperjs/cropper.min.js"></script>
+    <script src="/js/store-logo-cropper.js?v=1"></script>
 
     <script>
         // Password visibility toggle helper
         // Uses global window.togglePasswordVisibility from /js/core/app-utils.js
 
-        // Live image preview
-        const initialLogoSrc = "<%= (storedata && storedata.length > 0 && storedata[0].logo && storedata[0].logo !== 'default.png') ? ('/uploads/' + storedata[0].logo) : '' %>";
+        // Live image preview & cropper initialization
+        const initialLogoSrc = <%- JSON.stringify((storedata && storedata.length > 0 && storedata[0].logo && storedata[0].logo !== 'default.png') ? ('/uploads/' + storedata[0].logo) : '') %>;
 
-        function showPreview(event) {
-            const file = event.target.files && event.target.files[0];
-            if (file) {
-                const preview = document.getElementById('file-preview');
-                const placeholder = document.getElementById('placeholder-box');
-                const resetBtn = document.getElementById('btn-reset-preview');
-
-                preview.src = URL.createObjectURL(file);
-                preview.classList.remove('d-none');
-                if (placeholder) placeholder.classList.add('d-none');
-                if (resetBtn) resetBtn.classList.remove('d-none');
-            }
-        }
+        const storeLogoCropperCtrl = (window.StoreLogoCropper && typeof window.StoreLogoCropper.init === 'function')
+            ? window.StoreLogoCropper.init({
+                fileInputId: 'file-1',
+                previewImgId: 'file-preview',
+                placeholderBoxId: 'placeholder-box',
+                resetBtnId: 'btn-reset-preview',
+                recropBtnId: 'btn-recrop-logo',
+                errorElId: null,
+                modalId: 'storeLogoCropModal',
+                existingLogoUrl: initialLogoSrc
+            })
+            : null;
 
         // Reset image preview back to current logo
         function resetPreview() {
+            if (storeLogoCropperCtrl && typeof storeLogoCropperCtrl.reset === 'function') {
+                storeLogoCropperCtrl.reset();
+                return;
+            }
             const preview = document.getElementById('file-preview');
             const placeholder = document.getElementById('placeholder-box');
             const resetBtn = document.getElementById('btn-reset-preview');

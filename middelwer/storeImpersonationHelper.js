@@ -174,14 +174,14 @@ function issueWebtokenCookie(req, res, payload) {
  */
 async function getSwitchableStores() {
   const rows = await mySqlQury(
-    `SELECT s.id, s.name, s.status,
+    `SELECT s.id, s.name, s.status, s.city, s.state, s.logo,
             (CASE WHEN a.id IS NOT NULL THEN 1 ELSE 0 END) AS has_admin
      FROM tbl_store s
      LEFT JOIN tbl_admin a
        ON (a.id = s.admin_id OR (a.store_ID = s.id AND a.is_staff = 0))
        AND a.delet_flage = 0
      WHERE s.delete_flage = 0
-     GROUP BY s.id, s.name, s.status
+     GROUP BY s.id, s.name, s.status, s.city, s.state, s.logo
      ORDER BY s.name ASC`
   );
 
@@ -189,6 +189,9 @@ async function getSwitchableStores() {
     id: Number(r.id),
     name: String(r.name || "").trim(),
     status: Number(r.status) === 1 ? 1 : 0,
+    city: String(r.city || "").trim(),
+    state: String(r.state || "").trim(),
+    logo: String(r.logo || "").trim(),
     hasAdmin: Number(r.has_admin) === 1,
   }));
 }

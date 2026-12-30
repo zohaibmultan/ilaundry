@@ -32,12 +32,9 @@ const {
   ensureDeliverySettingsSchema,
   findConflictingDeliverySlot,
 } = require("../middelwer/deliverySettingsHelper");
-const {
-  getStoreCloneSummary,
-  cloneStoreSetupData,
-  formatCloneSummaryMessage,
-} = require("../middelwer/storeCloneHelper");
 const { copyDefaultServicesToStore } = require("../middelwer/defaultServicesHelper");
+const { copyDefaultJobTypesToStore } = require("../middelwer/defaultJobTypesHelper");
+const { copyDefaultAddonsToStore } = require("../middelwer/defaultAddonsHelper");
 const {
   verifyActiveSuperAdminById,
   resolveImpersonatingSuperAdmin,
@@ -1493,7 +1490,6 @@ router.get("/approvedshop/:id", auth, async (req, res) => {
         isEdit: true,
         storeData: storedata[0],
         rolldata,
-        existingStores: [],
         accessdata,
         language: req.language_data,
         language_name: req.language_name,
@@ -1784,14 +1780,10 @@ router.get("/addshop", auth, async (req, res) => {
       const rolldata = await DataFind(
         "select * from tbl_roll where delet_flage =0 ",
       );
-      const existingStores = await DataFind(
-        "SELECT id, name FROM tbl_store WHERE delete_flage = 0 ORDER BY name ASC",
-      );
       return res.render("shop_add_admin", {
         isEdit: false,
         storeData: {},
         rolldata,
-        existingStores: existingStores || [],
         accessdata,
         language: req.language_data,
         language_name: req.language_name,
@@ -1804,38 +1796,6 @@ router.get("/addshop", auth, async (req, res) => {
     console.error("Error in GET /tool/addshop:", error);
     req.flash("error", "Failed to load Add Store form.");
     return res.redirect("/tool/storelist");
-  }
-});
-
-// Live preview counts of catalog/setup data available to import from an existing store
-router.get("/store-clone-summary/:storeId", auth, async (req, res) => {
-  try {
-    const { roll, loginas } = req.user;
-    if (loginas == 0) {
-      return res.status(403).json({ success: false, message: "Unauthorized" });
-    }
-    const rolldetail = await DataFind(`
-      SELECT sr.*, r.roll_status, r.rollType
-      FROM tbl_staff_roll sr
-      JOIN tbl_roll r ON sr.main_roll_id = r.id
-      WHERE sr.id = ${roll}
-    `);
-    if (!rolldetail || !rolldetail.length || !String(rolldetail[0].branch_n_store || "").includes("write")) {
-      return res.status(403).json({ success: false, message: "Unauthorized" });
-    }
-
-    const result = await getStoreCloneSummary(req.params.storeId);
-    if (!result) {
-      return res.status(404).json({ success: false, message: "Source store not found." });
-    }
-    return res.status(200).json({
-      success: true,
-      store: result.store,
-      summary: result.summary,
-    });
-  } catch (error) {
-    console.error("Error in GET /tool/store-clone-summary/:storeId:", error);
-    return res.status(500).json({ success: false, message: "Failed to load source store summary." });
   }
 });
 
@@ -2080,50 +2040,45 @@ router.post("/shopregister", auth, upload.single("logo"), async (req, res) => {
         }
       }
 
-      const isCheckedFlag = (v) => v === "1" || v === "on" || v === true || v === 1 || v === "true";
-      const importFromStoreId = parseInt(req.body.import_from_store_id, 10) || 0;
-      let cloneSuccessSuffix = "";
+      // Automatically copy active Default Service Items, Default Job Maps, and Default Add-ons to every newly created store
+      const createdStoreId = Number(newstore.insertId);
+      const copiedParts = [];
 
-      // Always copy active Default Service Items (without job mapping or pricing) to every newly created store
-      const defaultSvcResult = await copyDefaultServicesToStore(Number(newstore.insertId));
-      let defaultSvcSuffix = "";
-      if (defaultSvcResult && defaultSvcResult.success && defaultSvcResult.copiedCount > 0) {
-        defaultSvcSuffix = ` Copied ${defaultSvcResult.copiedCount} default service item${defaultSvcResult.copiedCount === 1 ? "" : "s"}.`;
-      }
-
-      if (importFromStoreId > 0 && importFromStoreId !== Number(newstore.insertId)) {
-        const srcStoreRows = await DataFind(
-          `SELECT id, name FROM tbl_store WHERE id = ${importFromStoreId} AND delete_flage = 0 LIMIT 1`,
-        );
-        if (srcStoreRows && srcStoreRows.length > 0) {
-          const cloneResult = await cloneStoreSetupData({
-            sourceStoreId: importFromStoreId,
-            targetStoreId: Number(newstore.insertId),
-            targetStoreName: name,
-            options: {
-              importJobTypes: isCheckedFlag(req.body.import_job_types),
-              importServices: false,
-              importJobPrices: false,
-              importAddons: isCheckedFlag(req.body.import_addons),
-              importAccounts: isCheckedFlag(req.body.import_accounts),
-              importRacks: isCheckedFlag(req.body.import_racks),
-              importExpenseCategories: isCheckedFlag(req.body.import_expense_categories),
-              importStoreSettings: isCheckedFlag(req.body.import_store_settings),
-            },
-          });
-
-          if (cloneResult && cloneResult.success) {
-            cloneSuccessSuffix = formatCloneSummaryMessage(srcStoreRows[0].name, cloneResult.counts);
-          } else {
-            req.flash(
-              "error",
-              `Store created, but importing setup data failed: ${(cloneResult && cloneResult.message) || "Unknown error"}`,
-            );
-          }
+      try {
+        const defaultSvcResult = await copyDefaultServicesToStore(createdStoreId);
+        if (defaultSvcResult && defaultSvcResult.success && defaultSvcResult.copiedCount > 0) {
+          copiedParts.push(
+            `${defaultSvcResult.copiedCount} default service item${defaultSvcResult.copiedCount === 1 ? "" : "s"}`
+          );
         }
+      } catch (svcCopyErr) {
+        console.error("[POST /tool/shopregister] copyDefaultServicesToStore warning:", svcCopyErr.message);
       }
 
-      req.flash("success", `New Store created successfully!${defaultSvcSuffix}${cloneSuccessSuffix}`);
+      try {
+        const defaultJtResult = await copyDefaultJobTypesToStore(createdStoreId);
+        if (defaultJtResult && defaultJtResult.success && defaultJtResult.copiedCount > 0) {
+          copiedParts.push(
+            `${defaultJtResult.copiedCount} default job map${defaultJtResult.copiedCount === 1 ? "" : "s"}`
+          );
+        }
+      } catch (jtCopyErr) {
+        console.error("[POST /tool/shopregister] copyDefaultJobTypesToStore warning:", jtCopyErr.message);
+      }
+
+      try {
+        const defaultAddonResult = await copyDefaultAddonsToStore(createdStoreId);
+        if (defaultAddonResult && defaultAddonResult.success && defaultAddonResult.copiedCount > 0) {
+          copiedParts.push(
+            `${defaultAddonResult.copiedCount} default add-on${defaultAddonResult.copiedCount === 1 ? "" : "s"}`
+          );
+        }
+      } catch (addonCopyErr) {
+        console.error("[POST /tool/shopregister] copyDefaultAddonsToStore warning:", addonCopyErr.message);
+      }
+
+      const defaultCopySuffix = copiedParts.length > 0 ? ` Copied ${copiedParts.join(", ")}.` : "";
+      req.flash("success", `New Store created successfully!${defaultCopySuffix}`);
       return res.redirect("/tool/storelist");
     } else {
       req.flash("error", "Your Are Not Authorized For this");

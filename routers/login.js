@@ -32,6 +32,8 @@ const {
 const { loadDriverDashboardData } = require("./driver");
 const { getAvailabilityMeta } = require("../middelwer/deliveryMenHelper");
 const { copyDefaultServicesToStore } = require("../middelwer/defaultServicesHelper");
+const { copyDefaultJobTypesToStore } = require("../middelwer/defaultJobTypesHelper");
+const { copyDefaultAddonsToStore } = require("../middelwer/defaultAddonsHelper");
 
 router.get("/", async (req, res) => {
   try {
@@ -1075,11 +1077,22 @@ router.post("/shopregister", upload.single("logo"), async (req, res) => {
       req.protocol,
     );
 
-    // Automatically copy active Default Service Items (without job mapping or pricing) to the new store
+    // Automatically copy active Default Service Items, Default Job Maps, and Default Add-ons to the new store
+    const newRegisteredStoreId = Number(storedata.insertId);
     try {
-      await copyDefaultServicesToStore(Number(storedata.insertId));
+      await copyDefaultServicesToStore(newRegisteredStoreId);
     } catch (copyErr) {
       console.error("[POST /shopregister] copyDefaultServicesToStore warning:", copyErr.message);
+    }
+    try {
+      await copyDefaultJobTypesToStore(newRegisteredStoreId);
+    } catch (copyErr) {
+      console.error("[POST /shopregister] copyDefaultJobTypesToStore warning:", copyErr.message);
+    }
+    try {
+      await copyDefaultAddonsToStore(newRegisteredStoreId);
+    } catch (copyErr) {
+      console.error("[POST /shopregister] copyDefaultAddonsToStore warning:", copyErr.message);
     }
 
     if (isAutoApproved) {

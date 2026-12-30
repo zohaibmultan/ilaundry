@@ -316,7 +316,7 @@
 
   if (!calm) {
     // Forms, cards, dropdowns, modals, and controls are skipped so normal interactions are unaffected
-    const skip = '.auth-glass-card,.auth-signup-card,.card,.auth-top-controls,.dropdown-menu,.select2-container,.modal,a,button,input,select,textarea,label,form';
+    const skip = '.auth-glass-card,.auth-signup-card,.card,.auth-top-controls,.dropdown-menu,.select2-container,.vscomp-ele,.vscomp-dropbox-wrapper,.flatpickr-calendar,.modal,a,button,input,select,textarea,label,form';
     addEventListener('pointerdown', (e) => {
       if (e.target && e.target.closest && e.target.closest(skip)) return;
       lx = e.clientX;

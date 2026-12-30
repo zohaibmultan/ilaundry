@@ -48,7 +48,7 @@
 .server-dt-search input {
     padding-left: 36px !important;
     height: 38px;
-    font-size: 13px;
+    font-size: var(--app-field-font-size, 0.875rem);
     border-radius: 8px;
     border: 1px solid #D5D9DD;
     background-color: #ffffff;
@@ -577,6 +577,7 @@
 .server-datatable-wrapper .server-dt-footer .dataTables_length {
     display: inline-flex !important;
     align-items: center !important;
+    gap: 6px !important;
     float: none !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -605,10 +606,10 @@
     color: #A3A8B0 !important;
 }
 
-/* Compact 28px Footer Page-Size Select (Overrides 38px global form select rule cleanly) */
-:is(body, [data-theme-version]) .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select,
-:is(body, [data-theme-version]) .dataTables_wrapper .server-dt-footer .dataTables_length select,
-.server-datatable-wrapper .server-dt-footer .dataTables_length select {
+/* Compact 28px Footer Page-Size Select (Overrides 38px global form select rule cleanly; excludes VirtualSelect-bridged hidden selects) */
+:is(body, [data-theme-version]) .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select:not(.vs-native-select),
+:is(body, [data-theme-version]) .dataTables_wrapper .server-dt-footer .dataTables_length select:not(.vs-native-select),
+.server-datatable-wrapper .server-dt-footer .dataTables_length select:not(.vs-native-select) {
     display: inline-block !important;
     width: auto !important;
     min-width: 58px !important;
@@ -645,9 +646,9 @@
     outline: none !important;
 }
 
-[data-theme-version="dark"] .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select,
-[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_length select,
-[data-theme-version="dark"] .server-datatable-wrapper .server-dt-footer .dataTables_length select {
+[data-theme-version="dark"] .content-body .dataTables_wrapper .server-dt-footer .dataTables_length select:not(.vs-native-select),
+[data-theme-version="dark"] .dataTables_wrapper .server-dt-footer .dataTables_length select:not(.vs-native-select),
+[data-theme-version="dark"] .server-datatable-wrapper .server-dt-footer .dataTables_length select:not(.vs-native-select) {
     background-color: rgba(18, 36, 74, 0.85) !important;
     border-color: rgba(255, 255, 255, 0.14) !important;
     color: #F4F7F5 !important;

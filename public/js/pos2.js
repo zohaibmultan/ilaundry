@@ -479,7 +479,7 @@
           `data-job-type-name="${escapeHtml(itemJtName.toLowerCase())}" ` +
           `data-is-subtype="${isSubTypeItem ? "1" : "0"}" ` +
           `data-job-price="${priceNum.toFixed(2)}">` +
-          `<div class="card h-100 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">` +
+          `<div class="card h-100 mb-0 shadow-sm border rounded-3 text-center overflow-hidden pos-service-card position-relative">` +
           pcsBadge +
           `<span class="pos2-card-price-badge">${escapeHtml(priceLabel)}</span>` +
           `<div class="ratio ratio-1x1 bg-light position-relative">` +

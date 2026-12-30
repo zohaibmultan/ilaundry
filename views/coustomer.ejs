@@ -184,7 +184,7 @@
 
                     <div class="col-md-3">
                       <label class="form-label fw-semibold small mb-1" for="edit_dob">
-                        Date of Birth <span class="text-muted fw-normal">(Optional)</span>
+                        Date of Birth
                       </label>
                       <input type="date" class="form-control" name="dob" id="edit_dob">
                     </div>
@@ -343,253 +343,19 @@
       </div>
     </div>
 
-    <!-- Modal add -->
-    <div class="modal fade" id="addcoustomer" tabindex="-1" aria-labelledby="addCustomerModalLabel" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-sm-down" role="document">
-        <form action="/coustomer/register" method="post" id="add_coustomer_form" class="modal-content need-validation">
-          <div class="modal-header border-bottom py-3 px-4">
-            <div class="d-flex align-items-center gap-3">
-              <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0" style="width: 40px; height: 40px;">
-                <i class="fa fa-user-plus"></i>
-              </span>
-              <div>
-                <h5 class="modal-title fw-bold mb-0 text-dark-emphasis" id="addCustomerModalLabel">
-                  <%= language.Add_Customer || language.Customer_Detail %>
-                </h5>
-                <small class="text-muted">Create a customer profile, delivery address, and account credentials</small>
-              </div>
-            </div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-
-          <div class="modal-body p-3 p-md-4">
-            <div id="add_cust_form_error" class="alert alert-danger py-2 px-3 small mb-3 d-none" role="alert"></div>
-            <% if (!(ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0)) { %>
-            <input type="hidden" name="storeid" value="<%= (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? assigned_store_id : (typeof staff_store_id !== 'undefined' && staff_store_id ? staff_store_id : ((typeof storeList !== 'undefined' && storeList.length > 0) ? storeList[0].id : '')) %>">
-            <% } %>
-
-            <div class="d-flex flex-column gap-3">
-              <!-- Section 1: Personal & Contact Details -->
-              <div class="card border shadow-none rounded-3 mb-0">
-                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
-                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-user text-primary"></i>
-                    <span>Personal &amp; Contact Details</span>
-                  </span>
-                  <small class="text-muted">Name, phone, email, and birthday</small>
-                </div>
-                <div class="card-body p-3">
-                  <div class="row g-3">
-                    <div class="col-md-6">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_last_name">
-                        <%= language.Last_Name || 'Last Name' %> <span class="text-danger">*</span>
-                      </label>
-                      <input type="text" class="form-control" name="last_name" id="add_cust_last_name" required>
-                    </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_first_name">
-                        <%= language.First_Name || 'First Name' %> <span class="text-danger">*</span>
-                      </label>
-                      <input type="text" class="form-control" name="first_name" id="add_cust_first_name" required>
-                    </div>
-
-                    <div class="col-md-5">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_number">
-                        <%= language.Phone_Number %> <span class="text-danger">*</span>
-                      </label>
-                      <div class="input-group">
-                        <span class="input-group-text"><i class="fa fa-phone text-muted"></i></span>
-                        <input type="tel" class="form-control" name="number" id="add_cust_number" inputmode="tel" autocomplete="off" required>
-                      </div>
-                      <div id="add_cust_phone_status" class="small mt-1 d-none" aria-live="polite"></div>
-                    </div>
-
-                    <div class="col-md-4">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_email">
-                        <%= language.Email %> <span class="text-danger">*</span>
-                      </label>
-                      <div class="input-group">
-                        <span class="input-group-text"><i class="fa fa-envelope text-muted"></i></span>
-                        <input type="email" class="form-control" name="email" id="add_cust_email" required>
-                      </div>
-                    </div>
-
-                    <div class="col-md-3">
-                      <label class="form-label fw-semibold small mb-1" for="add_dob">
-                        Date of Birth <span class="text-muted fw-normal">(Optional)</span>
-                      </label>
-                      <input type="date" class="form-control" name="dob" id="add_dob">
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Section 2: Service & Communication Preferences -->
-              <div class="card border shadow-none rounded-3 mb-0">
-                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
-                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-sliders-h text-info"></i>
-                    <span>Service &amp; Communication Preferences</span>
-                  </span>
-                  <small class="text-muted">Order handling and receipt notifications</small>
-                </div>
-                <div class="card-body p-3">
-                  <div class="row g-3">
-                    <% if (ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0) { %>
-                    <div class="col-12">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_storeid">
-                        <%= language.Store_Name || 'Assigned Store' %> <span class="text-danger">*</span>
-                      </label>
-                      <select class="form-select" name="storeid" id="add_cust_storeid" required>
-                        <% const defaultAddStoreId = (typeof assigned_store_id !== 'undefined' && assigned_store_id) ? String(assigned_store_id) : String(storeList[0].id); %>
-                        <% storeList.forEach(function(st) { %>
-                        <option value="<%= st.id %>" <%= String(st.id) === defaultAddStoreId ? 'selected' : '' %>><%= st.name %></option>
-                        <% }); %>
-                      </select>
-                    </div>
-                    <% } %>
-
-                    <div class="col-md-6">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_type">
-                        <%= language.Customer_Type || 'Customer Type' %>
-                      </label>
-                      <select class="form-select" name="customer_type" id="add_cust_type">
-                        <% customer_types.forEach(function(ct, idx){ %>
-                        <option value="<%= ct.name %>" <%= idx === 0 ? 'selected' : '' %>>
-                          <%= ct.name %>
-                        </option>
-                        <% }); %>
-                      </select>
-                    </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label fw-semibold small mb-1" for="add_communication_preference">
-                        Communication Preference
-                      </label>
-                      <select class="form-select" name="communication_preference_id" id="add_communication_preference">
-                        <option value="" selected disabled>Choose Communication Preference</option>
-                        <% if (typeof communication_preferences !== 'undefined' && communication_preferences && communication_preferences.length > 0) { %>
-                        <% communication_preferences.forEach(function(cp){ %>
-                        <option value="<%= cp.id %>"><%= cp.name %><% if (cp.description) { %> - <%= cp.description %><% } %></option>
-                        <% }); %>
-                        <% } else { %>
-                        <option value="1">Print - Printed paper receipts</option>
-                        <option value="2">Email - Digital receipts</option>
-                        <option value="3">SMS - Mobile SMS alerts</option>
-                        <option value="4">Chat - Direct chat &amp; WhatsApp</option>
-                        <% } %>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Section 3: Address & Notes -->
-              <div class="card border shadow-none rounded-3 mb-0">
-                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
-                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-map-marker-alt text-danger"></i>
-                    <span>Address &amp; Laundry Notes</span>
-                  </span>
-                  <small class="text-muted">Pickup, delivery address, and special care notes</small>
-                </div>
-                <div class="card-body p-3">
-                  <div class="row g-3">
-                    <div class="col-12">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_address">
-                        <%= language.Address || 'Address' %> <span class="text-danger">*</span>
-                      </label>
-                      <input type="text" class="form-control" name="address" id="add_cust_address" required>
-                    </div>
-
-                    <div class="col-md-5">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_city">
-                        <%= language.City || 'City' %> <span class="text-danger">*</span>
-                      </label>
-                      <input type="text" class="form-control" name="city" id="add_cust_city" required>
-                    </div>
-
-                    <div class="col-md-4">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_state">
-                        <%= language.State || 'State' %> <span class="text-danger">*</span>
-                      </label>
-                      <input type="text" class="form-control" name="state" id="add_cust_state" required>
-                    </div>
-
-                    <div class="col-md-3">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_zipcode">
-                        <%= language.Zip_Code || 'Zip Code' %>
-                      </label>
-                      <input type="text" class="form-control" name="zipcode" id="add_cust_zipcode">
-                    </div>
-
-                    <div class="col-12">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_memo">
-                        <%= language.Customer_Memo || 'Customer Memo / Note' %>
-                      </label>
-                      <textarea class="form-control" name="memo" id="add_cust_memo" rows="2"></textarea>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Section 4: Account Credentials -->
-              <div class="card border shadow-none rounded-3 mb-0">
-                <div class="card-header py-2 px-3 bg-light-subtle border-bottom d-flex justify-content-between align-items-center flex-wrap gap-1">
-                  <span class="fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-key text-warning"></i>
-                    <span>Account Credentials</span>
-                  </span>
-                  <small class="text-muted">Auto-generated from mobile number (digits only)</small>
-                </div>
-                <div class="card-body p-3">
-                  <div class="row g-3">
-                    <div class="col-md-6">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_username">
-                        <%= language.Username %>
-                      </label>
-                      <div class="input-group">
-                        <span class="input-group-text"><i class="fa fa-at text-muted"></i></span>
-                        <input type="text" class="form-control bg-light-subtle" name="username" id="add_cust_username" autocomplete="off" readonly>
-                        <span class="input-group-text" title="Username cannot be changed"><i class="fa fa-lock text-muted"></i></span>
-                      </div>
-                      <small class="text-muted d-block mt-1">Mobile number without symbols. Cannot be changed.</small>
-                    </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label fw-semibold small mb-1" for="add_cust_password">
-                        Initial <%= language.Password %>
-                      </label>
-                      <div class="input-group">
-                        <span class="input-group-text"><i class="fa fa-lock text-muted"></i></span>
-                        <input type="password" class="form-control bg-light-subtle" name="password" id="add_cust_password" autocomplete="new-password" readonly>
-                        <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-cred-pw" data-target="add_cust_password" title="Show/Hide Password">
-                          <i class="fa fa-eye"></i>
-                        </button>
-                      </div>
-                      <small class="text-muted d-block mt-1">Initially set to the phone number (digits only). Customer can change it later.</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-footer bg-light-subtle border-top px-4 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <small class="text-muted"><span class="text-danger">*</span> Required fields</small>
-            <div class="d-flex align-items-center gap-2">
-              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                <i class="fa fa-times me-2"></i><%= language.Cancel %>
-              </button>
-              <button type="submit" class="btn btn-primary" id="btn_add_customer_submit">
-                <i class="fa fa-save me-2"></i><%= language.Save %>
-              </button>
-            </div>
-          </div>
-        </form>
-      </div>
-    </div>
+    <!-- Shared Add Customer Modal -->
+    <%- include('templet/add_customer_modal', {
+      modalId: 'addcoustomer',
+      formId: 'add_coustomer_form',
+      storeSelectId: 'add_cust_storeid',
+      showStoreSelector: Boolean(ismulty && login === 'master' && typeof storeList !== 'undefined' && storeList.length > 0),
+      requireExplicitStoreSelect: false,
+      defaultStoreId: (typeof assigned_store_id !== 'undefined' && assigned_store_id)
+        ? assigned_store_id
+        : (typeof staff_store_id !== 'undefined' && staff_store_id
+            ? staff_store_id
+            : ((typeof storeList !== 'undefined' && storeList.length > 0) ? storeList[0].id : ''))
+    }) %>
   </div>
 
   <!-- Delete Customer Confirmation Modal -->
@@ -855,7 +621,7 @@
 
   <!-- Customer Complete Details Modal -->
   <div class="modal fade" id="customerDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-sm-down" role="document">
       <div class="modal-content">
         <div class="modal-header">
           <h5 class="modal-title fw-bold d-flex align-items-center gap-2">
@@ -903,7 +669,7 @@
             </div>
 
             <!-- Quick Activity KPI Strip -->
-            <div class="row g-2 mb-3">
+            <div class="row g-3 mb-3">
               <div class="col-6 col-md-3">
                 <div class="p-2 px-3 rounded-3 border bg-light-subtle h-100">
                   <small class="text-muted d-block"><%= language.Total_Orders || 'Total Orders' %></small>
@@ -935,9 +701,11 @@
               <!-- Contact & Account -->
               <div class="col-12 col-md-6">
                 <div class="card border shadow-none rounded-3 h-100 mb-0">
-                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-address-book text-primary"></i>
-                    <span><%= language.Contact_And_Account || 'Contact & Account Information' %></span>
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center justify-content-start">
+                    <div class="d-flex align-items-center gap-2">
+                      <i class="fa fa-address-book text-primary"></i>
+                      <span><%= language.Contact_And_Account || 'Contact & Account Information' %></span>
+                    </div>
                   </div>
                   <div class="card-body p-3">
                     <div class="row g-2 small">
@@ -966,9 +734,11 @@
               <!-- Personal & Dates -->
               <div class="col-12 col-md-6">
                 <div class="card border shadow-none rounded-3 h-100 mb-0">
-                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-calendar-alt text-info"></i>
-                    <span><%= language.Personal_And_Dates || 'Personal & Registration Dates' %></span>
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center justify-content-start">
+                    <div class="d-flex align-items-center gap-2">
+                      <i class="fa fa-calendar-alt text-info"></i>
+                      <span><%= language.Personal_And_Dates || 'Personal & Registration Dates' %></span>
+                    </div>
                   </div>
                   <div class="card-body p-3">
                     <div class="row g-2 small">
@@ -994,9 +764,11 @@
               <!-- Address Details -->
               <div class="col-12">
                 <div class="card border shadow-none rounded-3 mb-0">
-                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-map-marker-alt text-danger"></i>
-                    <span><%= language.Address_Details || 'Address Details' %></span>
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center justify-content-start">
+                    <div class="d-flex align-items-center gap-2">
+                      <i class="fa fa-map-marker-alt text-danger"></i>
+                      <span><%= language.Address_Details || 'Address Details' %></span>
+                    </div>
                   </div>
                   <div class="card-body p-3">
                     <div class="row g-2 small">
@@ -1028,9 +800,11 @@
               <!-- Customer Memo / Note -->
               <div class="col-12">
                 <div class="card border shadow-none rounded-3 mb-0">
-                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center gap-2">
-                    <i class="fa fa-sticky-note text-warning"></i>
-                    <span><%= language.Customer_Memo || 'Customer Memo / Note' %></span>
+                  <div class="card-header py-2 px-3 bg-light-subtle border-bottom fw-bold text-dark-emphasis d-flex align-items-center justify-content-start">
+                    <div class="d-flex align-items-center gap-2">
+                      <i class="fa fa-sticky-note text-warning"></i>
+                      <span><%= language.Customer_Memo || 'Customer Memo / Note' %></span>
+                    </div>
                   </div>
                   <div class="card-body p-3">
                     <p class="mb-0 small text-dark-emphasis text-break" id="cd_memo">—</p>
@@ -1099,6 +873,7 @@
 
   <!--********** Main wrapper end **********-->
   <%- include('templet/script')-%>
+  <script src="/js/core/customer-modal-utils.js?v=1"></script>
   <script>
     // Uses global window.escapeHtml from /js/core/app-utils.js
 
@@ -1274,432 +1049,24 @@
       });
     });
 
-    $('#addcoustomer').on('shown.bs.modal', function() {
-      if ($('#Customer_add').length) {
-        $('#Customer_add').select2({
-          dropdownParent: $('#addcoustomer'),
-          placeholder: 'Select Store(s)',
-          width: '100%',
-          allowClear: true
-        });
+    // Shared Add Customer modal controller + Edit Customer AJAX/phone validation
+    // Uses window.initSharedAddCustomerModal, window.createRemotePhoneValidator, and
+    // window.bindAjaxCustomerModalForm from /js/core/customer-modal-utils.js
+    const addCustomerModalCtrl = window.initSharedAddCustomerModal({
+      modalId: 'addcoustomer',
+      formId: 'add_coustomer_form',
+      storeSelectId: 'add_cust_storeid',
+      defaultSuccessMessage: 'Customer created successfully.',
+      onSuccess: function() {
+        if (window.customerTable && typeof window.customerTable.ajax === 'object') {
+          window.customerTable.ajax.reload(null, false);
+        } else {
+          window.location.reload();
+        }
       }
     });
 
-    // Reusable live remote phone uniqueness validator (Add & Edit Customer modals)
-    // Race-free and fail-closed: form submission is strictly blocked if phone validation fails.
-    function createRemotePhoneValidator(opts) {
-      const $input = $(opts.inputSelector);
-      const $status = $(opts.statusSelector);
-      const $submitBtn = $(opts.submitBtnSelector);
-      const $formError = $(opts.errorAlertSelector);
-
-      let debounceTimer = null;
-      let activeController = null;
-      let pendingPromise = null;
-      let pendingKey = '';
-      let reqSeq = 0;
-      let state = {
-        status: 'idle', // idle | checking | valid | duplicate | error
-        checkedValue: '',
-        checkedExcludeId: '',
-        message: ''
-      };
-
-      function setNativeValidity(msg) {
-        const el = $input.get(0);
-        if (el && typeof el.setCustomValidity === 'function') {
-          el.setCustomValidity(msg || '');
-        }
-      }
-
-      function renderStatus(kind, message) {
-        $status.removeClass('d-none text-muted text-success text-danger fw-semibold').empty();
-        $input.removeClass('is-valid is-invalid');
-
-        if (kind === 'idle') {
-          setNativeValidity('');
-          $status.addClass('d-none');
-          $submitBtn.prop('disabled', false);
-          return;
-        }
-        if (kind === 'checking') {
-          setNativeValidity('');
-          $status
-            .addClass('text-muted')
-            .append($('<i class="fa fa-spinner fa-spin me-1"></i>'))
-            .append(document.createTextNode(message || 'Checking phone number...'));
-          $submitBtn.prop('disabled', true);
-          return;
-        }
-        if (kind === 'valid') {
-          setNativeValidity('');
-          $input.addClass('is-valid');
-          $status
-            .addClass('text-success')
-            .append($('<i class="fa fa-check-circle me-1"></i>'))
-            .append(document.createTextNode(message || 'Phone number is available.'));
-          $submitBtn.prop('disabled', false);
-          return;
-        }
-        if (kind === 'duplicate' || kind === 'error') {
-          const errText = message || (kind === 'duplicate'
-            ? 'Phone number already exists.'
-            : 'Unable to validate phone number. Please try again.');
-          setNativeValidity(errText);
-          $input.addClass('is-invalid');
-          $status
-            .addClass('text-danger fw-semibold')
-            .append($('<i class="fa fa-exclamation-circle me-1"></i>'))
-            .append(document.createTextNode(errText));
-          $submitBtn.prop('disabled', true);
-          return;
-        }
-      }
-
-      function cancelPending() {
-        if (debounceTimer) {
-          clearTimeout(debounceTimer);
-          debounceTimer = null;
-        }
-        if (activeController) {
-          try {
-            activeController.abort();
-          } catch (_) {}
-          activeController = null;
-        }
-        pendingPromise = null;
-        pendingKey = '';
-      }
-
-      function reset() {
-        cancelPending();
-        reqSeq += 1;
-        state = { status: 'idle', checkedValue: '', checkedExcludeId: '', message: '' };
-        renderStatus('idle');
-      }
-
-      function setInvalid(message) {
-        cancelPending();
-        reqSeq += 1;
-        const val = String($input.val() || '').trim();
-        const excludeId = opts.getExcludeId ? String(opts.getExcludeId() || '') : '';
-        state = {
-          status: 'duplicate',
-          checkedValue: val,
-          checkedExcludeId: excludeId,
-          message: message || 'Phone number already exists.'
-        };
-        renderStatus('duplicate', state.message);
-      }
-
-      function performCheck(force) {
-        const val = String($input.val() || '').trim();
-        const digits = val.replace(/\D/g, '');
-        const excludeId = opts.getExcludeId ? String(opts.getExcludeId() || '') : '';
-        const originalPhone = opts.getOriginalPhone ? String(opts.getOriginalPhone() || '').trim() : '';
-
-        if (!val) {
-          reset();
-          return Promise.resolve(false);
-        }
-
-        if (!digits) {
-          setInvalid('Please enter a valid phone number.');
-          return Promise.resolve(false);
-        }
-
-        // In edit mode, if completely unchanged from the customer's original phone and not forced
-        if (!force && excludeId && originalPhone && val === originalPhone) {
-          reset();
-          return Promise.resolve(true);
-        }
-
-        const key = val + '|' + excludeId;
-
-        // If already resolved for this exact value & excludeId
-        if (
-          !force &&
-          state.checkedValue === val &&
-          state.checkedExcludeId === excludeId &&
-          (state.status === 'valid' || state.status === 'duplicate')
-        ) {
-          if (state.status === 'duplicate') {
-            renderStatus('duplicate', state.message);
-            return Promise.resolve(false);
-          }
-          return Promise.resolve(true);
-        }
-
-        // Reuse the in-flight request for the exact same value instead of aborting it
-        if (!force && pendingPromise && pendingKey === key) {
-          return pendingPromise;
-        }
-
-        cancelPending();
-        const mySeq = ++reqSeq;
-        state = { status: 'checking', checkedValue: val, checkedExcludeId: excludeId, message: '' };
-        renderStatus('checking', 'Checking phone number...');
-
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        activeController = controller;
-        pendingKey = key;
-
-        const runPromise = (async function() {
-          try {
-            const qs = new URLSearchParams({ number: val });
-            if (excludeId) qs.set('exclude_id', excludeId);
-
-            const res = await fetch('/coustomer/check-phone?' + qs.toString(), {
-              method: 'GET',
-              credentials: 'same-origin',
-              cache: 'no-store',
-              headers: {
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
-              },
-              signal: controller ? controller.signal : undefined
-            });
-
-            if (mySeq !== reqSeq) {
-              // Superseded by a newer check: wait for the newer check if one is running
-              return pendingPromise ? await pendingPromise : false;
-            }
-            activeController = null;
-            pendingPromise = null;
-            pendingKey = '';
-
-            let data = null;
-            try {
-              data = await res.json();
-            } catch (_) {
-              data = null;
-            }
-
-            if (!res.ok || !data || data.success === false) {
-              const errMsg = (data && data.message)
-                ? data.message
-                : 'Unable to validate phone number. Please try again.';
-              state = { status: 'error', checkedValue: val, checkedExcludeId: excludeId, message: errMsg };
-              renderStatus('error', errMsg);
-              return false;
-            }
-
-            if (data.empty) {
-              setInvalid('Phone number is required.');
-              return false;
-            }
-
-            if (data.duplicate || data.available === false) {
-              const msg = data.message || 'Phone number already exists.';
-              state = { status: 'duplicate', checkedValue: val, checkedExcludeId: excludeId, message: msg };
-              renderStatus('duplicate', msg);
-              return false;
-            }
-
-            const okMsg = data.message || 'Phone number is available.';
-            state = { status: 'valid', checkedValue: val, checkedExcludeId: excludeId, message: okMsg };
-            renderStatus('valid', okMsg);
-            return true;
-          } catch (err) {
-            if (err && err.name === 'AbortError') {
-              return pendingPromise ? await pendingPromise : false;
-            }
-            if (mySeq === reqSeq) {
-              activeController = null;
-              pendingPromise = null;
-              pendingKey = '';
-              const netErr = 'Unable to validate phone number. Please try again.';
-              state = { status: 'error', checkedValue: val, checkedExcludeId: excludeId, message: netErr };
-              renderStatus('error', netErr);
-            }
-            return false;
-          }
-        })();
-
-        pendingPromise = runPromise;
-        return runPromise;
-      }
-
-      function scheduleCheck(immediate) {
-        if ($formError && $formError.length) {
-          $formError.addClass('d-none').text('');
-        }
-        const val = String($input.val() || '').trim();
-        const excludeId = opts.getExcludeId ? String(opts.getExcludeId() || '') : '';
-        const originalPhone = opts.getOriginalPhone ? String(opts.getOriginalPhone() || '').trim() : '';
-
-        if (!val || (excludeId && originalPhone && val === originalPhone)) {
-          reset();
-          return;
-        }
-
-        if (immediate) {
-          if (debounceTimer) {
-            clearTimeout(debounceTimer);
-            debounceTimer = null;
-          }
-          performCheck(false);
-          return;
-        }
-
-        // Clear previous state while user continues typing
-        cancelPending();
-        setNativeValidity('');
-        $input.removeClass('is-valid is-invalid');
-        $status.addClass('d-none').empty();
-        $submitBtn.prop('disabled', false);
-        state.status = 'idle';
-        state.checkedValue = '';
-
-        debounceTimer = setTimeout(function() {
-          debounceTimer = null;
-          performCheck(false);
-        }, 250);
-      }
-
-      $input.on('input', function() {
-        scheduleCheck(false);
-      });
-
-      $input.on('paste', function() {
-        setTimeout(function() {
-          scheduleCheck(true);
-        }, 20);
-      });
-
-      $input.on('change blur', function() {
-        const val = String($input.val() || '').trim();
-        if (!val) {
-          reset();
-          return;
-        }
-        scheduleCheck(true);
-      });
-
-      return {
-        reset: reset,
-        setInvalid: setInvalid,
-        isBlocked: function() {
-          return state.status === 'duplicate' || state.status === 'error' || state.status === 'checking';
-        },
-        verifyNow: function() {
-          return performCheck(false);
-        }
-      };
-    }
-
-    function bindAjaxCustomerModalForm(opts) {
-      const $form = $(opts.formSelector);
-      const $submitBtn = $(opts.submitBtnSelector);
-      const $errorAlert = $(opts.errorAlertSelector);
-      const $phoneInput = $(opts.phoneInputSelector);
-      const validator = opts.validator;
-
-      $form.on('submit', async function(e) {
-        e.preventDefault();
-        $errorAlert.addClass('d-none').text('');
-
-        const formEl = this;
-        const action = $form.attr('action');
-        if (
-          !action ||
-          action === '' ||
-          action.endsWith('/') ||
-          action.includes('undefined')
-        ) {
-          $errorAlert.text('Invalid destination: please re-open the dialog and try again.').removeClass('d-none');
-          return false;
-        }
-
-        // 1. Validate phone remotely FIRST and block submission immediately if failed
-        const phoneVal = String($phoneInput.val() || '').trim();
-        if (!phoneVal) {
-          validator.setInvalid('Phone number is required.');
-          $phoneInput.trigger('focus');
-          return false;
-        }
-
-        const phoneOk = await validator.verifyNow();
-        if (!phoneOk) {
-          $phoneInput.trigger('focus');
-          return false;
-        }
-
-        // 2. Check remaining HTML5 required fields
-        if (typeof formEl.checkValidity === 'function' && !formEl.checkValidity()) {
-          formEl.reportValidity();
-          return false;
-        }
-
-        const origBtnHtml = $submitBtn.html();
-        $submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-2"></i>Saving...');
-
-        try {
-          const response = await fetch(action, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-              'Accept': 'application/json',
-              'X-Requested-With': 'XMLHttpRequest',
-              'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
-            },
-            body: $form.serialize()
-          });
-
-          let data = null;
-          try {
-            data = await response.json();
-          } catch (_) {
-            data = null;
-          }
-
-          if (response.ok && data && data.success) {
-            const modalEl = document.getElementById(opts.modalId);
-            if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-              bootstrap.Modal.getOrCreateInstance(modalEl).hide();
-            } else {
-              $('#' + opts.modalId).modal('hide');
-            }
-            if (typeof toastr !== 'undefined') {
-              toastr.success(data.message || opts.defaultSuccessMessage);
-            }
-            if (window.customerTable && typeof window.customerTable.ajax === 'object') {
-              window.customerTable.ajax.reload(null, false);
-            } else {
-              window.location.reload();
-            }
-            return;
-          }
-
-          const errMsg = (data && data.message)
-            ? data.message
-            : 'Unable to save customer. Please check your inputs and try again.';
-
-          if (data && data.field === 'number') {
-            validator.setInvalid(errMsg);
-            $phoneInput.trigger('focus');
-          } else {
-            $errorAlert.text(errMsg).removeClass('d-none');
-            const modalBody = formEl.querySelector('.modal-body');
-            if (modalBody) modalBody.scrollTop = 0;
-          }
-        } catch (err) {
-          $errorAlert.text('Network error while saving customer. Please try again.').removeClass('d-none');
-        } finally {
-          $submitBtn.html(origBtnHtml);
-          $submitBtn.prop('disabled', validator.isBlocked());
-        }
-      });
-    }
-
-    const addPhoneValidator = createRemotePhoneValidator({
-      inputSelector: '#add_cust_number',
-      statusSelector: '#add_cust_phone_status',
-      submitBtnSelector: '#btn_add_customer_submit',
-      errorAlertSelector: '#add_cust_form_error'
-    });
-
-    const editPhoneValidator = createRemotePhoneValidator({
+    const editPhoneValidator = window.createRemotePhoneValidator({
       inputSelector: '#number',
       statusSelector: '#edit_cust_phone_status',
       submitBtnSelector: '#btn_edit_customer_submit',
@@ -1716,17 +1083,7 @@
       }
     });
 
-    bindAjaxCustomerModalForm({
-      formSelector: '#add_coustomer_form',
-      submitBtnSelector: '#btn_add_customer_submit',
-      errorAlertSelector: '#add_cust_form_error',
-      phoneInputSelector: '#add_cust_number',
-      modalId: 'addcoustomer',
-      validator: addPhoneValidator,
-      defaultSuccessMessage: 'Customer created successfully.'
-    });
-
-    bindAjaxCustomerModalForm({
+    window.bindAjaxCustomerModalForm({
       formSelector: '#coustomer_form',
       submitBtnSelector: '#btn_edit_customer_submit',
       errorAlertSelector: '#edit_cust_form_error',
@@ -1734,25 +1091,6 @@
       modalId: 'coustomer',
       validator: editPhoneValidator,
       defaultSuccessMessage: 'Customer updated successfully.'
-    });
-
-    // Always set digits-only phone number as unchangeable username and initial password
-    function syncAddCustomerCredentials() {
-      const digitsOnly = String($('#add_cust_number').val() || '').replace(/\D/g, '');
-      $('#add_cust_username').val(digitsOnly);
-      $('#add_cust_password').val(digitsOnly);
-    }
-
-    $('#add_cust_number').on('input change', syncAddCustomerCredentials);
-
-    $('#addcoustomer').on('show.bs.modal', function() {
-      const formEl = document.getElementById('add_coustomer_form');
-      if (formEl) formEl.reset();
-      $('#add_cust_username').val('');
-      $('#add_cust_password').val('').attr('type', 'password');
-      $('#addcoustomer .btn-toggle-cred-pw i').removeClass('fa-eye-slash').addClass('fa-eye');
-      $('#add_cust_form_error').addClass('d-none').text('');
-      addPhoneValidator.reset();
     });
 
     function fillEditCustomerModal(fields) {
@@ -2096,19 +1434,7 @@
       $('#cred_new_password').trigger('focus');
     });
 
-    $(document).on('click', '.btn-toggle-cred-pw', function() {
-      const targetId = $(this).attr('data-target');
-      const $input = $('#' + targetId);
-      const $icon = $(this).find('i');
-      if (!$input.length) return;
-      if ($input.attr('type') === 'password') {
-        $input.attr('type', 'text');
-        $icon.removeClass('fa-eye').addClass('fa-eye-slash');
-      } else {
-        $input.attr('type', 'password');
-        $icon.removeClass('fa-eye-slash').addClass('fa-eye');
-      }
-    });
+    // Password reveal toggle (.btn-toggle-cred-pw) is globally bound in /js/core/customer-modal-utils.js
 
     function updateCredPasswordMatch() {
       const p1 = $('#cred_new_password').val() || '';

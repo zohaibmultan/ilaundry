@@ -1,85 +1,54 @@
 <%- typeof scriptFile !== 'undefined' ? scriptFile : '' -%>
-<script src="/vendor/bootstrap-select/dist/js/bootstrap-select.min.js"></script>
-<script>
-   if (window.jQuery && jQuery.fn && jQuery.fn.selectpicker) {
-      if (jQuery.fn.selectpicker.Constructor && jQuery.fn.selectpicker.Constructor.DEFAULTS) {
-         jQuery.fn.selectpicker.Constructor.DEFAULTS.liveSearch = true;
-         jQuery.fn.selectpicker.Constructor.DEFAULTS.liveSearchPlaceholder = "Search...";
-         jQuery.fn.selectpicker.Constructor.DEFAULTS.size = 8;
-      }
-   }
-</script>
 <script src="/vendor/toastr/js/toastr.min.js"></script>
-<script src="/js/core/app-utils.js?v=1"></script>
-<script src="/vendor/select2/js/select2.full.min.js"></script>
-<script>
-   if (window.jQuery && jQuery.fn && jQuery.fn.select2) {
-      if (jQuery.fn.select2.defaults && jQuery.fn.select2.defaults.set) {
-         try {
-            jQuery.fn.select2.defaults.set('minimumResultsForSearch', 0);
-         } catch(e) {}
-      }
-   }
-</script>
+<script src="/js/core/app-utils.js?v=3"></script>
+<script src="/vendor/virtual-select/virtual-select.min.js"></script>
+<script src="/js/core/virtual-select-bridge.js?v=3"></script>
+<script src="/vendor/flatpickr/flatpickr.min.js"></script>
+<script src="/js/core/flatpickr-bridge.js?v=1"></script>
 <script src="/vendor/datatables/js/jquery.dataTables.min.js"></script>
 <script src="/vendor/datatables/js/dataTables.rowReorder.min.js"></script>
 <script src="/JsBarcode.all.min.js"></script>
 <%- include('call.ejs') %>
-<% if(success.length> 0){ %>
+<% if (typeof success !== 'undefined' && success && success.length > 0) { %>
    <script>
-      (function ($) {
-         "use strict"
-         console.log('<%=success%>');
+      (function () {
+         "use strict";
          if (typeof toastr !== 'undefined') {
-            toastr.success('<%=success%>', {
+            var msg = <%- JSON.stringify(Array.isArray(success) ? success.join(' ') : String(success)) %>;
+            toastr.success(msg, 'Success', {
                timeOut: 5000,
-               closeButton: !0,
-               debug: !1,
-               newestOnTop: !0,
-               progressBar: !0,
+               extendedTimeOut: 1500,
+               closeButton: true,
+               newestOnTop: true,
+               progressBar: true,
                positionClass: "toast-top-right",
-               preventDuplicates: !0,
-               onclick: null,
-               showDuration: "300",
-               hideDuration: "1000",
-               extendedTimeOut: "1000",
-               showEasing: "swing",
-               hideEasing: "linear",
-               showMethod: "fadeIn",
-               hideMethod: "fadeOut",
-               tapToDismiss: !1
-            })
+               preventDuplicates: true,
+               tapToDismiss: false
+            });
          }
-      })(jQuery)
+      })();
    </script>
-   <% } %>
-      <% if(error.length> 0){ %>
-         <script>
-               (function ($) {
-                  "use strict"
-                  if (typeof toastr !== 'undefined') {
-                     toastr.error('<%=error%>', {
-                        timeOut: 5000,
-                        closeButton: !0,
-                        debug: !1,
-                        newestOnTop: !0,
-                        progressBar: !0,
-                        positionClass: "toast-top-right",
-                        preventDuplicates: !0,
-                        onclick: null,
-                        showDuration: "300",
-                        hideDuration: "1000",
-                        extendedTimeOut: "1000",
-                        showEasing: "swing",
-                        hideEasing: "linear",
-                        showMethod: "fadeIn",
-                        hideMethod: "fadeOut",
-                        tapToDismiss: !1
-                     })
-                  }
-               })(jQuery)
-         </script>
-         <% } %>
+<% } %>
+<% if (typeof error !== 'undefined' && error && error.length > 0) { %>
+   <script>
+      (function () {
+         "use strict";
+         if (typeof toastr !== 'undefined') {
+            var msg = <%- JSON.stringify(Array.isArray(error) ? error.join(' ') : String(error)) %>;
+            toastr.error(msg, 'Error', {
+               timeOut: 6000,
+               extendedTimeOut: 1500,
+               closeButton: true,
+               newestOnTop: true,
+               progressBar: true,
+               positionClass: "toast-top-right",
+               preventDuplicates: true,
+               tapToDismiss: false
+            });
+         }
+      })();
+   </script>
+<% } %>
 <% if (typeof pos_edit_error !== 'undefined' && pos_edit_error && pos_edit_error.length > 0) { %>
 <div class="modal fade" id="posEditOrderErrorModal" tabindex="-1" aria-labelledby="posEditOrderErrorModalLabel" aria-hidden="true">
    <div class="modal-dialog modal-dialog-centered">
