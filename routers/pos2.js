@@ -920,27 +920,125 @@ router.post("/select-job-type", auth, async (req, res) => {
       });
     }
 
+    // Optional atomic customer selection on Confirm (persists customer_id + order_type with job_type_id)
+    const reqCustomerId = Number(req.body.customer_id) || 0;
+    let selectedCustomer = null;
+    let customerStats = null;
+    let resolvedCustomerIdForCart = Number(cartRow.customer_id) || 0;
+    let resolvedOrderTypeForCart = cartRow.order_type || "Counter • Counter";
+    let shouldPersistCustomer = false;
+
+    if (!scope.isCustomer && reqCustomerId > 0) {
+      const custRows = await mySqlQury(
+        `SELECT c.id, c.name, c.first_name, c.last_name, c.number, c.email,
+                c.store_ID, c.customer_type, c.memo,
+                c.communication_preference_id, c.sms_opt_in,
+                COALESCE(cp.code, 'not_set') AS communication_preference_code,
+                COALESCE(cp.name, 'Not Set') AS communication_preference_name
+         FROM tbl_customer c
+         LEFT JOIN tbl_communication_preferences cp ON cp.id = c.communication_preference_id
+         WHERE c.id = ? AND c.delet_flage = 0 AND c.approved = 1
+         LIMIT 1`,
+        [reqCustomerId]
+      );
+      const validCust = custRows && custRows.length > 0 ? custRows[0] : null;
+      const lowerCustName = validCust ? String(validCust.name || "").trim().toLowerCase() : "";
+      const isWalkIn =
+        lowerCustName.includes("walk in") ||
+        lowerCustName.includes("walk-in") ||
+        lowerCustName.includes("walkin");
+
+      if (!validCust || isWalkIn || String(validCust.store_ID) !== String(targetStoreId)) {
+        return res.status(400).json({
+          success: false,
+          requiresCustomer: true,
+          message: "Please select a valid active customer for this store.",
+        });
+      }
+
+      resolvedCustomerIdForCart = Number(validCust.id);
+      resolvedOrderTypeForCart = validCust.customer_type || "Counter • Counter";
+      shouldPersistCustomer = true;
+      selectedCustomer = {
+        id: resolvedCustomerIdForCart,
+        name: validCust.name || "",
+        first_name: validCust.first_name || "",
+        last_name: validCust.last_name || "",
+        number: validCust.number || "",
+        email: validCust.email || "",
+        customer_type: resolvedOrderTypeForCart,
+      };
+
+      const orderStatsRows = await mySqlQury(
+        `SELECT
+           COUNT(CASE WHEN COALESCE(order_status, 1) NOT IN (6, 8) THEN 1 END) AS total_orders,
+           COALESCE(SUM(CASE WHEN COALESCE(order_status, 1) NOT IN (6, 8) AND balance_amount > 0 THEN 1 ELSE 0 END), 0) AS unpaid_orders,
+           COALESCE(SUM(CASE WHEN COALESCE(order_status, 1) NOT IN (6, 8) AND balance_amount > 0 THEN balance_amount ELSE 0 END), 0) AS unpaid_amount
+         FROM tbl_order
+         WHERE customer_id = ?`,
+        [resolvedCustomerIdForCart]
+      );
+      const os0 = orderStatsRows && orderStatsRows.length > 0 ? orderStatsRows[0] : {};
+      customerStats = {
+        total_orders: parseInt(os0.total_orders, 10) || 0,
+        unpaid_orders: parseInt(os0.unpaid_orders, 10) || 0,
+        unpaid_amount: parseFloat(os0.unpaid_amount) || 0,
+        memo: validCust.memo || "",
+        communication_preference_id: validCust.communication_preference_id || null,
+        communication_preference_code: validCust.communication_preference_code || "not_set",
+        communication_preference_name: validCust.communication_preference_name || "Not Set",
+        sms_opt_in: Number(validCust.sms_opt_in) === 1,
+      };
+    }
+
     let cartCleared = false;
     if (hasCartItems && clearRequested) {
       await mySqlQury("DELETE FROM tbl_cart_servicelist WHERE id IN (?)", [existingIds.map(Number)]);
-      await mySqlQury(
-        `UPDATE tbl_cart
-         SET service_list_id = '0',
-             addon_id = '0',
-             addon_price = 0,
-             extra_discount = 0,
-             coupon_id = '0',
-             coupon_discount = 0,
-             sub_total = 0,
-             tax_amount = 0,
-             gross_total = 0,
-             paid_amount = 0,
-             balance = 0,
-             job_type_id = ?
-         WHERE created_by = ?`,
-        [jobTypeId, createdByKey]
-      );
+      if (shouldPersistCustomer) {
+        await mySqlQury(
+          `UPDATE tbl_cart
+           SET service_list_id = '0',
+               addon_id = '0',
+               addon_price = 0,
+               extra_discount = 0,
+               coupon_id = '0',
+               coupon_discount = 0,
+               sub_total = 0,
+               tax_amount = 0,
+               gross_total = 0,
+               paid_amount = 0,
+               balance = 0,
+               job_type_id = ?,
+               customer_id = ?,
+               order_type = ?
+           WHERE created_by = ?`,
+          [jobTypeId, String(resolvedCustomerIdForCart), resolvedOrderTypeForCart, createdByKey]
+        );
+      } else {
+        await mySqlQury(
+          `UPDATE tbl_cart
+           SET service_list_id = '0',
+               addon_id = '0',
+               addon_price = 0,
+               extra_discount = 0,
+               coupon_id = '0',
+               coupon_discount = 0,
+               sub_total = 0,
+               tax_amount = 0,
+               gross_total = 0,
+               paid_amount = 0,
+               balance = 0,
+               job_type_id = ?
+           WHERE created_by = ?`,
+          [jobTypeId, createdByKey]
+        );
+      }
       cartCleared = true;
+    } else if (shouldPersistCustomer) {
+      await mySqlQury(
+        "UPDATE tbl_cart SET job_type_id = ?, customer_id = ?, order_type = ? WHERE created_by = ?",
+        [jobTypeId, String(resolvedCustomerIdForCart), resolvedOrderTypeForCart, createdByKey]
+      );
     } else {
       await mySqlQury(
         "UPDATE tbl_cart SET job_type_id = ? WHERE created_by = ?",
@@ -978,6 +1076,9 @@ router.post("/select-job-type", auth, async (req, res) => {
       pos_image_size: posImageSize,
       cart: updatedCart,
       cartservice: updatedCartService,
+      selectedCustomer,
+      customerStats,
+      customer_type: resolvedOrderTypeForCart,
       loginas,
     });
   } catch (error) {
@@ -1496,16 +1597,16 @@ router.get("/find-order", auth, async (req, res) => {
 
     const rawQuery = String(req.query.q || req.query.order_no || "").trim();
     const cleanQuery = rawQuery.replace(/^#+/, "").trim();
-    const isMultiMode = String(req.query.mode || "").trim().toLowerCase() === "multi";
+    const modeParam = String(req.query.mode || "").trim().toLowerCase();
+    const isAutocompleteMode = modeParam === "autocomplete";
+    const isMultiMode = modeParam === "multi";
 
     if (!cleanQuery) {
       return res.status(400).json({
         success: false,
         found: false,
         orders: [],
-        message: isMultiMode
-          ? "Please enter an order number, customer name, or phone number."
-          : "Please enter an order number to search.",
+        message: "Please enter an order number to search.",
       });
     }
 
@@ -1534,8 +1635,9 @@ router.get("/find-order", auth, async (req, res) => {
       };
     };
 
-    if (isMultiMode) {
+    if (isAutocompleteMode || isMultiMode) {
       const likeTerm = `%${cleanQuery}%`;
+      const prefixTerm = `${cleanQuery}%`;
       const digitsOnly = cleanQuery.replace(/\D/g, "");
       const hasNumericId = /^\d+$/.test(cleanQuery);
 
@@ -1552,30 +1654,37 @@ router.get("/find-order", auth, async (req, res) => {
 
       const matchClauses = [
         "LOWER(TRIM(COALESCE(o.order_id, ''))) LIKE LOWER(?)",
-        "LOWER(COALESCE(c.name, '')) LIKE LOWER(?)",
-        "LOWER(COALESCE(c.first_name, '')) LIKE LOWER(?)",
-        "LOWER(COALESCE(c.last_name, '')) LIKE LOWER(?)",
-        "LOWER(CONCAT_WS(' ', COALESCE(c.first_name, ''), COALESCE(c.last_name, ''))) LIKE LOWER(?)",
-        "LOWER(CONCAT_WS(', ', COALESCE(c.last_name, ''), COALESCE(c.first_name, ''))) LIKE LOWER(?)",
-        "COALESCE(c.number, '') LIKE ?",
       ];
-      params.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
-
-      if (digitsOnly.length >= 3) {
-        matchClauses.push(
-          "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(c.number, ''), '-', ''), ' ', ''), '(', ''), ')', ''), '+', '') LIKE ?"
-        );
-        params.push(`%${digitsOnly}%`);
-      }
+      params.push(likeTerm);
 
       if (hasNumericId) {
         matchClauses.push("o.id = ?");
         params.push(parseInt(cleanQuery, 10));
       }
 
+      if (isMultiMode) {
+        matchClauses.push(
+          "LOWER(COALESCE(c.name, '')) LIKE LOWER(?)",
+          "LOWER(COALESCE(c.first_name, '')) LIKE LOWER(?)",
+          "LOWER(COALESCE(c.last_name, '')) LIKE LOWER(?)",
+          "LOWER(CONCAT_WS(' ', COALESCE(c.first_name, ''), COALESCE(c.last_name, ''))) LIKE LOWER(?)",
+          "LOWER(CONCAT_WS(', ', COALESCE(c.last_name, ''), COALESCE(c.first_name, ''))) LIKE LOWER(?)",
+          "COALESCE(c.number, '') LIKE ?"
+        );
+        params.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
+
+        if (digitsOnly.length >= 3) {
+          matchClauses.push(
+            "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(c.number, ''), '-', ''), ' ', ''), '(', ''), ')', ''), '+', '') LIKE ?"
+          );
+          params.push(`%${digitsOnly}%`);
+        }
+      }
+
       whereParts.push(`(${matchClauses.join(" OR ")})`);
 
-      const orderByParams = [cleanQuery];
+      const orderByParams = [cleanQuery, prefixTerm];
+      const limitNum = isAutocompleteMode ? 12 : 15;
       const rows = await mySqlQury(
         `SELECT o.id, o.order_id, o.store_id, o.customer_id, o.order_status,
                 DATE_FORMAT(o.order_date, '%Y-%m-%d') AS order_date,
@@ -1591,8 +1700,10 @@ router.get("/find-order", auth, async (req, res) => {
          LEFT JOIN tbl_orderstatus os ON os.id = o.order_status
          LEFT JOIN tbl_job_types jt ON jt.id = o.job_type_id
          WHERE ${whereParts.join(" AND ")}
-         ORDER BY (LOWER(TRIM(COALESCE(o.order_id, ''))) = LOWER(?)) DESC, o.id DESC
-         LIMIT 15`,
+         ORDER BY (LOWER(TRIM(COALESCE(o.order_id, ''))) = LOWER(?)) DESC,
+                  (LOWER(TRIM(COALESCE(o.order_id, ''))) LIKE LOWER(?)) DESC,
+                  o.id DESC
+         LIMIT ${limitNum}`,
         [...params, ...orderByParams]
       );
 

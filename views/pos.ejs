@@ -3,7 +3,7 @@
 
 <head>
   <%- include('templet/meta') -%>
-  <link rel="stylesheet" href="/css/pos-compact.css?v=30">
+  <link rel="stylesheet" href="/css/pos-compact.css?v=33">
 </head>
 
 <body class="pos-screen-layout">
@@ -4121,9 +4121,25 @@
                 if (newCust.customer_type && typeof window.applyCustomerTypeToPos === 'function') {
                   window.applyCustomerTypeToPos(newCust.customer_type);
                 }
+                if (typeof window.pos2OnCustomerCreated === 'function') {
+                  window.pos2OnCustomerCreated(newCust);
+                }
               }
             })
           : null;
+
+        window.openPosAddCustomerModal = function(prefill) {
+          if (posAddCustomerCtrl) {
+            posAddCustomerCtrl.open(prefill || {});
+          } else {
+            const addEl = document.getElementById('addcustomer');
+            if (addEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+              bootstrap.Modal.getOrCreateInstance(addEl).show();
+            } else {
+              $('#addcustomer').modal('show');
+            }
+          }
+        };
 
         // Switch from Customer Selection Modal to "+ New Customer" Modal (pre-filling search query)
         $(document).on('click', '#btn_modal_open_add_customer, #btn_empty_search_add_cust', function() {
@@ -5512,7 +5528,7 @@
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=22"></script>
+  <script src="/js/pos2.js?v=24"></script>
 </body>
 
 </html>

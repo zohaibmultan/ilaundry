@@ -13,17 +13,17 @@
     ? bootstrapData.activeJobTypeBreadcrumb
     : [];
 
-  // Two-section modal state (always starts unselected when opened)
+  // 3-section modal state (Order Search + Active Customers + Job Types Grid)
   let activeParentJtId = null;
   let pendingSelectedJtId = null;
+  let pendingSelectedCustId = null;
   let pendingSwitchClearCart = false;
   let isAddingItem = false;
   let posBeepAudioCtx = null;
 
   /**
-   * Tracks when Customer Selection (#pos_customer_select_modal) or Add Customer (#addcustomer)
-   * was launched from inside the Select Service modal so we cleanly return to Select Service
-   * afterward with the user's selected customer and highlighted service preserved.
+   * Tracks when Add Customer (#addcustomer) was launched from inside the Select Service modal
+   * so we cleanly return to Select Service afterward preserving selections.
    */
   let reopenJobTypeModalAfterCustomer = false;
   let reopenJobTypeAllowDismiss = false;
@@ -42,6 +42,19 @@
     return Number(getSelectedCustomerIdVal()) > 0;
   }
 
+  function hasPendingOrSelectedCustomer() {
+    if (isEditOrderMode || isCustomerLogin) return true;
+    const cid = Number(pendingSelectedCustId) || 0;
+    if (cid <= 0) return false;
+    const list = Array.isArray(window.POS_CUSTOMER_LIST) ? window.POS_CUSTOMER_LIST : [];
+    if (list.length > 0) {
+      return list.some(function (c) {
+        return Number(c.id) === cid;
+      });
+    }
+    return cid > 0;
+  }
+
   function hasSelectedJobType() {
     return Boolean(activeJobType && Number(activeJobType.id) > 0);
   }
@@ -51,14 +64,39 @@
     return hasSelectedJobType() && hasSelectedCustomer();
   }
 
+  function formatModalCustomerName(c) {
+    if (!c) return "";
+    const f = String(c.first_name || "").trim();
+    const l = String(c.last_name || "").trim();
+    if (l && f) return `${l}, ${f}`;
+    return String(c.name || l || f || "").trim();
+  }
+
+  function getModalCustomerInitials(c) {
+    if (!c) return "CU";
+    const f = String(c.first_name || "").trim();
+    const l = String(c.last_name || "").trim();
+    if (f && l) return (f[0] + l[0]).toUpperCase();
+    const raw = String(c.name || f || l || "CU").trim();
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return raw.slice(0, 2).toUpperCase();
+  }
+
+  function formatModalCustomerOptionText(c) {
+    const name = formatModalCustomerName(c);
+    const phone = String(c.number || "").trim();
+    return phone ? `${name} (${phone})` : name;
+  }
+
   function clearPos2ModalValidationError() {
     const $err = $("#pos2ModalValidationError");
     if ($err.length) {
       $err.removeClass("d-flex").addClass("d-none");
     }
     $("#pos2ModalValidationErrorText").text("");
-    $("#pos2_modal_customer_trigger_box").removeClass("border border-danger rounded");
-    $("#pos2ParentSection").removeClass("border border-danger rounded p-2");
+    $("#pos2CustomerSection").removeClass("is-section-invalid");
+    $("#pos2ParentSection").removeClass("is-section-invalid");
   }
 
   function showPos2ModalValidationError(message, options) {
@@ -70,10 +108,10 @@
       $err.removeClass("d-none").addClass("d-flex");
     }
     if (opts.highlightCustomer) {
-      $("#pos2_modal_customer_trigger_box").addClass("border border-danger rounded");
+      $("#pos2CustomerSection").addClass("is-section-invalid");
     }
     if (opts.highlightService) {
-      $("#pos2ParentSection").addClass("border border-danger rounded p-2");
+      $("#pos2ParentSection").addClass("is-section-invalid");
     }
     const modalBody = document.querySelector("#pos2JobTypeModal .modal-body");
     if (modalBody) {
@@ -82,6 +120,58 @@
     if (typeof toastr !== "undefined") {
       toastr.error(message || "Please complete all required selections.");
     }
+  }
+
+  function clearOrderSearchError() {
+    const $err = $("#pos2ModalOrderSearchError");
+    if ($err.length) {
+      $err.removeClass("d-flex").addClass("d-none");
+    }
+    $("#pos2ModalOrderSearchErrorText").text("");
+    $("#pos2ModalOrderSearchInput").removeClass("is-invalid");
+  }
+
+  function showOrderSearchError(message) {
+    const $err = $("#pos2ModalOrderSearchError");
+    if ($err.length) {
+      $("#pos2ModalOrderSearchErrorText").text(message || "Please enter an order number.");
+      $err.removeClass("d-none").addClass("d-flex");
+    }
+    $("#pos2ModalOrderSearchInput").addClass("is-invalid").trigger("focus");
+  }
+
+  function updateModalSelectionSummary() {
+    const $summary = $("#pos2ModalSelectionSummary");
+    if (!$summary.length) return;
+
+    const parts = [];
+    if (!isCustomerLogin) {
+      if (isEditOrderMode) {
+        const lockedName = String($("#pos2ModalEditCustomerName").text() || "").trim();
+        if (lockedName) {
+          parts.push('<span class="text-muted">Customer:</span> <strong class="text-primary">' + escapeHtml(lockedName) + "</strong>");
+        }
+      } else if (pendingSelectedCustId) {
+        const list = Array.isArray(window.POS_CUSTOMER_LIST) ? window.POS_CUSTOMER_LIST : [];
+        const found = list.find(function (c) {
+          return String(c.id) === String(pendingSelectedCustId);
+        });
+        if (found) {
+          parts.push('<span class="text-muted">Customer:</span> <strong class="text-primary">' + escapeHtml(formatModalCustomerName(found)) + "</strong>");
+        }
+      } else {
+        parts.push('<span class="text-muted">Customer: <em>Not selected</em></span>');
+      }
+    }
+
+    const jtNode = pendingSelectedJtId ? findJobTypeNodeById(jobTypeTree, pendingSelectedJtId) : null;
+    if (jtNode) {
+      parts.push('<span class="text-muted">Service:</span> <strong class="text-success">' + escapeHtml(jtNode.name) + "</strong>");
+    } else {
+      parts.push('<span class="text-muted">Service: <em>Not selected</em></span>');
+    }
+
+    $summary.html(parts.join(' <span class="text-muted mx-1">&bull;</span> '));
   }
 
   function ensureBeepAudioContext() {
@@ -265,8 +355,7 @@
     $next.prop("disabled", !hasOverflow || track.scrollLeft >= maxScroll - 2);
   }
 
-  function buildTileInnerHtml(node, isSubType, extraMetaBadgeHtml) {
-    const hasPrices = Number(node.pricedCount) > 0;
+  function buildTileInnerHtml(node, isSubType) {
     const fallbackIcon = resolveJobTypeFallbackIcon(node.name, isSubType);
     const mediaHtml = node.image_url
       ? `<div class="pos2-jt-tile-media">` +
@@ -275,16 +364,10 @@
         `</div>`
       : `<div class="pos2-jt-tile-media"><span class="pos2-jt-tile-icon"><i class="fas ${fallbackIcon}"></i></span></div>`;
 
-    const countBadge = hasPrices
-      ? `<span class="badge bg-success-subtle text-success rounded-pill pos2-jt-tile-badge">${node.pricedCount} ${node.pricedCount === 1 ? "item" : "items"}</span>`
-      : `<span class="badge bg-secondary-subtle text-muted rounded-pill pos2-jt-tile-badge">No items</span>`;
-
     return (
       `<span class="pos2-jt-tile-check" aria-hidden="true"><i class="fas fa-check-circle"></i></span>` +
       mediaHtml +
-      `<div class="pos2-jt-tile-title" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</div>` +
-      `<div class="d-flex align-items-center justify-content-center flex-wrap gap-1 mt-auto">` +
-      `</div>`
+      `<div class="pos2-jt-tile-title" title="${escapeHtml(node.name)}">${escapeHtml(node.name)}</div>`
     );
   }
 
@@ -296,29 +379,38 @@
 
   function renderParentJobTypesSection() {
     const $track = $("#pos2ParentSliderTrack");
+    const $countBadge = $("#pos2ModalJtCountBadge");
     const storeVal = $("#pos_store_id").val() || $("#pos_staff_store_id").val() || "0";
 
     if (!storeVal || storeVal === "0") {
+      if ($countBadge.length) $countBadge.text("0 Services");
       $track.html(
-        '<div class="text-center py-4 text-muted w-100" style="grid-column: 1 / -1;">' +
+        '<div class="text-center py-5 text-muted w-100" style="grid-column: 1 / -1;">' +
           '<i class="fa fa-store fa-2x opacity-50 mb-2 d-block"></i>' +
           '<div class="fw-semibold small">Please select a store above to view its Services.</div>' +
         "</div>"
       );
       updateJobTypeConfirmButton();
+      updateModalSelectionSummary();
       return;
     }
 
     if (!jobTypeTree || jobTypeTree.length === 0) {
+      if ($countBadge.length) $countBadge.text("0 Services");
       $track.html(
-        '<div class="text-center py-4 text-muted w-100" style="grid-column: 1 / -1;">' +
+        '<div class="text-center py-5 text-muted w-100" style="grid-column: 1 / -1;">' +
           '<i class="fa fa-sitemap fa-2x opacity-50 mb-2 d-block"></i>' +
           '<div class="fw-semibold small mb-2">No Active Services Found</div>' +
           '<a href="/job-types" class="btn btn-xs btn-primary"><i class="fa fa-cog me-1"></i>Manage Services</a>' +
         "</div>"
       );
       updateJobTypeConfirmButton();
+      updateModalSelectionSummary();
       return;
+    }
+
+    if ($countBadge.length) {
+      $countBadge.text(jobTypeTree.length + (jobTypeTree.length === 1 ? " Service" : " Services"));
     }
 
     const selectedId = pendingSelectedJtId ? Number(pendingSelectedJtId) : 0;
@@ -347,57 +439,140 @@
 
     $track.html(htmlParts.join(""));
     updateJobTypeConfirmButton();
+    updateModalSelectionSummary();
+  }
+
+  function renderPos2ModalCustomerList(query) {
+    const $container = $("#pos2ModalCustomerList");
+    const $countBadge = $("#pos2ModalCustCountBadge");
+    if (!$container.length || isEditOrderMode || isCustomerLogin) return;
+
+    const storeVal = $("#pos_store_id").val() || $("#pos_staff_store_id").val() || "0";
+    if (!storeVal || storeVal === "0") {
+      if ($countBadge.length) $countBadge.text("0 Customers");
+      $container.html(
+        '<div class="d-flex flex-column align-items-center justify-content-center text-center py-5 px-3 text-muted h-100">' +
+          '<i class="fa fa-store fa-2x opacity-50 mb-2"></i>' +
+          '<div class="fw-semibold small">Please select a store above to view active customers.</div>' +
+        "</div>"
+      );
+      updateModalSelectionSummary();
+      return;
+    }
+
+    const list = Array.isArray(window.POS_CUSTOMER_LIST) ? window.POS_CUSTOMER_LIST : [];
+    const q = String(query || "").trim().toLowerCase();
+    const digitsQ = q.replace(/\D/g, "");
+
+    const filtered = list.filter(function (c) {
+      if (!q) return true;
+      const fullName = formatModalCustomerName(c).toLowerCase();
+      const firstLast = (String(c.first_name || "") + " " + String(c.last_name || "")).trim().toLowerCase();
+      const rawName = String(c.name || "").toLowerCase();
+      const phone = String(c.number || "").toLowerCase();
+      const phoneDigits = phone.replace(/\D/g, "");
+      const email = String(c.email || "").toLowerCase();
+      return (
+        fullName.includes(q) ||
+        firstLast.includes(q) ||
+        rawName.includes(q) ||
+        phone.includes(q) ||
+        (digitsQ.length >= 2 && phoneDigits.includes(digitsQ)) ||
+        email.includes(q)
+      );
+    });
+
+    if ($countBadge.length) {
+      $countBadge.text(filtered.length + (filtered.length === 1 ? " Customer" : " Customers"));
+    }
+
+    if (filtered.length === 0) {
+      const emptyMsg = q
+        ? 'No active customer matches "' + escapeHtml(query) + '".'
+        : "No active customers registered for this store yet.";
+      $container.html(
+        '<div class="d-flex flex-column align-items-center justify-content-center text-center py-5 px-3">' +
+          '<div class="text-muted mb-2"><i class="fa fa-users fa-2x opacity-50"></i></div>' +
+          '<div class="fw-bold fs-13 mb-1">No Active Customers Found</div>' +
+          '<p class="text-muted fs-11 mb-3">' + emptyMsg + "</p>" +
+          '<button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" id="btnPos2ModalEmptyAddCustomer">' +
+            '<i class="fa fa-user-plus me-1"></i>Add New Customer' +
+          "</button>" +
+        "</div>"
+      );
+      updateModalSelectionSummary();
+      return;
+    }
+
+    const parts = ['<div class="list-group list-group-flush">'];
+    for (const c of filtered) {
+      const isSelected = Boolean(pendingSelectedCustId && String(c.id) === String(pendingSelectedCustId));
+      const fullName = escapeHtml(formatModalCustomerName(c));
+      const initials = escapeHtml(getModalCustomerInitials(c));
+      const phone = c.number ? escapeHtml(c.number) : "";
+      const email = c.email ? escapeHtml(c.email) : "";
+      const custType = escapeHtml(c.customer_type || "Counter • Counter");
+      const unpaidAmt = parseFloat(c.unpaid_amount) || 0;
+      const unpaidBadge =
+        unpaidAmt > 0.009
+          ? '<span class="badge bg-danger-subtle text-danger border border-danger-subtle fs-10">Due ' +
+            escapeHtml(formatCurrency(unpaidAmt)) +
+            "</span>"
+          : "";
+
+      let subLine = "";
+      if (phone) {
+        subLine += '<span class="me-2 text-nowrap"><i class="fa fa-phone-alt me-1 opacity-75"></i>' + phone + "</span>";
+      }
+      if (email) {
+        subLine += '<span class="text-truncate"><i class="fa fa-envelope me-1 opacity-75"></i>' + email + "</span>";
+      }
+      if (!subLine) {
+        subLine = '<span class="fst-italic opacity-75">No contact details</span>';
+      }
+
+      parts.push(
+        '<div class="list-group-item list-group-item-action pos2-modal-cust-item d-flex align-items-center justify-content-between gap-2 py-2 px-3' +
+          (isSelected ? " active" : "") +
+          '" data-cust-id="' +
+          escapeHtml(c.id) +
+          '" role="option" aria-selected="' +
+          (isSelected ? "true" : "false") +
+          '" tabindex="0">' +
+          '<div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">' +
+            '<div class="pos-cust-list-avatar rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0">' +
+              initials +
+            "</div>" +
+            '<div class="min-w-0 flex-grow-1">' +
+              '<div class="d-flex align-items-center gap-1">' +
+                '<span class="fw-bold fs-13 text-truncate pos-cust-item-name">' + fullName + "</span>" +
+                '<i class="fas fa-check-circle fs-12 flex-shrink-0 pos2-modal-cust-check" aria-hidden="true"></i>' +
+              "</div>" +
+              '<div class="fs-11 d-flex align-items-center flex-wrap gap-1 pos-cust-item-sub text-muted">' +
+                subLine +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="d-flex flex-column align-items-end gap-1 flex-shrink-0">' +
+            '<span class="badge bg-light-subtle text-dark border fs-10 pos-cust-item-badge">' + custType + "</span>" +
+            unpaidBadge +
+          "</div>" +
+        "</div>"
+      );
+    }
+    parts.push("</div>");
+    $container.html(parts.join(""));
+    updateModalSelectionSummary();
   }
 
   function renderJobTypeModalUI() {
+    renderPos2ModalCustomerList($("#pos2ModalCustSearchInput").val() || "");
     renderParentJobTypesSection();
   }
 
   function syncPos2ModalCustomerInput() {
-    const $input = $("#pos2_modal_customer_display_input");
-    const $clearBtn = $("#btnPos2ModalClearCustomer");
-    if (!$input.length) return;
-    if (isEditOrderMode) {
-      $clearBtn.addClass("d-none");
-      return;
-    }
-
-    const $select = $("#single-select");
-    const isStoreUnselected =
-      $("#pos_store_id").length > 0 &&
-      (!$("#pos_store_id").val() || $("#pos_store_id").val() === "0") &&
-      (!$("#pos_staff_store_id").val() || $("#pos_staff_store_id").val() === "0");
-
-    if ($select.prop("disabled") || isStoreUnselected) {
-      $input.val("").attr("placeholder", "Select Store First");
-      $clearBtn.addClass("d-none");
-      return;
-    }
-
-    $input.attr("placeholder", "Click to select customer...");
-    const custId = String($select.val() || "0").trim();
-    if (custId && custId !== "0") {
-      const list = Array.isArray(window.POS_CUSTOMER_LIST) ? window.POS_CUSTOMER_LIST : [];
-      const found = list.find(function (c) {
-        return String(c.id) === custId;
-      });
-      let displayText = "";
-      if (found) {
-        const f = String(found.first_name || "").trim();
-        const l = String(found.last_name || "").trim();
-        const cName = l && f ? `${l}, ${f}` : String(found.name || "").trim();
-        const cPhone = String(found.number || "").trim();
-        displayText = cPhone ? `${cName} (${cPhone})` : cName;
-      }
-      if (!displayText) {
-        displayText = String($("#pos_customer_display_input").val() || "").trim();
-      }
-      $input.val(displayText);
-      $clearBtn.removeClass("d-none");
-      return;
-    }
-    $input.val("");
-    $clearBtn.addClass("d-none");
+    if (isEditOrderMode || isCustomerLogin) return;
+    renderPos2ModalCustomerList($("#pos2ModalCustSearchInput").val() || "");
   }
 
   function hidePos2ModalOrderResults() {
@@ -405,6 +580,7 @@
     if ($menu.length) {
       $menu.removeClass("show").empty();
     }
+    modalOrderAcIndex = -1;
   }
 
   function openJobTypeModal(allowDismiss, opts) {
@@ -416,6 +592,13 @@
     if (!modalEl) return;
 
     clearPos2ModalValidationError();
+    clearOrderSearchError();
+    hidePos2ModalOrderResults();
+
+    if (!options.preserveOrderQuery) {
+      $("#pos2ModalOrderSearchInput").val("");
+      $("#btnPos2ModalOrderSearchClear").addClass("d-none");
+    }
 
     if (options.preservePendingSelection && pendingSelectedJtId && findJobTypeNodeById(jobTypeTree, pendingSelectedJtId)) {
       activeParentJtId = pendingSelectedJtId;
@@ -427,16 +610,45 @@
       pendingSelectedJtId = null;
     }
 
+    if (!isEditOrderMode && !isCustomerLogin) {
+      if (options.preservePendingSelection && pendingSelectedCustId && hasPendingOrSelectedCustomer()) {
+        // Keep current pending customer selection
+      } else {
+        const currentCartCust = getSelectedCustomerIdVal();
+        pendingSelectedCustId = currentCartCust && currentCartCust !== "0" ? String(currentCartCust) : null;
+      }
+      if (!options.preserveCustomerSearch) {
+        $("#pos2ModalCustSearchInput").val("");
+        $("#btnPos2ModalCustSearchClear").addClass("d-none");
+      }
+    }
+
     renderJobTypeModalUI();
-    syncPos2ModalCustomerInput();
-    hidePos2ModalOrderResults();
 
     const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl, {
       backdrop: "static",
       keyboard: false,
     });
     modalInstance.show();
+
+    $(modalEl).one("shown.bs.modal", function () {
+      const $activeCust = $("#pos2ModalCustomerList .pos2-modal-cust-item.active").first();
+      if ($activeCust.length && $activeCust[0].scrollIntoView) {
+        $activeCust[0].scrollIntoView({ block: "nearest" });
+      }
+    });
   }
+
+  // Hook invoked by views/pos.ejs when "+ New Customer" succeeds from inside #pos2JobTypeModal
+  window.pos2OnCustomerCreated = function (newCust) {
+    if (!newCust || !newCust.id) return;
+    pendingSelectedCustId = String(newCust.id);
+    $("#pos2ModalCustSearchInput").val("");
+    $("#btnPos2ModalCustSearchClear").addClass("d-none");
+    if ($("#pos2JobTypeModal").hasClass("show")) {
+      renderPos2ModalCustomerList("");
+    }
+  };
 
   function updateActiveJobTypeUI(jt, breadcrumb) {
     activeJobType = jt || null;
@@ -654,6 +866,8 @@
     };
     if (isEditOrderMode && editOrderId) {
       selectPayload.order_id = editOrderId;
+    } else if (!isCustomerLogin && pendingSelectedCustId && Number(pendingSelectedCustId) > 0) {
+      selectPayload.customer_id = Number(pendingSelectedCustId);
     }
 
     $.ajax({
@@ -664,6 +878,42 @@
       dataType: "json",
       success: function (res) {
         if (res && res.success) {
+          // Sync confirmed customer into the POS cart controls & intelligence bar
+          if (!isEditOrderMode && !isCustomerLogin && res.selectedCustomer && res.selectedCustomer.id) {
+            const cObj = res.selectedCustomer;
+            const cidStr = String(cObj.id);
+            const list = Array.isArray(window.POS_CUSTOMER_LIST) ? window.POS_CUSTOMER_LIST : [];
+            const fullObj = list.find(function (x) {
+              return String(x.id) === cidStr;
+            }) || cObj;
+            const $select = $("#single-select");
+            if ($select.length) {
+              $select.prop("disabled", false);
+              if ($select.find('option[value="' + cidStr + '"]').length === 0) {
+                $select.append(
+                  $("<option></option>")
+                    .attr("value", cidStr)
+                    .attr("data-customer-type", fullObj.customer_type || "Counter • Counter")
+                    .attr("data-address", fullObj.address || "")
+                    .attr("data-city", fullObj.city || "")
+                    .attr("data-state", fullObj.state || "")
+                    .attr("data-zipcode", fullObj.zipcode || "")
+                    .text(formatModalCustomerOptionText(fullObj))
+                );
+              }
+              $select.val(cidStr).trigger("change");
+            }
+            if (typeof window.syncPosCustomerDisplay === "function") {
+              window.syncPosCustomerDisplay(cidStr);
+            }
+            if (res.customer_type && typeof window.applyCustomerTypeToPos === "function") {
+              window.applyCustomerTypeToPos(res.customer_type);
+            }
+            if (res.customerStats && typeof window.updatePosCustomerIntelligence === "function") {
+              window.updatePosCustomerIntelligence(res.customerStats);
+            }
+          }
+
           updateActiveJobTypeUI(res.activeJobType, res.breadcrumb);
           renderPricedServicesGrid(res.service_list, res.pos_image_size, res.subTypeFilters, res.hasSubTypeItems);
           if (res.cartCleared && res.cart) {
@@ -725,12 +975,25 @@
     if (!storeId || storeId === "0") return;
 
     clearPos2ModalValidationError();
+    clearOrderSearchError();
+    hidePos2ModalOrderResults();
     activeParentJtId = null;
     pendingSelectedJtId = null;
+    pendingSelectedCustId = null;
+    $("#pos2ModalCustSearchInput").val("");
+    $("#btnPos2ModalCustSearchClear").addClass("d-none");
     updateJobTypeConfirmButton();
+    updateModalSelectionSummary();
+
+    $("#pos2ModalCustomerList").html(
+      '<div class="d-flex align-items-center justify-content-center py-5 text-muted small">' +
+        '<div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>' +
+        "<span>Loading active customers...</span>" +
+      "</div>"
+    );
 
     $("#pos2ParentSliderTrack").html(
-      '<div class="text-center py-4 text-muted w-100">' +
+      '<div class="text-center py-4 text-muted w-100" style="grid-column: 1 / -1;">' +
         '<div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>' +
         "<span>Loading store job types...</span>" +
       "</div>"
@@ -895,7 +1158,7 @@
     const hasService = Boolean(
       pendingSelectedJtId && findJobTypeNodeById(jobTypeTree, pendingSelectedJtId)
     );
-    const hasCustomer = hasSelectedCustomer();
+    const hasCustomer = hasPendingOrSelectedCustomer();
 
     if (!isEditOrderMode && !isCustomerLogin && !hasCustomer && !hasService) {
       showPos2ModalValidationError("Please select both a customer and a service to continue.", {
@@ -909,6 +1172,7 @@
       showPos2ModalValidationError("Please select a customer before confirming.", {
         highlightCustomer: true,
       });
+      $("#pos2ModalCustSearchInput").trigger("focus");
       return;
     }
 
@@ -927,7 +1191,41 @@
     confirmSelectedJobType(pendingSwitchClearCart, $targetTile);
   }
 
-  // Single-Click Parent Service Card -> highlight selection
+  // Section 2: Active Customer Search & Selection inside Select Service Modal
+  $(document).on("input", "#pos2ModalCustSearchInput", function () {
+    const val = String($(this).val() || "");
+    $("#btnPos2ModalCustSearchClear").toggleClass("d-none", val.trim().length === 0);
+    renderPos2ModalCustomerList(val);
+  });
+
+  $(document).on("click", "#btnPos2ModalCustSearchClear", function (e) {
+    e.preventDefault();
+    $("#pos2ModalCustSearchInput").val("").trigger("input").trigger("focus");
+  });
+
+  $(document).on("click", "#pos2ModalCustomerList .pos2-modal-cust-item", function () {
+    const custId = String($(this).attr("data-cust-id") || "").trim();
+    if (!custId) return;
+    pendingSelectedCustId = custId;
+    $("#pos2ModalCustomerList .pos2-modal-cust-item")
+      .removeClass("active")
+      .attr("aria-selected", "false");
+    $(this).addClass("active").attr("aria-selected", "true");
+    $("#pos2CustomerSection").removeClass("is-section-invalid");
+    if (pendingSelectedJtId && findJobTypeNodeById(jobTypeTree, pendingSelectedJtId)) {
+      clearPos2ModalValidationError();
+    }
+    updateModalSelectionSummary();
+  });
+
+  $(document).on("keydown", "#pos2ModalCustomerList .pos2-modal-cust-item", function (e) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      $(this).trigger("click");
+    }
+  });
+
+  // Section 3: Single-Click Parent Service Card -> highlight selection
   $(document).on("click", ".pos2-jt-parent-tile:not(.is-disabled)", function () {
     const $tile = $(this);
     const parentId = Number($tile.attr("data-jt-id"));
@@ -938,11 +1236,12 @@
       .removeClass("is-selected")
       .attr("aria-selected", "false");
     $tile.addClass("is-selected").attr("aria-selected", "true");
-    $("#pos2ParentSection").removeClass("border border-danger rounded p-2");
-    if (hasSelectedCustomer()) {
+    $("#pos2ParentSection").removeClass("is-section-invalid");
+    if (hasPendingOrSelectedCustomer()) {
       clearPos2ModalValidationError();
     }
     updateJobTypeConfirmButton();
+    updateModalSelectionSummary();
   });
 
   // Double-Click Parent Service Card -> quick-confirm (validates customer + service)
@@ -957,6 +1256,7 @@
       .attr("aria-selected", "false");
     $tile.addClass("is-selected").attr("aria-selected", "true");
     updateJobTypeConfirmButton();
+    updateModalSelectionSummary();
     validateAndConfirmJobTypeModal($tile);
   });
 
@@ -1036,8 +1336,8 @@
     setTimeout(syncPos2ModalCustomerInput, 350);
   });
 
-  // Open Customer Search / Add Customer Modal directly from POS-2 Select Service Modal
-  function launchCustomerModalFromJobType(targetModal) {
+  // Launch "+ New Customer" Modal from Section 2 (pre-filling from Section 2 search input)
+  function launchAddCustomerFromJobTypeModal() {
     const $select = $("#single-select");
     const isStoreUnselected =
       $("#pos_store_id").length > 0 &&
@@ -1045,10 +1345,26 @@
       (!$("#pos_staff_store_id").val() || $("#pos_staff_store_id").val() === "0");
 
     if ($select.prop("disabled") || isStoreUnselected) {
-      if (typeof toastr !== "undefined") {
-        toastr.warning("Please select a store first.");
-      }
+      showPos2ModalValidationError("Please select a store first.");
       return;
+    }
+
+    const searchVal = String($("#pos2ModalCustSearchInput").val() || "").trim();
+    const prefill = {};
+    if (searchVal) {
+      if (/^[\d\s()+-]+$/.test(searchVal) && /\d/.test(searchVal)) {
+        prefill.number = searchVal;
+      } else if (searchVal.includes("@")) {
+        prefill.email = searchVal;
+      } else {
+        const parts = searchVal.split(/\s+/);
+        if (parts.length > 1) {
+          prefill.first_name = parts[0];
+          prefill.last_name = parts.slice(1).join(" ");
+        } else {
+          prefill.last_name = searchVal;
+        }
+      }
     }
 
     hidePos2ModalOrderResults();
@@ -1057,27 +1373,21 @@
     reopenJobTypeModalAfterCustomer = true;
     reopenJobTypeAllowDismiss = Boolean(isOrderSetupComplete());
 
-    const launchTarget = function () {
-      if (targetModal === "add") {
+    const openAdd = function () {
+      if (typeof window.openPosAddCustomerModal === "function") {
+        window.openPosAddCustomerModal(prefill);
+      } else {
         const addEl = document.getElementById("addcustomer");
         if (addEl && typeof bootstrap !== "undefined" && bootstrap.Modal) {
           bootstrap.Modal.getOrCreateInstance(addEl).show();
         } else {
           $("#addcustomer").modal("show");
         }
-        return;
-      }
-      if (typeof window.openPosCustomerSelectModal === "function") {
-        window.openPosCustomerSelectModal();
-      } else {
-        $("#pos_customer_select_modal").modal("show");
       }
     };
 
     if (jtModalEl && $(jtModalEl).hasClass("show")) {
-      $(jtModalEl).one("hidden.bs.modal", function () {
-        launchTarget();
-      });
+      $(jtModalEl).one("hidden.bs.modal", openAdd);
       const inst = typeof bootstrap !== "undefined" && bootstrap.Modal ? bootstrap.Modal.getInstance(jtModalEl) : null;
       if (inst) {
         inst.hide();
@@ -1085,84 +1395,22 @@
         $(jtModalEl).modal("hide");
       }
     } else {
-      launchTarget();
+      openAdd();
     }
   }
 
-  $(document).on("click", "#pos2_modal_customer_trigger_box, #pos2_modal_customer_display_input", function (e) {
-    if (isEditOrderMode) return;
-    if ($(e.target).closest("#btnPos2ModalClearCustomer").length) return;
-    e.preventDefault();
-    launchCustomerModalFromJobType("select");
-  });
-
-  $(document).on("keydown", "#pos2_modal_customer_trigger_box, #pos2_modal_customer_display_input", function (e) {
-    if (isEditOrderMode) return;
-    if ($(e.target).closest("#btnPos2ModalClearCustomer").length) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      launchCustomerModalFromJobType("select");
-    }
-  });
-
-  $(document).on("click", "#btnPos2ModalClearCustomer", function (e) {
+  $(document).on("click", "#btnPos2ModalAddCustomer, #btnPos2ModalEmptyAddCustomer", function (e) {
     e.preventDefault();
     e.stopPropagation();
-    if (isEditOrderMode) return;
-
-    const $select = $("#single-select");
-    if ($select.length) {
-      $select.val("0");
-      if ($select[0] && String($select.val() || "0") !== "0") {
-        $select[0].selectedIndex = 0;
-      }
-      $select.trigger("change");
-    }
-
-    if (typeof window.syncPosCustomerDisplayInput === "function") {
-      window.syncPosCustomerDisplayInput("0");
-    } else {
-      $("#pos_customer_display_input").val("");
-    }
-    syncPos2ModalCustomerInput();
-    // Customer is now unselected -> user cannot dismiss Select Service straight into POS
-    $("#btnPos2JobTypeModalClose").addClass("d-none");
-
-    // Persist customer_id = 0 in active tbl_cart so reload does not restore previous customer
-    $.ajax({
-      type: "GET",
-      url: baseUrl + "/admin/newcustomerid/0",
-      dataType: "json",
-      success: function (res) {
-        if (res && res.stats && typeof window.updatePosCustomerIntelligence === "function") {
-          window.updatePosCustomerIntelligence(res.stats);
-        }
-        if (res && res.customer_type && typeof window.applyCustomerTypeToPos === "function") {
-          window.applyCustomerTypeToPos(res.customer_type);
-        }
-      },
-    });
-
-    if (typeof toastr !== "undefined") {
-      toastr.info("Customer selection cleared.");
-    }
-  });
-
-  $(document).on("click", "#btnPos2ModalAddCustomer", function (e) {
-    e.preventDefault();
-    e.stopPropagation();
-    launchCustomerModalFromJobType("add");
+    if (isEditOrderMode || isCustomerLogin) return;
+    launchAddCustomerFromJobTypeModal();
   });
 
   $("#pos_customer_select_modal").on("hidden.bs.modal", function () {
     syncPos2ModalCustomerInput();
-
-    // If user clicked "+ New Customer" inside the Customer Selection modal, keep flag
-    // so #addcustomer reopens Select Service modal once finished.
     if (window.__posCustomerSwitchingToAdd) {
       return;
     }
-
     if (reopenJobTypeModalAfterCustomer) {
       const allowDismiss = reopenJobTypeAllowDismiss || isOrderSetupComplete();
       reopenJobTypeModalAfterCustomer = false;
@@ -1188,13 +1436,16 @@
   });
 
   $(document).on("change", "#single-select", function () {
-    syncPos2ModalCustomerInput();
-    if (hasSelectedCustomer()) {
-      $("#pos2_modal_customer_trigger_box").removeClass("border border-danger rounded");
+    if ($("#pos2JobTypeModal").hasClass("show")) {
+      const cid = getSelectedCustomerIdVal();
+      if (cid && cid !== "0") {
+        pendingSelectedCustId = String(cid);
+      }
+      renderPos2ModalCustomerList($("#pos2ModalCustSearchInput").val() || "");
     }
   });
 
-  // Order Quick Search (POS-2 Cart Header + Select Service Modal Multi-Match Dropdown)
+  // Order Quick Search (POS-2 Cart Header + Select Service Modal Section 1 Autocomplete)
   let isSearchingOrderNo = false;
   let lastOrderSearchSource = "header";
   let reopenJobTypeModalAfterOrderNotFound = false;
@@ -1202,6 +1453,33 @@
   let focusModalOrderSearchAfterReopen = false;
   let modalOrderSearchTimer = null;
   let modalOrderSearchReqSeq = 0;
+  let modalOrderAcIndex = -1;
+
+  function highlightOrderMatch(text, query) {
+    const rawText = String(text || "");
+    const rawQ = String(query || "").trim();
+    if (!rawQ) return escapeHtml(rawText);
+    const idx = rawText.toLowerCase().indexOf(rawQ.toLowerCase());
+    if (idx < 0) return escapeHtml(rawText);
+    return (
+      escapeHtml(rawText.slice(0, idx)) +
+      '<mark class="pos2-ac-match">' +
+      escapeHtml(rawText.slice(idx, idx + rawQ.length)) +
+      "</mark>" +
+      escapeHtml(rawText.slice(idx + rawQ.length))
+    );
+  }
+
+  function updateModalOrderAcHighlight() {
+    const $items = $("#pos2ModalOrderResultsMenu a.dropdown-item");
+    $items.removeClass("is-kbd-active");
+    if (modalOrderAcIndex >= 0 && modalOrderAcIndex < $items.length) {
+      const $active = $items.eq(modalOrderAcIndex).addClass("is-kbd-active");
+      if ($active[0] && $active[0].scrollIntoView) {
+        $active[0].scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
 
   function getOrderStatusPillCls(statusName) {
     const s = String(statusName || "").toLowerCase();
@@ -1213,12 +1491,26 @@
     return "bg-warning-subtle text-warning";
   }
 
-  function renderPos2ModalOrderResults(orders, queryText) {
+  function renderPos2ModalOrderResults(orders, queryText, showEmptyHint) {
     const $menu = $("#pos2ModalOrderResultsMenu");
     if (!$menu.length) return;
+    modalOrderAcIndex = -1;
 
     if (!Array.isArray(orders) || orders.length === 0) {
-      hidePos2ModalOrderResults();
+      if (showEmptyHint && queryText) {
+        $menu
+          .html(
+            '<div class="px-3 py-2 text-muted small d-flex align-items-center gap-2">' +
+              '<i class="fa fa-search opacity-75"></i>' +
+              '<span>No orders matching <strong>#' +
+              escapeHtml(queryText) +
+              "</strong></span>" +
+            "</div>"
+          )
+          .addClass("show");
+      } else {
+        hidePos2ModalOrderResults();
+      }
       return;
     }
 
@@ -1228,12 +1520,12 @@
       orders.length +
       (orders.length === 1 ? " Matching Order" : " Matching Orders") +
       "</span>" +
-      '<span class="text-muted fs-10">Click an order to open in WebPOS</span>' +
+      '<span class="text-muted fs-10">Click or press Enter to open</span>' +
       "</div>";
 
     const itemsHtml = orders
       .map(function (ord) {
-        const orderLabel = escapeHtml(ord.order_id || "#" + ord.id);
+        const orderLabelHtml = highlightOrderMatch(ord.order_id || "#" + ord.id, queryText);
         const custName = escapeHtml(ord.customer_name || "Customer");
         const custPhone = ord.customer_phone ? escapeHtml(ord.customer_phone) : "";
         const orderDate = ord.order_date ? escapeHtml(ord.order_date) : "";
@@ -1248,8 +1540,8 @@
           '" class="dropdown-item rounded py-2 px-2 d-flex align-items-center justify-content-between gap-2 text-wrap">' +
           '<div class="min-w-0">' +
           '<div class="d-flex align-items-center gap-2 flex-wrap">' +
-          '<span class="fw-bold text-primary">' +
-          orderLabel +
+          '<span class="fw-bold text-primary">#' +
+          orderLabelHtml +
           "</span>" +
           '<span class="badge ' +
           statusCls +
@@ -1280,40 +1572,26 @@
   function showOrderNotFoundModal(searchedNo, source) {
     lastOrderSearchSource = source || "header";
     const isFromModal = lastOrderSearchSource === "modal";
+    if (isFromModal) {
+      hidePos2ModalOrderResults();
+      showOrderSearchError('No order found matching "#' + (searchedNo || "") + '".');
+      return;
+    }
+
     const $headerInput = $("#pos_order_id");
     const origOrderId = $headerInput.attr("data-original-order-id") || "";
     $("#pos2OrderNotFoundNumber").text(searchedNo || "");
     $("#pos2OrderNotFoundOriginal").text(origOrderId || "—");
-    $("#btnPos2RestoreOrderNo").toggleClass("d-none", isFromModal);
+    $("#btnPos2RestoreOrderNo").removeClass("d-none");
     hidePos2ModalOrderResults();
 
-    const openNotFound = function () {
-      const modalEl = document.getElementById("pos2OrderNotFoundModal");
-      if (modalEl && typeof bootstrap !== "undefined" && bootstrap.Modal) {
-        bootstrap.Modal.getOrCreateInstance(modalEl).show();
-      } else if (modalEl) {
-        $("#pos2OrderNotFoundModal").modal("show");
-      }
-    };
-
-    const jtModalEl = document.getElementById("pos2JobTypeModal");
-    if (isFromModal && jtModalEl && $(jtModalEl).hasClass("show")) {
-      reopenJobTypeModalAfterOrderNotFound = true;
-      reopenJobTypeAllowDismissAfterNotFound = Boolean(activeJobType && activeJobType.id);
-      $(jtModalEl).one("hidden.bs.modal", function () {
-        openNotFound();
-      });
-      const jtInst = typeof bootstrap !== "undefined" && bootstrap.Modal ? bootstrap.Modal.getInstance(jtModalEl) : null;
-      if (jtInst) {
-        jtInst.hide();
-      } else {
-        $(jtModalEl).modal("hide");
-      }
-      return;
-    }
-
+    const modalEl = document.getElementById("pos2OrderNotFoundModal");
     reopenJobTypeModalAfterOrderNotFound = false;
-    openNotFound();
+    if (modalEl && typeof bootstrap !== "undefined" && bootstrap.Modal) {
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    } else if (modalEl) {
+      $("#pos2OrderNotFoundModal").modal("show");
+    }
   }
 
   function searchAndOpenPosOrder(options) {
@@ -1329,18 +1607,24 @@
     const cleanVal = rawVal.replace(/^#+/, "").trim();
 
     if (!cleanVal) {
-      if (source === "modal") hidePos2ModalOrderResults();
+      if (source === "modal") {
+        hidePos2ModalOrderResults();
+        if (!isLive) {
+          showOrderSearchError("Please enter an order number to search.");
+        }
+        return;
+      }
       if (!isLive) {
         if (typeof toastr !== "undefined") {
-          toastr.warning(
-            source === "modal"
-              ? "Please enter an order number, customer name, or phone number."
-              : "Please enter an order number to search."
-          );
+          toastr.warning("Please enter an order number to search.");
         }
         $input.trigger("focus");
       }
       return;
+    }
+
+    if (source === "modal") {
+      clearOrderSearchError();
     }
 
     const modalStoreVal = $("#pos2ModalStoreSelect").length ? String($("#pos2ModalStoreSelect").val() || "") : "";
@@ -1353,7 +1637,11 @@
     const origBtnHtml = $btn.html();
     if (!isLive) {
       isSearchingOrderNo = true;
-      $btn.prop("disabled", true).html('<i class="fa fa-spinner fa-spin fs-11"></i>');
+      $btn.prop("disabled", true).html(
+        source === "modal"
+          ? '<i class="fa fa-spinner fa-spin me-1"></i><span>Searching...</span>'
+          : '<i class="fa fa-spinner fa-spin fs-11"></i>'
+      );
     }
 
     const queryData = {
@@ -1362,7 +1650,7 @@
       store_id: activeStoreId,
     };
     if (source === "modal") {
-      queryData.mode = "multi";
+      queryData.mode = "autocomplete";
     }
 
     $.ajax({
@@ -1375,23 +1663,45 @@
 
         const orders = res && Array.isArray(res.orders) ? res.orders : res && res.order ? [res.order] : [];
         if (res && res.found && orders.length > 0) {
-          if (source === "modal" && (orders.length > 1 || isLive)) {
-            renderPos2ModalOrderResults(orders, cleanVal);
-            return;
-          }
-          const targetOrd = orders[0];
-          const targetUrl = (targetOrd && targetOrd.editUrl) || res.editUrl;
-          if (targetUrl) {
-            if (typeof toastr !== "undefined") {
-              toastr.success("Order #" + (targetOrd?.order_id || cleanVal) + " found. Opening in WebPOS...");
+          if (source === "modal") {
+            if (isLive) {
+              renderPos2ModalOrderResults(orders, cleanVal, false);
+              return;
             }
-            window.location.href = baseUrl + targetUrl;
-            return;
+            const exactHit = orders.find(function (o) {
+              return String(o.order_id || "").trim().toLowerCase() === cleanVal.toLowerCase();
+            });
+            if (orders.length > 1 && !exactHit) {
+              renderPos2ModalOrderResults(orders, cleanVal, false);
+              return;
+            }
+            const chosen = exactHit || orders[0];
+            if (chosen && chosen.editUrl) {
+              if (typeof toastr !== "undefined") {
+                toastr.success("Order #" + (chosen.order_id || cleanVal) + " found. Opening in WebPOS...");
+              }
+              window.location.href = baseUrl + chosen.editUrl;
+              return;
+            }
+          } else {
+            const targetOrd = orders[0];
+            const targetUrl = (targetOrd && targetOrd.editUrl) || res.editUrl;
+            if (targetUrl) {
+              if (typeof toastr !== "undefined") {
+                toastr.success("Order #" + (targetOrd?.order_id || cleanVal) + " found. Opening in WebPOS...");
+              }
+              window.location.href = baseUrl + targetUrl;
+              return;
+            }
           }
         }
 
         if (isLive) {
-          hidePos2ModalOrderResults();
+          if (source === "modal") {
+            renderPos2ModalOrderResults([], cleanVal, true);
+          } else {
+            hidePos2ModalOrderResults();
+          }
           return;
         }
         showOrderNotFoundModal(cleanVal, source);
@@ -1404,12 +1714,13 @@
         if (xhr && xhr.responseJSON && xhr.responseJSON.found === false) {
           showOrderNotFoundModal(cleanVal, source);
         } else if (xhr && xhr.status === 404) {
-          if (typeof toastr !== "undefined") {
-            toastr.error("Order search route is not loaded on the running server. Please restart the Node server and try again.");
-          }
+          const msg = "Order search route is not loaded on the running server. Please restart the Node server and try again.";
+          if (source === "modal") showOrderSearchError(msg);
+          else if (typeof toastr !== "undefined") toastr.error(msg);
         } else {
           const msg = (xhr && xhr.responseJSON && xhr.responseJSON.message) || "Unable to search order right now.";
-          if (typeof toastr !== "undefined") toastr.error(msg);
+          if (source === "modal") showOrderSearchError(msg);
+          else if (typeof toastr !== "undefined") toastr.error(msg);
         }
       },
       complete: function () {
@@ -1445,10 +1756,40 @@
     searchAndOpenPosOrder({ source: "modal", live: false });
   });
 
+  $(document).on("click", "#btnPos2ModalOrderSearchClear", function (e) {
+    e.preventDefault();
+    $("#pos2ModalOrderSearchInput").val("").trigger("focus");
+    $(this).addClass("d-none");
+    clearOrderSearchError();
+    hidePos2ModalOrderResults();
+  });
+
   $(document).on("keydown", "#pos2ModalOrderSearchInput", function (e) {
+    const $items = $("#pos2ModalOrderResultsMenu a.dropdown-item");
+    const menuVisible = $("#pos2ModalOrderResultsMenu").hasClass("show") && $items.length > 0;
+
+    if (e.key === "ArrowDown" && menuVisible) {
+      e.preventDefault();
+      modalOrderAcIndex = (modalOrderAcIndex + 1) % $items.length;
+      updateModalOrderAcHighlight();
+      return;
+    }
+    if (e.key === "ArrowUp" && menuVisible) {
+      e.preventDefault();
+      modalOrderAcIndex = modalOrderAcIndex <= 0 ? $items.length - 1 : modalOrderAcIndex - 1;
+      updateModalOrderAcHighlight();
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       if (modalOrderSearchTimer) clearTimeout(modalOrderSearchTimer);
+      if (menuVisible && modalOrderAcIndex >= 0 && modalOrderAcIndex < $items.length) {
+        const href = $items.eq(modalOrderAcIndex).attr("href");
+        if (href) {
+          window.location.href = href;
+          return;
+        }
+      }
       searchAndOpenPosOrder({ source: "modal", live: false });
     } else if (e.key === "Escape") {
       hidePos2ModalOrderResults();
@@ -1457,14 +1798,24 @@
 
   $(document).on("input", "#pos2ModalOrderSearchInput", function () {
     if (modalOrderSearchTimer) clearTimeout(modalOrderSearchTimer);
-    const val = String($(this).val() || "").trim();
-    if (val.length < 2) {
+    clearOrderSearchError();
+    const raw = String($(this).val() || "");
+    const val = raw.replace(/^#+/, "").trim();
+    $("#btnPos2ModalOrderSearchClear").toggleClass("d-none", raw.trim().length === 0);
+    if (val.length < 1) {
       hidePos2ModalOrderResults();
       return;
     }
     modalOrderSearchTimer = setTimeout(function () {
       searchAndOpenPosOrder({ source: "modal", live: true });
-    }, 320);
+    }, 220);
+  });
+
+  $(document).on("focus", "#pos2ModalOrderSearchInput", function () {
+    const val = String($(this).val() || "").replace(/^#+/, "").trim();
+    if (val.length >= 1 && !$("#pos2ModalOrderResultsMenu").hasClass("show")) {
+      searchAndOpenPosOrder({ source: "modal", live: true });
+    }
   });
 
   $(document).on("click", function (e) {

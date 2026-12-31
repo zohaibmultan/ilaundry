@@ -293,7 +293,9 @@ select.pos-input-sm {
   grid-template-columns: repeat(auto-fill, minmax(127px, 1fr));
   gap: 8px;
   align-content: start;
-  max-height: calc(100vh - 202px);
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
   overflow-y: auto;
   padding-right: 4px;
   padding-top: 4px;
@@ -422,11 +424,23 @@ select.pos-input-sm {
 }
 
 .col-xl-7>.pos-card,
-.pos-tab-panel-catalog>.pos-card {
+.pos-tab-panel-catalog>.pos-card,
+.pos-catalog-card {
   display: flex !important;
   flex-direction: column !important;
-  height: calc(100vh - 72px) !important;
+  height: max(calc(100vh - 76px), 704px) !important;
   min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.pos-catalog-card>.pos-card-body,
+.pos-tab-panel-catalog>.pos-card>.pos-card-body {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
 }
 
 .pos-cart-card>.pos-card-body,
@@ -2072,6 +2086,35 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   max-width: 100% !important;
 }
 
+/* Remove sidebar-offset white strip from POS footer (no sidebar on full-view POS) */
+body.pos-screen-layout .footer,
+body.pos-screen-layout #main-wrapper .footer,
+body.pos-screen-layout #main-wrapper.menu-toggle .footer,
+[direction="rtl"] body.pos-screen-layout .footer,
+body.pos-screen-layout[direction="rtl"] .footer,
+[data-theme-version="dark"] body.pos-screen-layout .footer,
+body.pos-screen-layout[data-theme-version="dark"] .footer {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  background-color: transparent !important;
+  background: transparent !important;
+}
+
+body.pos-screen-layout .footer .copyright,
+[data-theme-version="dark"] body.pos-screen-layout .footer .copyright,
+body.pos-screen-layout[data-theme-version="dark"] .footer .copyright {
+  background-color: transparent !important;
+  background: transparent !important;
+  border-top: 1px solid rgba(var(--g-primary-rgb, 2, 96, 2), 0.08);
+}
+
+[data-theme-version="dark"] body.pos-screen-layout .footer .copyright,
+body.pos-screen-layout[data-theme-version="dark"] .footer .copyright {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
 .pos-dashboard-btn {
   border-color: #D5D9DD !important;
   color: #444444 !important;
@@ -3011,7 +3054,7 @@ body.pos-screen-layout .pos-content-body .container-fluid {
 .pos2-jt-parent-grid .pos2-jt-parent-tile {
   flex: none;
   width: 100%;
-  min-height: 118px;
+  min-height: 0;
 }
 
 .pos2-jt-parent-tile.is-loading {
@@ -3214,6 +3257,276 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   background: rgba(var(--g-accent-rgb, 111,211,111), 0.14);
   border-color: rgba(var(--g-accent-rgb, 111,211,111), 0.32);
   color: var(--g-accent-text, #6FD36F);
+}
+
+/* ==========================================================================
+   POS-2 Select Service Modal — 3-Section Redesigned Layout (Light + Dark)
+   ========================================================================== */
+#pos2JobTypeModal .pos2-modal-section-card {
+  margin-bottom: 0 !important;
+  background: rgba(255, 255, 255, 0.94);
+  border-color: #E0E2E3 !important;
+}
+
+#pos2JobTypeModal .pos2-modal-order-section {
+  position: relative;
+  z-index: 1060;
+  overflow: visible !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+#pos2JobTypeModal .pos2-modal-section-card.is-section-invalid {
+  border-color: #dc3545 !important;
+  box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.18) !important;
+}
+
+#pos2JobTypeModal .pos2-jt-parent-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  padding: 4px 2px !important;
+  align-content: start;
+}
+
+#pos2JobTypeModal .pos2-jt-parent-grid .pos2-jt-parent-tile {
+  flex: none !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 8px !important;
+}
+
+#pos2JobTypeModal .pos2-jt-tile-title {
+  width: 100%;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+#pos2JobTypeModal .pos2-modal-cust-list,
+#pos2JobTypeModal .pos2-jt-grid-scroll {
+  height: 356px;
+  max-height: 356px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(122, 125, 127, 0.45) transparent;
+}
+
+#pos2JobTypeModal .pos2-modal-cust-list {
+  background: #f8fafc;
+}
+
+#pos2JobTypeModal .pos2-modal-cust-list::-webkit-scrollbar,
+#pos2JobTypeModal .pos2-jt-grid-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+#pos2JobTypeModal .pos2-modal-cust-list::-webkit-scrollbar-thumb,
+#pos2JobTypeModal .pos2-jt-grid-scroll::-webkit-scrollbar-thumb {
+  background: rgba(122, 125, 127, 0.42);
+  border-radius: 999px;
+}
+
+/* Section 2: Active Customer Rows (ID-scoped Light Theme) */
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item {
+  border-left: 4px solid transparent !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  cursor: pointer;
+  background: #ffffff !important;
+  color: #082050 !important;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item:hover {
+  background: #F4F7F5 !important;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active,
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active:hover,
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active:focus {
+  background: #EBF6EB !important;
+  border-color: #C4E3C4 !important;
+  border-left: 4px solid var(--g-accent-text, #026002) !important;
+  color: #082050 !important;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-name {
+  color: #025202 !important;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-sub,
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-sub.text-muted,
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-sub i {
+  color: #334155 !important;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-list-avatar {
+  background: var(--g-primary, #026002) !important;
+  color: #ffffff !important;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-badge {
+  background: #ffffff !important;
+  color: #026002 !important;
+  border-color: rgba(2, 96, 2, 0.35) !important;
+}
+
+#pos2JobTypeModal .pos2-modal-cust-check {
+  opacity: 0;
+  color: var(--g-accent-text, #026002);
+  transition: opacity 0.15s ease;
+}
+
+#pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos2-modal-cust-check {
+  opacity: 1;
+}
+
+/* Section 1: Order Search Button & Autocomplete Dropdown (Light Theme) */
+#pos2JobTypeModal #btnPos2ModalOrderSearch {
+  background-color: var(--g-primary, #026002) !important;
+  border-color: var(--g-primary, #026002) !important;
+  color: #ffffff !important;
+}
+
+#pos2JobTypeModal #btnPos2ModalOrderSearch:hover:not(:disabled) {
+  background-color: var(--g-primary-hover, #014A01) !important;
+  border-color: var(--g-primary-hover, #014A01) !important;
+  color: #ffffff !important;
+}
+
+#pos2JobTypeModal #pos2ModalOrderResultsMenu {
+  max-height: 280px;
+  overflow-y: auto;
+  z-index: 1090;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #D5D9DD;
+}
+
+#pos2JobTypeModal #pos2ModalOrderResultsMenu .dropdown-item {
+  border-radius: 8px;
+  transition: background-color 0.14s ease;
+}
+
+#pos2JobTypeModal #pos2ModalOrderResultsMenu .dropdown-item:hover,
+#pos2JobTypeModal #pos2ModalOrderResultsMenu .dropdown-item.is-kbd-active {
+  background: rgba(var(--g-primary-rgb, 2,96,2), 0.11) !important;
+  color: #082050 !important;
+}
+
+#pos2JobTypeModal #pos2ModalOrderResultsMenu mark.pos2-ac-match {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: rgba(var(--g-primary-rgb, 2,96,2), 0.16);
+  color: #025202;
+  font-weight: 700;
+}
+
+/* Dark Theme Parity for 3-Section Select Service Modal */
+[data-theme-version="dark"] #pos2JobTypeModal .pos2-modal-section-card {
+  background: rgba(11, 23, 51, 0.78) !important;
+  border-color: #34446A !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .pos2-modal-section-card.is-section-invalid {
+  border-color: #f87171 !important;
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.24) !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .pos2-modal-cust-list {
+  background: #0B1733 !important;
+  border-color: #34446A !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item {
+  background: #12244A !important;
+  border-color: #34446A !important;
+  border-left: 4px solid transparent !important;
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item:hover {
+  background: #1d3363 !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active,
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active:hover,
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active:focus {
+  background: rgba(111, 211, 111, 0.16) !important;
+  border-color: rgba(111, 211, 111, 0.35) !important;
+  border-left: 4px solid var(--g-accent-text, #6FD36F) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-name {
+  color: #86efac !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-sub,
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-sub.text-muted,
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-sub i {
+  color: #cbd5e1 !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-list-avatar {
+  background: #168316 !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(111, 211, 111, 0.45);
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item .pos-cust-item-badge {
+  background: #0B1733 !important;
+  color: #D5D9DD !important;
+  border-color: #34446A !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .list-group-item.pos2-modal-cust-item.active .pos-cust-item-badge {
+  background: rgba(11, 23, 51, 0.85) !important;
+  color: #86efac !important;
+  border-color: rgba(111, 211, 111, 0.4) !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal .pos2-modal-cust-check {
+  color: #6FD36F !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal #pos2ModalOrderResultsMenu {
+  background: #0F1E3E !important;
+  border-color: #34446A !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal #pos2ModalOrderResultsMenu .dropdown-item {
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal #pos2ModalOrderResultsMenu .dropdown-item:hover,
+[data-theme-version="dark"] #pos2JobTypeModal #pos2ModalOrderResultsMenu .dropdown-item.is-kbd-active {
+  background: rgba(111, 211, 111, 0.18) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme-version="dark"] #pos2JobTypeModal #pos2ModalOrderResultsMenu mark.pos2-ac-match {
+  background: rgba(111, 211, 111, 0.24);
+  color: #86efac;
+}
+
+@media (max-width: 991.98px) {
+  #pos2JobTypeModal .pos2-modal-cust-list,
+  #pos2JobTypeModal .pos2-jt-grid-scroll {
+    height: auto;
+    max-height: 280px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  #pos2JobTypeModal .pos2-jt-parent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
 }
 
 [data-theme-version="dark"] .pos2-jt-empty-state {
@@ -3752,8 +4065,8 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   }
 
   .pos2-jt-tile {
-    min-height: 108px;
-    padding: 10px 8px 8px;
+    min-height: 0;
+    padding: 8px 6px;
   }
 
   .pos2-jt-tile-media,
@@ -3818,6 +4131,10 @@ body.pos-screen-layout .pos-content-body .container-fluid {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.pos-mobile-card-catalog-grid {
+  overflow: hidden;
 }
 
 .pos-mobile-card-meta {
@@ -4114,6 +4431,7 @@ body.pos-screen-layout .pos-content-body .container-fluid {
     padding: 0 !important;
     height: auto !important;
     min-height: 0 !important;
+    overflow: visible !important;
   }
 
   #posCartColumn > .pos-card > .pos-card-body,
@@ -4176,6 +4494,7 @@ body.pos-screen-layout .pos-content-body .container-fluid {
 
   .pos-mobile-card-catalog-grid {
     padding: 10px;
+    overflow: visible !important;
   }
 
   .pos-mobile-card-catalog-grid .pos-services-grid {

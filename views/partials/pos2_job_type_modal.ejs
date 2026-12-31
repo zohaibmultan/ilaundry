@@ -1,6 +1,16 @@
-<!-- POS-2 Modal: Select Service (Parent Grid Layout with Confirm) -->
+<%
+  const isModalCustomerLogin = (typeof login !== 'undefined' && login === 'customer');
+  const isModalEditMode = (typeof isEdit !== 'undefined' && isEdit) || (typeof cart !== 'undefined' && cart && cart.isEdit);
+  const editLockedCustomerName = (typeof order_date !== 'undefined' && order_date && order_date[0] && order_date[0].customer_name)
+    ? order_date[0].customer_name
+    : '';
+  const editLockedCustomerPhone = (typeof order_date !== 'undefined' && order_date && order_date[0] && order_date[0].customer_phone)
+    ? order_date[0].customer_phone
+    : '';
+%>
+<!-- POS-2 Modal: Select Service (3-Section Layout: Order Search | Active Customers | 3-Col Job Types) -->
 <div class="modal fade" id="pos2JobTypeModal" tabindex="-1" aria-labelledby="pos2JobTypeModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-sm-down" role="document">
     <div class="modal-content border-0 shadow-lg rounded-3">
       <!-- Modal Header -->
       <div class="modal-header border-bottom py-3 px-4 d-flex align-items-center justify-content-between gap-2">
@@ -10,7 +20,7 @@
           </span>
           <div>
             <h5 class="modal-title fw-bold mb-0" id="pos2JobTypeModalLabel">Select Service</h5>
-            <small class="text-muted d-none d-sm-block"><%= (typeof login !== 'undefined' && login === 'customer') || ((typeof isEdit !== 'undefined' && isEdit) || (typeof cart !== 'undefined' && cart && cart.isEdit)) ? 'Choose a service below and click Confirm to start ordering' : 'Select a customer and a service, then click Confirm to proceed' %></small>
+            <small class="text-muted d-none d-sm-block"><%= (isModalCustomerLogin || isModalEditMode) ? 'Choose a service below and click Confirm to proceed' : 'Search an existing order, or select a customer and a job type then click Confirm' %></small>
           </div>
         </div>
         <button type="button" class="btn-close d-none" id="btnPos2JobTypeModalClose" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -23,104 +33,147 @@
           <i class="fa fa-exclamation-circle flex-shrink-0"></i>
           <span id="pos2ModalValidationErrorText"></span>
         </div>
+
         <% if (typeof showStoreSelect !== 'undefined' && showStoreSelect) { %>
         <!-- Store Selector inside Modal (Master Admin) -->
-        <div class="mb-3">
-          <label class="form-label fw-bold small mb-1" for="pos2ModalStoreSelect">
-            <i class="fa fa-store text-primary me-1"></i>
-            Select Store <span class="text-danger">*</span>
-          </label>
-          <select class="form-select form-select-sm" id="pos2ModalStoreSelect">
-            <option value="0" <%= (!cart.store_id || cart.store_id == 0) ? 'selected' : '' %> disabled>Choose a store to view its Services...</option>
-            <% (storeList || []).forEach(function(st) { %>
-            <option value="<%= st.id %>" <%= (String(cart.store_id) === String(st.id)) ? 'selected' : '' %>><%= st.name %></option>
-            <% }); %>
-          </select>
+        <div class="card border rounded-3 shadow-none mb-3 pos2-modal-section-card">
+          <div class="card-body p-3">
+            <label class="form-label fw-bold small mb-1" for="pos2ModalStoreSelect">
+              <i class="fa fa-store text-primary me-1"></i>
+              Select Store <span class="text-danger">*</span>
+            </label>
+            <select class="form-select form-select-sm" id="pos2ModalStoreSelect">
+              <option value="0" <%= (!cart.store_id || cart.store_id == 0) ? 'selected' : '' %> disabled>Choose a store to view its Customers &amp; Services...</option>
+              <% (storeList || []).forEach(function(st) { %>
+              <option value="<%= st.id %>" <%= (String(cart.store_id) === String(st.id)) ? 'selected' : '' %>><%= st.name %></option>
+              <% }); %>
+            </select>
+          </div>
         </div>
         <% } %>
 
-        <% if (typeof login === 'undefined' || login !== 'customer') {
-          const isModalEditMode = (typeof isEdit !== 'undefined' && isEdit) || (typeof cart !== 'undefined' && cart && cart.isEdit);
-        %>
-        <!-- Top Quick Search Row: Search Order & Select Customer -->
-        <div class="row g-3 align-items-end mb-3 pb-3 border-bottom">
-          <!-- Search Existing Order (Order #, Customer Name, Phone) -->
-          <div class="col-12 col-md-6">
+        <% if (!isModalCustomerLogin) { %>
+        <!-- SECTION 1: Top Full-Width — Search Existing Order with Autocomplete -->
+        <section id="pos2ModalOrderSection" class="card border rounded-3 shadow-none mb-3 pos2-modal-section-card pos2-modal-order-section">
+          <div class="card-body p-3">
             <div class="position-relative" id="pos2ModalOrderSearchWrap">
-              <div class="d-flex align-items-center justify-content-between mb-1">
-                <label class="form-label fw-bold small mb-0" for="pos2ModalOrderSearchInput">
-                  <i class="fa fa-receipt text-primary me-1"></i>
-                  <%= (typeof language !== 'undefined' && language.Search_Order) ? language.Search_Order : 'Search Existing Order' %>
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                <label class="form-label fw-bold small mb-0 d-flex align-items-center gap-1" for="pos2ModalOrderSearchInput">
+                  <i class="fa fa-receipt text-primary"></i>
+                  <span><%= (typeof language !== 'undefined' && language.Search_Order) ? language.Search_Order : 'Search Existing Order' %></span>
                 </label>
+                <small class="text-muted fs-11">Type an order number for autocomplete or click Search</small>
               </div>
               <div class="input-group input-group-sm">
-                <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
+                <span class="input-group-text bg-light-subtle border-end-0 text-primary">
                   <i class="fa fa-receipt"></i>
                 </span>
-                <input type="text" class="form-control pos-input-sm border-start-0 border-end-0 ps-1" id="pos2ModalOrderSearchInput" placeholder="Order #, customer name, or phone..." autocomplete="off">
-                <button type="button" class="btn btn-sm btn-outline-primary px-2 d-inline-flex align-items-center justify-content-center" id="btnPos2ModalOrderSearch" title="Search Order" aria-label="Search Order">
-                  <i class="fa fa-search fs-11"></i>
+                <input type="text" class="form-control border-start-0" id="pos2ModalOrderSearchInput" placeholder="Enter order number (e.g. ORD-1001)..." autocomplete="off" aria-autocomplete="list" aria-controls="pos2ModalOrderResultsMenu">
+                <button type="button" class="btn btn-sm btn-outline-secondary px-2 d-none" id="btnPos2ModalOrderSearchClear" title="Clear order search" aria-label="Clear order search">
+                  <i class="fa fa-times"></i>
+                </button>
+                <button type="button" class="btn btn-sm btn-primary px-3 fw-semibold d-inline-flex align-items-center gap-1" id="btnPos2ModalOrderSearch" title="Search Order" aria-label="Search Order">
+                  <i class="fa fa-search"></i>
+                  <span>Search</span>
                 </button>
               </div>
-              <div class="dropdown-menu w-100 shadow-lg p-1 mt-1" id="pos2ModalOrderResultsMenu" style="max-height: 260px; overflow-y: auto; z-index: 1090;"></div>
-            </div>
-          </div>
-
-          <!-- Select Customer (Same Input Style as Cart) -->
-          <div class="col-12 col-md-6">
-            <div class="d-flex align-items-center justify-content-between mb-1">
-              <label class="form-label fw-bold small mb-0" for="pos2_modal_customer_display_input">
-                <i class="fa fa-user text-primary me-1"></i>
-                <%= (typeof language !== 'undefined' && language.Select_Customer) ? language.Select_Customer : 'Select Customer' %>
-                <% if (!isModalEditMode) { %><span class="text-danger">*</span><% } %>
-              </label>
-              <% if (!isModalEditMode) { %>
-              <a href="javascript:void(0)" class="btn btn-xs btn-primary-subtle text-primary border rounded-pill px-2 py-0 fw-semibold d-inline-flex align-items-center gap-1 fs-11" id="btnPos2ModalAddCustomer">
-                <i class="fa fa-plus fs-10"></i> <%= (typeof language !== 'undefined' && language.Add) ? language.Add : 'New Customer' %>
-              </a>
-              <% } %>
-            </div>
-            <% if (isModalEditMode) { %>
-            <div class="input-group input-group-sm">
-              <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
-                <i class="fa fa-user"></i>
-              </span>
-              <input type="text" id="pos2_modal_customer_display_input" class="form-control pos-input-sm border-start-0 ps-1 fw-semibold" readonly value="<%= (typeof order_date !== 'undefined' && order_date[0] && order_date[0].customer_name) ? order_date[0].customer_name : '' %>">
-            </div>
-            <% } else { %>
-            <div class="input-group input-group-sm pos-cust-selector-trigger" id="pos2_modal_customer_trigger_box" role="button" tabindex="0" title="Click to search and select customer">
-              <span class="input-group-text bg-light-subtle border-end-0 py-0 px-2 text-primary">
-                <i class="fa fa-user"></i>
-              </span>
-              <input type="text" id="pos2_modal_customer_display_input" class="form-control pos-input-sm border-start-0 border-end-0 ps-1 fw-semibold" readonly placeholder="<%= (typeof language !== 'undefined' && language.Select_Customer) ? language.Select_Customer : 'Click to select customer...' %>">
-              <button type="button" class="btn btn-sm btn-outline-primary px-2" id="btnPos2ModalCustomerSearch" title="Search Customer" aria-label="Search Customer">
-                <i class="fa fa-search fs-11"></i>
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-danger px-2 d-none" id="btnPos2ModalClearCustomer" title="Clear selected customer" aria-label="Clear selected customer">
-                <i class="fa fa-times fs-11"></i>
-              </button>
-            </div>
-            <% } %>
-          </div>
-        </div>
-        <% } %>
-
-        <!-- Parent Services Grid -->
-        <section id="pos2ParentSection" class="pos2-jt-section">
-          <div class="d-flex align-items-center justify-content-between mb-2">
-            <label class="form-label fw-bold small mb-0">
-              <i class="fa fa-sitemap text-primary me-1"></i>
-              <%= (typeof language !== 'undefined' && language.Select_Service) ? language.Select_Service : 'Select Service' %>
-              <span class="text-danger">*</span>
-            </label>
-          </div>
-          <div id="pos2ParentSliderTrack" class="pos2-jt-parent-grid" role="listbox" aria-label="Services">
-            <div class="text-center py-4 text-muted w-100">
-              <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-              <span>Loading services...</span>
+              <div id="pos2ModalOrderSearchError" class="text-danger small mt-1 d-none align-items-center gap-1" role="alert">
+                <i class="fa fa-exclamation-circle flex-shrink-0"></i>
+                <span id="pos2ModalOrderSearchErrorText"></span>
+              </div>
+              <div class="dropdown-menu w-100 shadow-lg p-2 mt-1" id="pos2ModalOrderResultsMenu" role="listbox" aria-label="Matching orders"></div>
             </div>
           </div>
         </section>
+        <% } %>
+
+        <!-- SECTIONS 2 & 3: Left Active Customers List | Right Job Types Grid (3 Cards / Row) -->
+        <div class="row g-3 align-items-stretch mt-2">
+          <% if (!isModalCustomerLogin) { %>
+          <!-- SECTION 2: Left — Active Customers List & Search -->
+          <div class="col-12 col-lg-6">
+            <section id="pos2CustomerSection" class="card border rounded-3 shadow-none mb-0 h-100 d-flex flex-column pos2-modal-section-card">
+              <div class="card-body p-3 d-flex flex-column h-100">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2 mb-2">
+                  <div class="d-flex align-items-center gap-2">
+                    <h6 class="fw-bold mb-0 text-primary d-flex align-items-center gap-1">
+                      <i class="fa fa-users"></i>
+                      <span><%= (typeof language !== 'undefined' && language.Active_Customers) ? language.Active_Customers : 'Active Customers' %></span>
+                      <% if (!isModalEditMode) { %><span class="text-danger">*</span><% } %>
+                    </h6>
+                    <% if (!isModalEditMode) { %>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fs-11" id="pos2ModalCustCountBadge">0 Customers</span>
+                    <% } %>
+                  </div>
+                  <% if (!isModalEditMode) { %>
+                  <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-1 fw-semibold d-inline-flex align-items-center gap-1 fs-11" id="btnPos2ModalAddCustomer">
+                    <i class="fa fa-user-plus fs-10"></i>
+                    <span><%= (typeof language !== 'undefined' && language.Add) ? language.Add : 'New Customer' %></span>
+                  </button>
+                  <% } %>
+                </div>
+
+                <% if (isModalEditMode) { %>
+                <div class="d-flex flex-column justify-content-center align-items-center text-center p-4 rounded-3 border bg-light-subtle flex-grow-1">
+                  <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary-subtle text-primary mb-2" style="width: 48px; height: 48px;">
+                    <i class="fa fa-user-lock fs-5"></i>
+                  </span>
+                  <div class="small text-muted mb-1">Customer locked for this order</div>
+                  <h6 class="fw-bold mb-1" id="pos2ModalEditCustomerName"><%= editLockedCustomerName || 'Assigned Customer' %></h6>
+                  <% if (editLockedCustomerPhone) { %>
+                  <div class="small text-muted"><i class="fa fa-phone-alt me-1"></i><%= editLockedCustomerPhone %></div>
+                  <% } %>
+                </div>
+                <% } else { %>
+                <!-- Customer Search Input -->
+                <div class="input-group input-group-sm mb-2">
+                  <span class="input-group-text bg-light-subtle text-primary border-end-0">
+                    <i class="fa fa-search"></i>
+                  </span>
+                  <input type="text" id="pos2ModalCustSearchInput" class="form-control border-start-0" placeholder="Search customer by name, phone, or email..." autocomplete="off">
+                  <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnPos2ModalCustSearchClear" title="Clear customer search" aria-label="Clear customer search">
+                    <i class="fa fa-times"></i>
+                  </button>
+                </div>
+
+                <!-- Scrollable Active Customers List -->
+                <div id="pos2ModalCustomerList" class="pos2-modal-cust-list border rounded-3 flex-grow-1" role="listbox" aria-label="Active Customers">
+                  <div class="d-flex align-items-center justify-content-center py-5 text-muted small">
+                    <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                    <span>Loading active customers...</span>
+                  </div>
+                </div>
+                <% } %>
+              </div>
+            </section>
+          </div>
+          <% } %>
+
+          <!-- SECTION 3: Right — Job Types Grid (3 Cards in a Row) -->
+          <div class="col-12 <%= isModalCustomerLogin ? '' : 'col-lg-6' %>">
+            <section id="pos2ParentSection" class="card border rounded-3 shadow-none mb-0 h-100 d-flex flex-column pos2-modal-section-card pos2-jt-section">
+              <div class="card-body p-3 d-flex flex-column h-100">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2 mb-2">
+                  <h6 class="fw-bold mb-0 text-primary d-flex align-items-center gap-1">
+                    <i class="fa fa-sitemap"></i>
+                    <span><%= (typeof language !== 'undefined' && language.Select_Service) ? language.Select_Service : 'Job Types / Services' %></span>
+                    <span class="text-danger">*</span>
+                  </h6>
+                  <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-11" id="pos2ModalJtCountBadge">0 Services</span>
+                </div>
+
+                <div class="pos2-jt-grid-scroll flex-grow-1">
+                  <div id="pos2ParentSliderTrack" class="pos2-jt-parent-grid" role="listbox" aria-label="Job Types">
+                    <div class="text-center py-5 text-muted w-100" style="grid-column: 1 / -1;">
+                      <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+                      <span>Loading services...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
 
       <!-- Modal Footer -->
@@ -129,7 +182,8 @@
           <i class="fa fa-times me-1"></i>
           <span>Cancel</span>
         </a>
-        <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" id="btnPos2ConfirmJobType">
+        <div class="small text-truncate d-none d-md-block" id="pos2ModalSelectionSummary"></div>
+        <button type="button" class="btn btn-sm btn-primary fw-semibold px-4" id="btnPos2ConfirmJobType">
           <i class="fa fa-check-circle me-1"></i>
           <span>Confirm</span>
         </button>
