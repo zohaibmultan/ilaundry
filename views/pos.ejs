@@ -3,7 +3,7 @@
 
 <head>
   <%- include('templet/meta') -%>
-  <link rel="stylesheet" href="/css/pos-compact.css?v=29">
+  <link rel="stylesheet" href="/css/pos-compact.css?v=30">
 </head>
 
 <body class="pos-screen-layout">
@@ -1575,14 +1575,13 @@
                     </div>
 
                     <div class="col-12 col-sm-6">
-                      <div class="d-flex align-items-center justify-content-between mb-1">
+                      <div class="pos-modal-field-header">
                         <label class="form-label fw-semibold mb-0" for="edit_paid_amount">New Payment Now</label>
                         <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold fs-11" id="btn_edit_pos_pay_remaining" title="Fill remaining balance">
                           <i class="fa fa-check-double me-1"></i>Pay Full Balance
                         </button>
                       </div>
                       <input type="number" class="form-control" placeholder="0.00" name="paid_amount" id="edit_paid_amount" min="0" step="0.01" autocomplete="off">
-                      <small class="text-muted fs-11">Leave blank to save changes without adding payment</small>
                     </div>
                   </div>
 
@@ -1791,10 +1790,10 @@
                         </label>
                         <div class="pos-discount-type-group" role="group" aria-label="Discount Type">
                           <input type="radio" class="btn-check" name="discount_type" id="pos_disc_type_fixed" value="fixed" checked autocomplete="off" <%= canOverridePrice ? '' : 'disabled' %>>
-                          <label class="pos-disc-btn active pt-1" for="pos_disc_type_fixed" id="pos_disc_btn_fixed" title="Fixed Amount">Fix (<%= accessdata?.symbol || '$' %>)</label>
+                          <label class="pos-disc-btn active" for="pos_disc_type_fixed" id="pos_disc_btn_fixed" title="Fixed Amount">Fix (<%= accessdata?.symbol || '$' %>)</label>
 
                           <input type="radio" class="btn-check" name="discount_type" id="pos_disc_type_percent" value="percent" autocomplete="off" <%= canOverridePrice ? '' : 'disabled' %>>
-                          <label class="pos-disc-btn pt-1" for="pos_disc_type_percent" id="pos_disc_btn_percent" title="Percentage">% Percent</label>
+                          <label class="pos-disc-btn" for="pos_disc_type_percent" id="pos_disc_btn_percent" title="Percentage">% Percent</label>
                         </div>
                       </div>
                       <div class="input-group pos-discount-input-group">
@@ -1807,14 +1806,13 @@
                     </div>
 
                     <div class="col-12 <%= login === 'customer' ? 'col-sm-12' : 'col-sm-6' %>">
-                      <div class="d-flex align-items-center justify-content-between mb-1">
+                      <div class="pos-modal-field-header">
                         <label class="form-label fw-semibold mb-0" for="paid_amount"><%= language.Paid_Amount %></label>
                         <button type="button" class="btn btn-xs btn-outline-success rounded-pill px-2 py-0 fw-semibold fs-11" id="btn_pos_pay_full" title="Pay full order amount">
                           <i class="fa fa-check-double me-1"></i>Pay Full
                         </button>
                       </div>
                       <input type="number" class="form-control" placeholder="0.00 (Pay Later / Partial)" name="paid_amount" id="paid_amount" min="0" step="0.01" autocomplete="off">
-                      <small class="text-muted fs-11">Leave blank for pay later, or enter partial amount</small>
                     </div>
                   </div>
 
@@ -2144,8 +2142,8 @@
         </div>
 
         <div class="modal-footer border-top bg-light-subtle d-flex justify-content-between align-items-center py-2 px-3">
-          <button type="button" class="btn btn-secondary px-3" data-bs-dismiss="modal">
-            <i class="fa fa-times me-2"></i><%= language.Cancel || 'Cancel' %>
+          <button type="button" class="btn btn-secondary px-3" id="btn_pos_cust_modal_cancel" data-default-label="<%= language.Cancel || 'Cancel' %>" data-bs-dismiss="modal">
+            <i class="fa fa-times me-2"></i><span><%= language.Cancel || 'Cancel' %></span>
           </button>
           <button type="button" class="btn btn-primary px-4 fw-bold shadow-sm" id="btn_pos_confirm_customer" disabled>
             <i class="fa fa-check-circle me-2"></i>Confirm Selection
@@ -2886,7 +2884,7 @@
   <!--********** Main wrapper end **********-->
 
   <%- include('templet/script') -%>
-  <script src="/js/core/customer-modal-utils.js?v=1"></script>
+  <script src="/js/core/customer-modal-utils.js?v=2"></script>
   <script src="/js/pos-print-client.js"></script>
 
   <!-- POS Core Client Runtime Script -->
@@ -4146,14 +4144,33 @@
               }
             }
           }
-          $('#pos_customer_select_modal').modal('hide');
-          setTimeout(function() {
+          const custModalEl = document.getElementById('pos_customer_select_modal');
+          window.__posCustomerSwitchingToAdd = true;
+          const openAddModal = function() {
             if (posAddCustomerCtrl) {
               posAddCustomerCtrl.open(prefill);
             } else {
-              $('#addcustomer').modal('show');
+              const addEl = document.getElementById('addcustomer');
+              if (addEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(addEl).show();
+              } else {
+                $('#addcustomer').modal('show');
+              }
             }
-          }, 200);
+          };
+          if (custModalEl && $(custModalEl).hasClass('show')) {
+            $(custModalEl).one('hidden.bs.modal', openAddModal);
+            const custInst = (typeof bootstrap !== 'undefined' && bootstrap.Modal)
+              ? bootstrap.Modal.getInstance(custModalEl)
+              : null;
+            if (custInst) {
+              custInst.hide();
+            } else {
+              $('#pos_customer_select_modal').modal('hide');
+            }
+          } else {
+            openAddModal();
+          }
         });
 
         // ==========================================
@@ -5485,6 +5502,7 @@
   <script>
     window.POS2_BOOTSTRAP = <%- JSON.stringify({
       isEdit: isEditMode,
+      isCustomerLogin: login === 'customer',
       orderId: isEditMode && cart && cart.id ? Number(cart.id) : null,
       jobTypeTree: safeJobTypeTree,
       activeJobType: safeActiveJobType,
@@ -5494,7 +5512,7 @@
       shouldOpenJobTypeModal: safeShouldOpenJtModal
     }) %>;
   </script>
-  <script src="/js/pos2.js?v=19"></script>
+  <script src="/js/pos2.js?v=22"></script>
 </body>
 
 </html>

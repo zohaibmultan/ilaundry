@@ -415,6 +415,14 @@
         }
 
         if (response.ok && data && data.success) {
+          if (typeof window.toastr !== "undefined") {
+            window.toastr.success(data.message || opts.defaultSuccessMessage || "Customer saved successfully.");
+          }
+
+          if (typeof opts.onSuccess === "function") {
+            opts.onSuccess(data, formEl);
+          }
+
           var modalEl = document.getElementById(opts.modalId);
           if (modalEl && typeof window.bootstrap !== "undefined" && window.bootstrap.Modal) {
             window.bootstrap.Modal.getOrCreateInstance(modalEl).hide();
@@ -422,16 +430,12 @@
             $("#" + opts.modalId).modal("hide");
           }
 
-          if (typeof window.toastr !== "undefined") {
-            window.toastr.success(data.message || opts.defaultSuccessMessage || "Customer saved successfully.");
-          }
-
-          if (typeof opts.onSuccess === "function") {
-            opts.onSuccess(data, formEl);
-          } else if (window.customerTable && typeof window.customerTable.ajax === "object") {
-            window.customerTable.ajax.reload(null, false);
-          } else {
-            window.location.reload();
+          if (typeof opts.onSuccess !== "function") {
+            if (window.customerTable && typeof window.customerTable.ajax === "object") {
+              window.customerTable.ajax.reload(null, false);
+            } else {
+              window.location.reload();
+            }
           }
           return;
         }

@@ -1409,6 +1409,7 @@ select.pos-input-sm {
   padding: 2px !important;
   gap: 2px !important;
   flex-shrink: 0 !important;
+  box-sizing: border-box !important;
 }
 
 .pos-disc-btn,
@@ -1420,9 +1421,9 @@ select.pos-input-sm {
   color: #7A7D7F !important;
   cursor: pointer !important;
   transition: all 0.18s ease-in-out !important;
-  margin-bottom: 0 !important;
+  margin: 0 !important;
   user-select: none !important;
-  line-height: 20px !important;
+  line-height: 1 !important;
   height: 20px !important;
   border: none !important;
   background: transparent !important;
@@ -1446,9 +1447,9 @@ select.pos-input-sm {
   color: #ffffff !important;
   font-weight: 700 !important;
   box-shadow: 0 1px 2px rgba(var(--g-primary-rgb, 2,96,2), 0.25) !important;
-  height: 25px !important;
-  margin-top: 5px;
-  margin-left: -3px;
+  height: 20px !important;
+  margin: 0 !important;
+  padding: 0 8px !important;
 }
 
 /* Seamless Discount Input Group */

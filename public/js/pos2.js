@@ -5,6 +5,7 @@
 
   const bootstrapData = window.POS2_BOOTSTRAP || {};
   const isEditOrderMode = Boolean(bootstrapData.isEdit && bootstrapData.orderId);
+  const isCustomerLogin = Boolean(bootstrapData.isCustomerLogin);
   const editOrderId = isEditOrderMode ? Number(bootstrapData.orderId) : null;
   let jobTypeTree = Array.isArray(bootstrapData.jobTypeTree) ? bootstrapData.jobTypeTree : [];
   let activeJobType = bootstrapData.activeJobType || null;
@@ -18,6 +19,70 @@
   let pendingSwitchClearCart = false;
   let isAddingItem = false;
   let posBeepAudioCtx = null;
+
+  /**
+   * Tracks when Customer Selection (#pos_customer_select_modal) or Add Customer (#addcustomer)
+   * was launched from inside the Select Service modal so we cleanly return to Select Service
+   * afterward with the user's selected customer and highlighted service preserved.
+   */
+  let reopenJobTypeModalAfterCustomer = false;
+  let reopenJobTypeAllowDismiss = false;
+
+  function getSelectedCustomerIdVal() {
+    if (isEditOrderMode || isCustomerLogin) {
+      const val = String($("#customer_id").val() || $("#single-select").val() || "0").trim();
+      return Number(val) > 0 ? val : "0";
+    }
+    const val = String($("#single-select").val() || "0").trim();
+    return Number(val) > 0 ? val : "0";
+  }
+
+  function hasSelectedCustomer() {
+    if (isEditOrderMode || isCustomerLogin) return true;
+    return Number(getSelectedCustomerIdVal()) > 0;
+  }
+
+  function hasSelectedJobType() {
+    return Boolean(activeJobType && Number(activeJobType.id) > 0);
+  }
+
+  function isOrderSetupComplete() {
+    if (isEditOrderMode) return true;
+    return hasSelectedJobType() && hasSelectedCustomer();
+  }
+
+  function clearPos2ModalValidationError() {
+    const $err = $("#pos2ModalValidationError");
+    if ($err.length) {
+      $err.removeClass("d-flex").addClass("d-none");
+    }
+    $("#pos2ModalValidationErrorText").text("");
+    $("#pos2_modal_customer_trigger_box").removeClass("border border-danger rounded");
+    $("#pos2ParentSection").removeClass("border border-danger rounded p-2");
+  }
+
+  function showPos2ModalValidationError(message, options) {
+    const opts = options || {};
+    clearPos2ModalValidationError();
+    const $err = $("#pos2ModalValidationError");
+    if ($err.length) {
+      $("#pos2ModalValidationErrorText").text(message || "Please complete all required selections.");
+      $err.removeClass("d-none").addClass("d-flex");
+    }
+    if (opts.highlightCustomer) {
+      $("#pos2_modal_customer_trigger_box").addClass("border border-danger rounded");
+    }
+    if (opts.highlightService) {
+      $("#pos2ParentSection").addClass("border border-danger rounded p-2");
+    }
+    const modalBody = document.querySelector("#pos2JobTypeModal .modal-body");
+    if (modalBody) {
+      modalBody.scrollTop = 0;
+    }
+    if (typeof toastr !== "undefined") {
+      toastr.error(message || "Please complete all required selections.");
+    }
+  }
 
   function ensureBeepAudioContext() {
     try {
@@ -223,6 +288,12 @@
     );
   }
 
+  function updateJobTypeConfirmButton() {
+    const $confirmBtn = $("#btnPos2ConfirmJobType");
+    if (!$confirmBtn.length) return;
+    $confirmBtn.prop("disabled", isSelectingService);
+  }
+
   function renderParentJobTypesSection() {
     const $track = $("#pos2ParentSliderTrack");
     const storeVal = $("#pos_store_id").val() || $("#pos_staff_store_id").val() || "0";
@@ -234,6 +305,7 @@
           '<div class="fw-semibold small">Please select a store above to view its Services.</div>' +
         "</div>"
       );
+      updateJobTypeConfirmButton();
       return;
     }
 
@@ -245,25 +317,27 @@
           '<a href="/job-types" class="btn btn-xs btn-primary"><i class="fa fa-cog me-1"></i>Manage Services</a>' +
         "</div>"
       );
+      updateJobTypeConfirmButton();
       return;
     }
 
+    const selectedId = pendingSelectedJtId ? Number(pendingSelectedJtId) : 0;
     const htmlParts = [];
     for (const root of jobTypeTree) {
       const hasDirectPrices = Number(root.pricedCount) > 0;
-      const isCurrentActive = Boolean(activeJobType && Number(activeJobType.id) === Number(root.id));
+      const isTileSelected = selectedId > 0 && Number(root.id) === selectedId;
 
       const classes = [
         "pos2-jt-tile",
         "pos2-jt-parent-tile",
-        isCurrentActive ? "is-selected" : "",
+        isTileSelected ? "is-selected" : "",
       ]
         .filter(Boolean)
         .join(" ");
 
       htmlParts.push(
         `<button type="button" class="${classes}" role="option" ` +
-          `aria-selected="${isCurrentActive ? "true" : "false"}" ` +
+          `aria-selected="${isTileSelected ? "true" : "false"}" ` +
           `data-jt-id="${root.id}" ` +
           `data-has-prices="${hasDirectPrices ? "1" : "0"}">` +
           buildTileInnerHtml(root, false, "") +
@@ -272,6 +346,7 @@
     }
 
     $track.html(htmlParts.join(""));
+    updateJobTypeConfirmButton();
   }
 
   function renderJobTypeModalUI() {
@@ -332,15 +407,26 @@
     }
   }
 
-  function openJobTypeModal(allowDismiss) {
-    const canDismiss = Boolean(allowDismiss && activeJobType && activeJobType.id);
+  function openJobTypeModal(allowDismiss, opts) {
+    const options = opts || {};
+    const canDismiss = Boolean(allowDismiss && isOrderSetupComplete());
     $("#btnPos2JobTypeModalClose").toggleClass("d-none", !canDismiss);
 
     const modalEl = document.getElementById("pos2JobTypeModal");
     if (!modalEl) return;
 
-    activeParentJtId = null;
-    pendingSelectedJtId = null;
+    clearPos2ModalValidationError();
+
+    if (options.preservePendingSelection && pendingSelectedJtId && findJobTypeNodeById(jobTypeTree, pendingSelectedJtId)) {
+      activeParentJtId = pendingSelectedJtId;
+    } else if (activeJobType && activeJobType.id && findJobTypeNodeById(jobTypeTree, activeJobType.id)) {
+      pendingSelectedJtId = Number(activeJobType.id);
+      activeParentJtId = pendingSelectedJtId;
+    } else {
+      activeParentJtId = null;
+      pendingSelectedJtId = null;
+    }
+
     renderJobTypeModalUI();
     syncPos2ModalCustomerInput();
     hidePos2ModalOrderResults();
@@ -553,9 +639,13 @@
     isSelectingService = true;
 
     const $allTiles = $("#pos2ParentSliderTrack .pos2-jt-parent-tile");
+    const $confirmBtn = $("#btnPos2ConfirmJobType");
     $allTiles.addClass("is-loading");
     if ($clickedTile && $clickedTile.length) {
       $clickedTile.addClass("is-selected");
+    }
+    if ($confirmBtn.length) {
+      $confirmBtn.prop("disabled", true).html('<i class="fa fa-spinner fa-spin me-1"></i><span>Loading...</span>');
     }
 
     const selectPayload = {
@@ -583,10 +673,15 @@
             }
           }
           pendingSwitchClearCart = false;
+          clearPos2ModalValidationError();
           const modalEl = document.getElementById("pos2JobTypeModal");
           if (modalEl) {
             const inst = bootstrap.Modal.getInstance(modalEl);
-            if (inst) inst.hide();
+            if (inst) {
+              inst.hide();
+            } else {
+              $(modalEl).modal("hide");
+            }
           }
         } else {
           if (typeof toastr !== "undefined") {
@@ -618,12 +713,21 @@
       complete: function () {
         isSelectingService = false;
         $allTiles.removeClass("is-loading");
+        if ($confirmBtn.length) {
+          $confirmBtn.html('<i class="fa fa-check-circle me-1"></i><span>Confirm</span>');
+        }
+        updateJobTypeConfirmButton();
       },
     });
   }
 
   function loadStoreContextForPos2(storeId) {
     if (!storeId || storeId === "0") return;
+
+    clearPos2ModalValidationError();
+    activeParentJtId = null;
+    pendingSelectedJtId = null;
+    updateJobTypeConfirmButton();
 
     $("#pos2ParentSliderTrack").html(
       '<div class="text-center py-4 text-muted w-100">' +
@@ -678,7 +782,14 @@
             if (typeof window.syncPosCustomerDisplay === "function") {
               window.syncPosCustomerDisplay("0");
             }
+            syncPos2ModalCustomerInput();
+            $("#btnPos2JobTypeModalClose").addClass("d-none");
             $("#coupon_storlist_update").val(storeId);
+            $.ajax({
+              type: "GET",
+              url: baseUrl + "/admin/newcustomerid/0",
+              dataType: "json",
+            });
           },
         });
 
@@ -770,14 +881,89 @@
   // Event Bindings
   // =========================================================================
 
-  // Single-Click Parent Service Card -> immediately select and start ordering
+  function validateAndConfirmJobTypeModal($clickedTile) {
+    const isStoreUnselected =
+      $("#pos_store_id").length > 0 &&
+      (!$("#pos_store_id").val() || $("#pos_store_id").val() === "0") &&
+      (!$("#pos_staff_store_id").val() || $("#pos_staff_store_id").val() === "0");
+
+    if (isStoreUnselected) {
+      showPos2ModalValidationError("Please select a store first.");
+      return;
+    }
+
+    const hasService = Boolean(
+      pendingSelectedJtId && findJobTypeNodeById(jobTypeTree, pendingSelectedJtId)
+    );
+    const hasCustomer = hasSelectedCustomer();
+
+    if (!isEditOrderMode && !isCustomerLogin && !hasCustomer && !hasService) {
+      showPos2ModalValidationError("Please select both a customer and a service to continue.", {
+        highlightCustomer: true,
+        highlightService: true,
+      });
+      return;
+    }
+
+    if (!isEditOrderMode && !isCustomerLogin && !hasCustomer) {
+      showPos2ModalValidationError("Please select a customer before confirming.", {
+        highlightCustomer: true,
+      });
+      return;
+    }
+
+    if (!hasService) {
+      showPos2ModalValidationError("Please select a service before confirming.", {
+        highlightService: true,
+      });
+      return;
+    }
+
+    clearPos2ModalValidationError();
+    const $targetTile =
+      $clickedTile && $clickedTile.length
+        ? $clickedTile
+        : $('#pos2ParentSliderTrack .pos2-jt-parent-tile[data-jt-id="' + pendingSelectedJtId + '"]');
+    confirmSelectedJobType(pendingSwitchClearCart, $targetTile);
+  }
+
+  // Single-Click Parent Service Card -> highlight selection
   $(document).on("click", ".pos2-jt-parent-tile:not(.is-disabled)", function () {
     const $tile = $(this);
     const parentId = Number($tile.attr("data-jt-id"));
     if (!parentId) return;
     activeParentJtId = parentId;
     pendingSelectedJtId = parentId;
-    confirmSelectedJobType(pendingSwitchClearCart, $tile);
+    $("#pos2ParentSliderTrack .pos2-jt-parent-tile")
+      .removeClass("is-selected")
+      .attr("aria-selected", "false");
+    $tile.addClass("is-selected").attr("aria-selected", "true");
+    $("#pos2ParentSection").removeClass("border border-danger rounded p-2");
+    if (hasSelectedCustomer()) {
+      clearPos2ModalValidationError();
+    }
+    updateJobTypeConfirmButton();
+  });
+
+  // Double-Click Parent Service Card -> quick-confirm (validates customer + service)
+  $(document).on("dblclick", ".pos2-jt-parent-tile:not(.is-disabled)", function () {
+    const $tile = $(this);
+    const parentId = Number($tile.attr("data-jt-id"));
+    if (!parentId) return;
+    activeParentJtId = parentId;
+    pendingSelectedJtId = parentId;
+    $("#pos2ParentSliderTrack .pos2-jt-parent-tile")
+      .removeClass("is-selected")
+      .attr("aria-selected", "false");
+    $tile.addClass("is-selected").attr("aria-selected", "true");
+    updateJobTypeConfirmButton();
+    validateAndConfirmJobTypeModal($tile);
+  });
+
+  // Confirm Button Click -> requires both Customer and Service, otherwise shows error
+  $(document).on("click", "#btnPos2ConfirmJobType", function (e) {
+    e.preventDefault();
+    validateAndConfirmJobTypeModal(null);
   });
 
   // Change / Select Service Button on POS-2 Screen
@@ -851,9 +1037,6 @@
   });
 
   // Open Customer Search / Add Customer Modal directly from POS-2 Select Service Modal
-  let reopenJobTypeModalAfterCustomer = false;
-  let reopenJobTypeAllowDismiss = false;
-
   function launchCustomerModalFromJobType(targetModal) {
     const $select = $("#single-select");
     const isStoreUnselected =
@@ -869,9 +1052,10 @@
     }
 
     hidePos2ModalOrderResults();
+    clearPos2ModalValidationError();
     const jtModalEl = document.getElementById("pos2JobTypeModal");
     reopenJobTypeModalAfterCustomer = true;
-    reopenJobTypeAllowDismiss = Boolean(activeJobType && activeJobType.id);
+    reopenJobTypeAllowDismiss = Boolean(isOrderSetupComplete());
 
     const launchTarget = function () {
       if (targetModal === "add") {
@@ -941,6 +1125,8 @@
       $("#pos_customer_display_input").val("");
     }
     syncPos2ModalCustomerInput();
+    // Customer is now unselected -> user cannot dismiss Select Service straight into POS
+    $("#btnPos2JobTypeModalClose").addClass("d-none");
 
     // Persist customer_id = 0 in active tbl_cart so reload does not restore previous customer
     $.ajax({
@@ -970,34 +1156,42 @@
 
   $("#pos_customer_select_modal").on("hidden.bs.modal", function () {
     syncPos2ModalCustomerInput();
-    if (!reopenJobTypeModalAfterCustomer) return;
 
-    // Wait briefly in case user clicked "+ New Customer" inside the customer modal
-    setTimeout(function () {
-      if (!reopenJobTypeModalAfterCustomer) return;
-      if ($("#addcustomer").hasClass("show")) {
-        return;
-      }
+    // If user clicked "+ New Customer" inside the Customer Selection modal, keep flag
+    // so #addcustomer reopens Select Service modal once finished.
+    if (window.__posCustomerSwitchingToAdd) {
+      return;
+    }
+
+    if (reopenJobTypeModalAfterCustomer) {
+      const allowDismiss = reopenJobTypeAllowDismiss || isOrderSetupComplete();
       reopenJobTypeModalAfterCustomer = false;
-      syncPos2ModalCustomerInput();
-      openJobTypeModal(reopenJobTypeAllowDismiss);
-    }, 260);
+      openJobTypeModal(allowDismiss, { preservePendingSelection: true });
+    }
+  });
+
+  $("#addcustomer").on("shown.bs.modal", function () {
+    window.__posCustomerSwitchingToAdd = false;
   });
 
   $("#addcustomer").on("hidden.bs.modal", function () {
+    window.__posCustomerSwitchingToAdd = false;
     syncPos2ModalCustomerInput();
-    if (!reopenJobTypeModalAfterCustomer) return;
-    setTimeout(function () {
-      if (!reopenJobTypeModalAfterCustomer) return;
-      if ($("#pos_customer_select_modal").hasClass("show")) return;
+
+    if ($("#pos_customer_select_modal").hasClass("show")) return;
+
+    if (reopenJobTypeModalAfterCustomer) {
+      const allowDismiss = reopenJobTypeAllowDismiss || isOrderSetupComplete();
       reopenJobTypeModalAfterCustomer = false;
-      syncPos2ModalCustomerInput();
-      openJobTypeModal(reopenJobTypeAllowDismiss);
-    }, 220);
+      openJobTypeModal(allowDismiss, { preservePendingSelection: true });
+    }
   });
 
   $(document).on("change", "#single-select", function () {
     syncPos2ModalCustomerInput();
+    if (hasSelectedCustomer()) {
+      $("#pos2_modal_customer_trigger_box").removeClass("border border-danger rounded");
+    }
   });
 
   // Order Quick Search (POS-2 Cart Header + Select Service Modal Multi-Match Dropdown)
@@ -1318,7 +1512,7 @@
           }
         });
       }
-      openJobTypeModal(allowDismiss);
+      openJobTypeModal(allowDismiss, { preservePendingSelection: true });
       return;
     }
 
@@ -1366,6 +1560,14 @@
       return;
     }
 
+    if (!isEditOrderMode && !hasSelectedCustomer()) {
+      if (typeof toastr !== "undefined") {
+        toastr.error("Please select both a customer and a service before starting an order.");
+      }
+      openJobTypeModal(false);
+      return;
+    }
+
     if (isAddingItem) return;
     isAddingItem = true;
     ensureBeepAudioContext();
@@ -1377,6 +1579,8 @@
     };
     if (isEditOrderMode && editOrderId) {
       addPayload.order_id = editOrderId;
+    } else if (!isCustomerLogin) {
+      addPayload.customer_id = Number(getSelectedCustomerIdVal()) || 0;
     }
 
     $.ajax({
@@ -1396,12 +1600,13 @@
         }
       },
       error: function (xhr) {
-        const msg =
-          xhr && xhr.responseJSON && xhr.responseJSON.message
-            ? xhr.responseJSON.message
-            : "Error adding service item.";
+        const resp = xhr && xhr.responseJSON ? xhr.responseJSON : {};
+        const msg = resp.message || "Error adding service item.";
         if (typeof toastr !== "undefined") {
           toastr.error(msg);
+        }
+        if (resp.requiresJobType || resp.requiresCustomer) {
+          openJobTypeModal(false);
         }
       },
       complete: function () {
@@ -1413,7 +1618,7 @@
     });
   });
 
-  // Sync initial active sub-type filter pill & auto-open Job Type modal on fresh / empty cart
+  // Sync initial active sub-type filter pill & enforce Job Type + Customer setup on fresh POS-2 load
   $(document).ready(function () {
     const $activePill = $("#pos2_subtype_filter_bar .pos2-subtype-filter-pill.active").first();
     if ($activePill.length) {
@@ -1423,7 +1628,7 @@
       }
     }
     if (bootstrapData.shouldOpenJobTypeModal) {
-      openJobTypeModal(Boolean(activeJobType && activeJobType.id));
+      openJobTypeModal(Boolean(isOrderSetupComplete()));
     }
   });
 })();

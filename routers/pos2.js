@@ -631,6 +631,21 @@ router.get("/", auth, async (req, res) => {
 
       if (targetStoreId && targetStoreId != 0) {
         customerList = await getStoreScopedCustomers(targetStoreId);
+        if (
+          cart &&
+          cart.length > 0 &&
+          Number(cart[0].customer_id) > 0 &&
+          !customerList.some((c) => String(c.id) === String(cart[0].customer_id))
+        ) {
+          await DataUpdate(
+            `tbl_cart`,
+            `customer_id='0'`,
+            `created_by='${loginas},${id}'`,
+            req.hostname,
+            req.protocol
+          );
+          cart[0].customer_id = 0;
+        }
         addonlist = await DataFind("SELECT * FROM tbl_addons WHERE status=0 AND store_ID=" + targetStoreId);
         if (cart[0].service_list_id && cart[0].service_list_id !== "0") {
           cartservice = await DataFind(
@@ -722,8 +737,15 @@ router.get("/", auth, async (req, res) => {
       }
     }
 
-    // Always open the Job Type modal when POS-2 is opened fresh (empty cart) or no valid Job Type is active
-    const shouldOpenJobTypeModal = !activeJobType || cartservice.length === 0;
+    // Always require BOTH Job Type and Customer before starting a new order on POS-2
+    const hasValidSelectedCustomer =
+      login === "customer" ||
+      Boolean(
+        cart[0] &&
+          Number(cart[0].customer_id) > 0 &&
+          customerList.some((c) => String(c.id) === String(cart[0].customer_id))
+      );
+    const shouldOpenJobTypeModal = !activeJobType || !hasValidSelectedCustomer || cartservice.length === 0;
     const genderList = await getActiveGenders();
 
     return res.render("pos", {
@@ -1173,7 +1195,54 @@ router.post("/direct-add", auth, async (req, res) => {
 
     const jobTypeId = Number(req.body.job_type_id) || Number(cartRow.job_type_id) || 0;
     if (jobTypeId <= 0) {
-      return res.status(400).json({ success: false, message: "Please select a Job Type first." });
+      return res.status(400).json({ success: false, requiresJobType: true, message: "Please select a Job Type first." });
+    }
+
+    // Enforce rule: a new order cannot begin until BOTH Job Type and Customer are selected
+    const reqCustomerId = Number(req.body.customer_id) || 0;
+    const effectiveCustomerId = scope.isCustomer
+      ? Number(id) || 0
+      : (reqCustomerId > 0 ? reqCustomerId : (Number(cartRow.customer_id) || 0));
+
+    if (effectiveCustomerId <= 0) {
+      return res.status(400).json({
+        success: false,
+        requiresCustomer: true,
+        message: "Please select both a Service and a Customer to start a new order.",
+      });
+    }
+
+    if (!scope.isCustomer) {
+      const custRows = await mySqlQury(
+        `SELECT id, name, store_ID, customer_type
+         FROM tbl_customer
+         WHERE id = ? AND delet_flage = 0 AND approved = 1
+         LIMIT 1`,
+        [effectiveCustomerId]
+      );
+      const validCust = custRows && custRows.length > 0 ? custRows[0] : null;
+      const lowerCustName = validCust ? String(validCust.name || "").trim().toLowerCase() : "";
+      const isWalkIn =
+        lowerCustName.includes("walk in") ||
+        lowerCustName.includes("walk-in") ||
+        lowerCustName.includes("walkin");
+
+      if (!validCust || isWalkIn || String(validCust.store_ID) !== String(targetStoreId)) {
+        return res.status(400).json({
+          success: false,
+          requiresCustomer: true,
+          message: "Please select a valid active customer for this store before starting the order.",
+        });
+      }
+
+      if (Number(cartRow.customer_id) !== effectiveCustomerId) {
+        const custType = validCust.customer_type || cartRow.order_type || "Counter • Counter";
+        await mySqlQury(
+          "UPDATE tbl_cart SET customer_id = ?, order_type = ? WHERE created_by = ?",
+          [String(effectiveCustomerId), custType, createdByKey]
+        );
+        cartRow.customer_id = effectiveCustomerId;
+      }
     }
 
     // Authoritatively look up service + price + job type from DB (never trust client price)

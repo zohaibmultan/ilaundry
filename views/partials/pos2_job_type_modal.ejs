@@ -1,4 +1,4 @@
-<!-- POS-2 Modal: Select Service (Single-Click Parent Grid Layout) -->
+<!-- POS-2 Modal: Select Service (Parent Grid Layout with Confirm) -->
 <div class="modal fade" id="pos2JobTypeModal" tabindex="-1" aria-labelledby="pos2JobTypeModalLabel" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-fullscreen-sm-down" role="document">
     <div class="modal-content border-0 shadow-lg rounded-3">
@@ -10,7 +10,7 @@
           </span>
           <div>
             <h5 class="modal-title fw-bold mb-0" id="pos2JobTypeModalLabel">Select Service</h5>
-            <small class="text-muted d-none d-sm-block">Click any service below to start ordering</small>
+            <small class="text-muted d-none d-sm-block"><%= (typeof login !== 'undefined' && login === 'customer') || ((typeof isEdit !== 'undefined' && isEdit) || (typeof cart !== 'undefined' && cart && cart.isEdit)) ? 'Choose a service below and click Confirm to start ordering' : 'Select a customer and a service, then click Confirm to proceed' %></small>
           </div>
         </div>
         <button type="button" class="btn-close d-none" id="btnPos2JobTypeModalClose" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -18,6 +18,11 @@
 
       <!-- Modal Body -->
       <div class="modal-body px-4 py-3">
+        <!-- Validation Error Alert -->
+        <div id="pos2ModalValidationError" class="alert alert-danger py-2 px-3 mb-3 d-none align-items-center gap-2 small" role="alert">
+          <i class="fa fa-exclamation-circle flex-shrink-0"></i>
+          <span id="pos2ModalValidationErrorText"></span>
+        </div>
         <% if (typeof showStoreSelect !== 'undefined' && showStoreSelect) { %>
         <!-- Store Selector inside Modal (Master Admin) -->
         <div class="mb-3">
@@ -67,6 +72,7 @@
               <label class="form-label fw-bold small mb-0" for="pos2_modal_customer_display_input">
                 <i class="fa fa-user text-primary me-1"></i>
                 <%= (typeof language !== 'undefined' && language.Select_Customer) ? language.Select_Customer : 'Select Customer' %>
+                <% if (!isModalEditMode) { %><span class="text-danger">*</span><% } %>
               </label>
               <% if (!isModalEditMode) { %>
               <a href="javascript:void(0)" class="btn btn-xs btn-primary-subtle text-primary border rounded-pill px-2 py-0 fw-semibold d-inline-flex align-items-center gap-1 fs-11" id="btnPos2ModalAddCustomer">
@@ -99,8 +105,15 @@
         </div>
         <% } %>
 
-        <!-- Parent Services Grid (Single-Click Immediate Selection) -->
+        <!-- Parent Services Grid -->
         <section id="pos2ParentSection" class="pos2-jt-section">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <label class="form-label fw-bold small mb-0">
+              <i class="fa fa-sitemap text-primary me-1"></i>
+              <%= (typeof language !== 'undefined' && language.Select_Service) ? language.Select_Service : 'Select Service' %>
+              <span class="text-danger">*</span>
+            </label>
+          </div>
           <div id="pos2ParentSliderTrack" class="pos2-jt-parent-grid" role="listbox" aria-label="Services">
             <div class="text-center py-4 text-muted w-100">
               <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
@@ -111,11 +124,15 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="modal-footer border-top py-2.5 px-4 d-flex justify-content-end align-items-center flex-wrap gap-2">
+      <div class="modal-footer border-top py-2 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <a href="/index" class="btn btn-sm btn-outline-secondary" id="btnPos2JobTypeCancel">
           <i class="fa fa-times me-1"></i>
           <span>Cancel</span>
         </a>
+        <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" id="btnPos2ConfirmJobType">
+          <i class="fa fa-check-circle me-1"></i>
+          <span>Confirm</span>
+        </button>
       </div>
     </div>
   </div>
